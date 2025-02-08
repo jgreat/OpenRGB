@@ -90,5 +90,5 @@ void DetectPatriotViperSteelControllers(i2c_smbus_interface* bus, std::vector<SP
 
 } /* DetectPatriotViperSteelControllers() */
 
-REGISTER_I2C_DIMM_DETECTOR(PATRIOT_CONTROLLER_NAME, DetectPatriotViperSteelControllers, 0xFF7E, SPD_DDR4_SDRAM);
+REGISTER_I2C_DIMM_DETECTOR(PATRIOT_CONTROLLER_NAME, DetectPatriotViperSteelControllers, 0x7FFF, SPD_DDR4_SDRAM);
 

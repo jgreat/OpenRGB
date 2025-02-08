@@ -14,15 +14,20 @@
 
 typedef enum
 {
-    JEDEC_KINGSTON    = 0x0117,
-    JEDEC_CORSAIR     = 0x021D,
-    JEDEC_ADATA       = 0x044A,
-    JEDEC_GSKILL      = 0x044C,
-    JEDEC_TEAMGROUP   = 0x046E,
-    JEDEC_MUSHKIN     = 0x8313,
-    JEDEC_GIGABYTE    = 0x8971,
-    JEDEC_THERMALTAKE = 0x8A41,
-    JEDEC_PATRIOT     = 0x8501
+    JEDEC_GIGASTONE   = 0x00AD,
+    JEDEC_KINGSTON    = 0x0198,
+    JEDEC_CORSAIR     = 0x029E,
+    JEDEC_MUSHKIN     = 0x0394,
+    JEDEC_ADATA       = 0x04CB,
+    JEDEC_GSKILL      = 0x04CD,
+    JEDEC_TEAMGROUP   = 0x04EF,
+    JEDEC_PATRIOT     = 0x0502,
+    JEDEC_CRUCIAL     = 0x059B,
+    JEDEC_KLEVV       = 0x0898,
+    JEDEC_GIGABYTE    = 0x09F2,
+    JEDEC_LEXAR       = 0x0A76,
+    JEDEC_THERMALTAKE = 0x0AC2,
+    JEDEC_FANXIANG    = 0x0CAE
 } JedecIdentifier;
 
 typedef enum
