@@ -1,11 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_IntelArcA770LE.cpp         |
-|                                           |
-|  Generic RGB Interface for Intel Arc A770 |
-|  LE                                       |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 11/2/2022   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_IntelArcA770LE.cpp                          |
+|                                                           |
+|   RGBController for Intel Arc A770 LE                     |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                01 Nov 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBController_IntelArcA770LE.h"
 
@@ -110,6 +112,7 @@ void RGBController_IntelArcA770LE::SetupZones()
     logo.leds_min           = 1;
     logo.leds_max           = 1;
     logo.leds_count         = 1;
+    logo.matrix_map         = NULL;
     zones.push_back(logo);
 
     for(unsigned int led_idx = 0; led_idx < 16; led_idx++)

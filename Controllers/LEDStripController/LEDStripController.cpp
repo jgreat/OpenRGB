@@ -1,19 +1,23 @@
 /*---------------------------------------------------------*\
-|  Processing Code for Generic LED Strip Interface          |
+| LEDStripController.cpp                                    |
 |                                                           |
-|  Adam Honse (calcprogrammer1@gmail.com), 12/11/2016       |
+|   Driver for serial LED strips                            |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      11 Dec 2016 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
-
-#include "LEDStripController.h"
-#include "ResourceManager.h"
 
 #include <fstream>
 #include <iostream>
 #include <string>
+#include "LEDStripController.h"
+#include "ResourceManager.h"
 
-LEDStripController::LEDStripController()
+LEDStripController::LEDStripController(std::string dev_name)
 {
-
+    name = dev_name;
 }
 
 
@@ -134,6 +138,11 @@ void LEDStripController::InitializeUDP(char * clientname, char * port)
     i2cport = NULL;
 }
 
+char* LEDStripController::GetLEDString()
+{
+    return(led_string);
+}
+
 std::string LEDStripController::GetLocation()
 {
     if(serialport != NULL)
@@ -154,9 +163,9 @@ std::string LEDStripController::GetLocation()
     }
 }
 
-char* LEDStripController::GetLEDString()
+std::string LEDStripController::GetName()
 {
-    return(led_string);
+    return(name);
 }
 
 void LEDStripController::SetLEDs(std::vector<RGBColor> colors)
@@ -195,7 +204,7 @@ void LEDStripController::SetLEDsKeyboardVisualizer(std::vector<RGBColor> colors)
     |   n+1: Checksum MSB                                           |
     |   n+2: Checksum LSB                                           |
     \*-------------------------------------------------------------*/
-    unsigned int payload_size   = (colors.size() * 3);
+    unsigned int payload_size   = (unsigned int)(colors.size() * 3);
     unsigned int packet_size    = payload_size + 3;
 
     serial_buf = new unsigned char[packet_size];
@@ -265,7 +274,7 @@ void LEDStripController::SetLEDsAdalight(std::vector<RGBColor> colors)
     |   5: Checksum (MSB xor LSB xor 0x55)                          |
     |   6-n: Data Bytes                                             |
     \*-------------------------------------------------------------*/
-    unsigned int led_count      = colors.size();
+    unsigned int led_count      = (unsigned int)colors.size();
     unsigned int payload_size   = (led_count * 3);
     unsigned int packet_size    = payload_size + 6;
 
@@ -320,7 +329,7 @@ void LEDStripController::SetLEDsTPM2(std::vector<RGBColor> colors)
     |   4-n: Data Bytes                                             |
     |   n+1: Packet End Byte (0x36)                                 |
     \*-------------------------------------------------------------*/
-    unsigned int payload_size   = (colors.size() * 3);
+    unsigned int payload_size   = (unsigned int)(colors.size() * 3);
     unsigned int packet_size    = payload_size + 5;
 
     serial_buf = new unsigned char[packet_size];

@@ -1,16 +1,18 @@
-/*-----------------------------------------*\
-|  GigabyteRGBFusionGPUController.h         |
-|                                           |
-|  Definitions and types for Gigabyte Aorus |
-|  RGB Fusion GPU lighting controller       |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 2/20/2020   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| GigabyteRGBFusionGPUController.h                          |
+|                                                           |
+|   Driver for Gigabyte Aorus RGB Fusion GPU                |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                20 Feb 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#pragma once
 
 #include <string>
 #include "i2c_smbus.h"
-
-#pragma once
 
 typedef unsigned char	rgb_fusion_dev_id;
 
@@ -47,10 +49,11 @@ enum
 class RGBFusionGPUController
 {
 public:
-    RGBFusionGPUController(i2c_smbus_interface* bus, rgb_fusion_dev_id dev);
+    RGBFusionGPUController(i2c_smbus_interface* bus, rgb_fusion_dev_id dev, std::string dev_name);
     ~RGBFusionGPUController();
 
     std::string     GetDeviceLocation();
+    std::string     GetDeviceName();
 
     void            SetColor(unsigned char red, unsigned char green, unsigned char blue);
     void            SetMode(unsigned char mode, unsigned char speed, unsigned char brightness);
@@ -59,5 +62,5 @@ public:
 private:
     i2c_smbus_interface*    bus;
     rgb_fusion_dev_id       dev;
-
+    std::string             name;
 };

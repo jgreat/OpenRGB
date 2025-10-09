@@ -1,15 +1,20 @@
 /*---------------------------------------------------------*\
-|  Definitions for NZXT Hue 2                               |
+| NZXTHue2Controller.h                                      |
 |                                                           |
-|  Adam Honse (calcprogrammer1@gmail.com), 12/29/2016       |
+|   Driver for NZXT Hue 2                                   |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      29 Dec 2019 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
-#include "RGBController.h"
+#pragma once
+
 #include <string>
 #include <vector>
-#include <hidapi/hidapi.h>
-
-#pragma once
+#include <hidapi.h>
+#include "RGBController.h"
 
 enum
 {
@@ -18,7 +23,9 @@ enum
     HUE_2_CHANNEL_2         = 0x02,     /* Channel 2                    */
     HUE_2_CHANNEL_3         = 0x03,     /* Channel 3                    */
     HUE_2_CHANNEL_4         = 0x04,     /* Channel 4                    */
-    HUE_2_NUM_CHANNELS      = 0x04      /* Number of channels           */
+    HUE_2_CHANNEL_5         = 0x05,     /* Channel 5                    */
+    HUE_2_CHANNEL_6         = 0x06,     /* Channel 6                    */
+    HUE_2_NUM_CHANNELS      = 0x06      /* Number of channels           */
 };
 
 enum
@@ -59,11 +66,12 @@ enum
 class NZXTHue2Controller
 {
 public:
-    NZXTHue2Controller(hid_device* dev_handle, unsigned int rgb_channels, unsigned int fan_channels, const char* path);
+    NZXTHue2Controller(hid_device* dev_handle, unsigned int rgb_channels, unsigned int fan_channels, const char* path, std::string dev_name);
     ~NZXTHue2Controller();
 
     std::string     GetFirmwareVersion();
     std::string     GetLocation();
+    std::string     GetName();
     std::string     GetSerialString();
 
     unsigned char   GetFanCommand
@@ -107,19 +115,20 @@ public:
     void            UpdateDeviceList();
 
     void            UpdateStatus();
-    
+
     unsigned int    channel_leds[HUE_2_NUM_CHANNELS];
     unsigned int    channel_dev_ids[HUE_2_NUM_CHANNELS][6];
     unsigned int    channel_dev_szs[HUE_2_NUM_CHANNELS][6];
 
 private:
     hid_device*     dev;
-    
+
     std::vector<unsigned char>  fan_cmd;
     std::vector<unsigned short> fan_rpm;
 
     char            firmware_version[16];
     std::string     location;
+    std::string     name;
     unsigned int    num_fan_channels;
     unsigned int    num_rgb_channels;
 

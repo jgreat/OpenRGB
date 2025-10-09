@@ -1,11 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_DuckyKeyboard.cpp          |
-|                                           |
-|  Generic RGB Interface for Ducky RGB      |
-|  keyboard devices                         |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 7/4/2020    |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_DuckyKeyboard.cpp                           |
+|                                                           |
+|   RGBController for Ducky keyboard                        |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                04 Jul 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBControllerKeyNames.h"
 #include "RGBController_DuckyKeyboard.h"
@@ -201,11 +203,11 @@ RGBController_DuckyKeyboard::RGBController_DuckyKeyboard(DuckyKeyboardController
 {
     controller  = controller_ptr;
 
-    name        = "Ducky Keyboard Device";
+    name        = controller->GetNameString();
     vendor      = "Ducky";
     type        = DEVICE_TYPE_KEYBOARD;
     description = "Ducky Keyboard Device";
-    location    = controller->GetDeviceLocation();
+    location    = controller->GetLocationString();
     serial      = controller->GetSerialString();
 
     mode Direct;

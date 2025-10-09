@@ -1,21 +1,21 @@
-/*---------------------------------------*\
-|  VS_XG270QG_Controller.h                |
-|                                         |
-|  Definitions and types for ViewSonic    |
-|  Elite XG270QG Monitor                  |
-|                                         |
-|  Lanzaa 1/23/2022                       |
-\*---------------------------------------*/
+/*---------------------------------------------------------*\
+| VS_XG270QG_Controller.h                                   |
+|                                                           |
+|   Driver for ViewSonic XG270QG                            |
+|                                                           |
+|   Lanzaa                                      23 Jan 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
 
 #include <cstdint>
 #include <mutex>
 #include <string>
-
+#include <hidapi.h>
 #include "RGBController.h"
-
-#include <hidapi/hidapi.h>
 
 enum
 {
@@ -32,19 +32,20 @@ enum
 class VS_XG270QG_Controller
 {
 public:
-    VS_XG270QG_Controller(hid_device* device, const char* path);
+    VS_XG270QG_Controller(hid_device* device, const char* path, std::string dev_name);
     ~VS_XG270QG_Controller();
 
     std::string GetLocation();
+    std::string GetName();
     std::string GetSerial();
 
-    void        SetMode(uint8_t mode, uint8_t r, uint8_t g, uint8_t b);
+    void        SetMode(uint8_t mode1, uint8_t r1, uint8_t g1, uint8_t b1,
+                        uint8_t mode2, uint8_t r2, uint8_t g2, uint8_t b2);
 
 private:
     hid_device* dev;
     std::string location;
-
-    std::string version;
+    std::string name;
     std::string serial;
 
     std::string ReadVersion();

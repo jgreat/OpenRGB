@@ -1,13 +1,18 @@
+/*---------------------------------------------------------*\
+| CorsairHydroControllerDetect.cpp                          |
+|                                                           |
+|   Detector for Corsair Hydro Series coolers               |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      17 Aug 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#include <libusb.h>
 #include "Detector.h"
 #include "CorsairHydroController.h"
-#include "RGBController.h"
 #include "RGBController_CorsairHydro.h"
-#include <vector>
-#ifdef __FreeBSD__
-#include <libusb.h>
-#else
-#include <libusb-1.0/libusb.h>
-#endif
 
 /*-----------------------------------------------------*\
 | Corsair vendor ID                                     |
@@ -67,9 +72,8 @@ void DetectCorsairHydroControllers()
             libusb_detach_kernel_driver(dev, 0);
             libusb_claim_interface(dev, 0);
 
-            CorsairHydroController*     controller     = new CorsairHydroController(dev);
+            CorsairHydroController*     controller     = new CorsairHydroController(dev, device_list[device_idx].name);
             RGBController_CorsairHydro* rgb_controller = new RGBController_CorsairHydro(controller);
-            rgb_controller->name                       = device_list[device_idx].name;
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
@@ -80,7 +84,7 @@ REGISTER_DETECTOR("Corsair Hydro Series", DetectCorsairHydroControllers);
 /*---------------------------------------------------------------------------------------------------------*\
 | Entries for dynamic UDEV rules                                                                            |
 |                                                                                                           |
-| DUMMY_DEVICE_DETECTOR("Corsair Hydro Series", DetectCorsairHydroControllers, 0x1B1C, x0C12 )              |
-| DUMMY_DEVICE_DETECTOR("Corsair Hydro Series", DetectCorsairHydroControllers, 0x1B1C, x0C13 )              |
-| DUMMY_DEVICE_DETECTOR("Corsair Hydro Series", DetectCorsairHydroControllers, 0x1B1C, x0C15 )              |
+| DUMMY_DEVICE_DETECTOR("Corsair Hydro Series", DetectCorsairHydroControllers, 0x1B1C, 0x0C12 )             |
+| DUMMY_DEVICE_DETECTOR("Corsair Hydro Series", DetectCorsairHydroControllers, 0x1B1C, 0x0C13 )             |
+| DUMMY_DEVICE_DETECTOR("Corsair Hydro Series", DetectCorsairHydroControllers, 0x1B1C, 0x0C15 )             |
 \*---------------------------------------------------------------------------------------------------------*/

@@ -1,34 +1,37 @@
-/*------------------------------------------*\
-|  CorsairDominatorPlatinumController.cpp    |  
-|                                            |
-|  Drover for Corsair Domintator Platinum    |
-|  RGB RAM lighting controller               |
-|                                            |
-|  Erik Gilling (konkers)       9/25/2020    |
-\*------------------------------------------*/
-
-#include "CorsairDominatorPlatinumController.h"
+/*---------------------------------------------------------*\
+| CorsairDominatorPlatinumController.cpp                    |
+|                                                           |
+|   Driver for Corsair Dominator Platinum RAM               |
+|                                                           |
+|   Erik Gilling (konkers)                      25 Sep 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include <cstring>
+#include <chrono>
+#include "CorsairDominatorPlatinumController.h"
 
 using namespace std::chrono_literals;
 
-CorsairDominatorPlatinumController::CorsairDominatorPlatinumController(i2c_smbus_interface *bus, corsair_dev_id dev)
+CorsairDominatorPlatinumController::CorsairDominatorPlatinumController(i2c_smbus_interface *bus, corsair_dev_id dev, unsigned int leds_count, std::string dev_name)
 {
-    this->bus = bus;
-    this->dev = dev;
+    this->bus           = bus;
+    this->dev           = dev;
+    this->leds_count    = leds_count;
+    this->name          = dev_name;
 
     led_data[0] = 0xc;
 }
 
 CorsairDominatorPlatinumController::~CorsairDominatorPlatinumController()
 {
-
 }
 
-std::string CorsairDominatorPlatinumController::GetDeviceName()
+unsigned int CorsairDominatorPlatinumController::GetLEDCount()
 {
-    return "Corsair Dominator Platinum RGB";
+    return leds_count;
 }
 
 std::string CorsairDominatorPlatinumController::GetDeviceLocation()
@@ -41,6 +44,11 @@ std::string CorsairDominatorPlatinumController::GetDeviceLocation()
     return("I2C: " + return_string);
 }
 
+std::string CorsairDominatorPlatinumController::GetDeviceName()
+{
+    return(name);
+}
+
 void CorsairDominatorPlatinumController::SetAllColors
     (
     unsigned char   red,
@@ -48,7 +56,7 @@ void CorsairDominatorPlatinumController::SetAllColors
     unsigned char   blue
     )
 {
-    for(unsigned int led = 0; led < CORSAIR_PLAT_LED_COUNT; led++)
+    for(unsigned int led = 0; led < leds_count; led++)
     {
         SetLEDColor(led, red, green, blue);
     }
@@ -62,7 +70,7 @@ void CorsairDominatorPlatinumController::SetLEDColor
     unsigned char   blue
     )
 {
-    if(led >= CORSAIR_PLAT_LED_COUNT)
+    if(led >= leds_count)
     {
         return;
     }

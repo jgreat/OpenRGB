@@ -1,19 +1,23 @@
-/*-----------------------------------------*\
-|  DuckyKeyboardController.cpp              |
-|                                           |
-|  Driver for Ducky RGB keyboardlighting    |
-|  controller                               |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 7/4/2020    |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| DuckyKeyboardController.cpp                               |
+|                                                           |
+|   Driver for Ducky keyboard                               |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                04 Jul 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include <cstring>
 #include "DuckyKeyboardController.h"
+#include "StringUtils.h"
 
-DuckyKeyboardController::DuckyKeyboardController(hid_device* dev_handle, const char* path, const unsigned short pid)
+DuckyKeyboardController::DuckyKeyboardController(hid_device* dev_handle, const char* path, const unsigned short pid, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
     usb_pid     = pid;
 
     SendInitialize();
@@ -24,9 +28,14 @@ DuckyKeyboardController::~DuckyKeyboardController()
     hid_close(dev);
 }
 
-std::string DuckyKeyboardController::GetDeviceLocation()
+std::string DuckyKeyboardController::GetLocationString()
 {
     return("HID: " + location);
+}
+
+std::string DuckyKeyboardController::GetNameString()
+{
+    return(name);
 }
 
 std::string DuckyKeyboardController::GetSerialString()
@@ -39,10 +48,7 @@ std::string DuckyKeyboardController::GetSerialString()
         return("");
     }
 
-    std::wstring return_wstring = serial_string;
-    std::string return_string(return_wstring.begin(), return_wstring.end());
-
-    return(return_string);
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 unsigned short DuckyKeyboardController::GetUSBPID()
@@ -74,7 +80,7 @@ void DuckyKeyboardController::SendColors
 
 void DuckyKeyboardController::SendInitialize()
 {
-    char usb_buf[65];
+    unsigned char usb_buf[65];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -91,13 +97,13 @@ void DuckyKeyboardController::SendInitialize()
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, 65);
+    hid_write(dev, usb_buf, 65);
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
 }
 
 void DuckyKeyboardController::SendInitializeColorPacket()
 {
-    char usb_buf[65];
+    unsigned char usb_buf[65];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -120,7 +126,7 @@ void DuckyKeyboardController::SendInitializeColorPacket()
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, 65);
+    hid_write(dev, usb_buf, 65);
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
 }
 
@@ -132,7 +138,7 @@ unsigned int DuckyKeyboardController::SendColorDataPacket
     )
 {
     unsigned int bytes_sent;
-    char usb_buf[65];
+    unsigned char usb_buf[65];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -188,7 +194,7 @@ unsigned int DuckyKeyboardController::SendColorDataPacket
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, 65);
+    hid_write(dev, usb_buf, 65);
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
 
     return(bytes_sent);
@@ -196,7 +202,7 @@ unsigned int DuckyKeyboardController::SendColorDataPacket
 
 void DuckyKeyboardController::SendTerminateColorPacket()
 {
-    char usb_buf[65];
+    unsigned char usb_buf[65];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -214,6 +220,6 @@ void DuckyKeyboardController::SendTerminateColorPacket()
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, 65);
+    hid_write(dev, usb_buf, 65);
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
 }

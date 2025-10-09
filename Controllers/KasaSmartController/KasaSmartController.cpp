@@ -1,11 +1,17 @@
-/*----------------------------------------------*\
-|  Driver for Kasa Smart light bulbs             |
-|                                                |
-|  Devin Wendt (umbreon222@gmail.com), 2/16/2023 |
-\*----------------------------------------------*/
+/*---------------------------------------------------------*\
+| KasaSmartController.cpp                                   |
+|                                                           |
+|   Driver for Kasa Smart bulbs                             |
+|                                                           |
+|   Devin Wendt (umbreon222@gmail.com)          16 Feb 2023 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
+#include <cstdint>
 #include "KasaSmartController.h"
-#include "json.hpp"
+#include <nlohmann/json.hpp>
 #include "hsv.h"
 
 using json = nlohmann::json;
@@ -105,6 +111,32 @@ bool KasaSmartController::Initialize()
         return is_initialized;
     }
 
+    std::string model;
+    if(system_information["system"]["get_sysinfo"].contains("model"))
+    {
+        model = system_information["system"]["get_sysinfo"]["model"];
+    }
+    else
+    {
+        /*-----------------------*\
+        | Can't find device model |
+        \*-----------------------*/
+        return is_initialized;
+    }
+
+    if(model.find("KL420") != std::string::npos)
+    {
+        kasa_type = KASA_SMART_TYPE_KL420;
+    }
+    else if(model.find("KL4") != std::string::npos)
+    {
+        kasa_type = KASA_SMART_TYPE_OTHER_LEDSTRIP;
+    }
+    else
+    {
+        kasa_type = KASA_SMART_TYPE_LIGHT;
+    }
+
     firmware_version = system_information["system"]["get_sysinfo"]["sw_ver"];
     module_name      = system_information["system"]["get_sysinfo"]["model"];
     device_id        = system_information["system"]["get_sysinfo"]["deviceId"];
@@ -146,7 +178,12 @@ std::string KasaSmartController::GetUniqueID()
     return(device_id);
 }
 
-void KasaSmartController::SetColor(unsigned char red, unsigned char green, unsigned char blue)
+int KasaSmartController::GetKasaType()
+{
+    return(kasa_type);
+}
+
+void KasaSmartController::SetColor(unsigned char red, unsigned char green, unsigned char blue, int device_type)
 {
     if(!is_initialized)
     {
@@ -161,7 +198,7 @@ void KasaSmartController::SetColor(unsigned char red, unsigned char green, unsig
     | Normalize case where hue is "-1" undefined |
     \*------------------------------------------*/
     unsigned int normalized_hue = hsv.hue;
-    if(hsv.hue == -1)
+    if(hsv.hue == (unsigned int)-1)
     {
         normalized_hue = 0;
     }
@@ -186,14 +223,22 @@ void KasaSmartController::SetColor(unsigned char red, unsigned char green, unsig
     \*----------------------------*/
     if(normalized_saturation == 0 && normalized_value == 0)
     {
-        TurnOff();
+        TurnOff(device_type);
         return;
     }
 
     /*------------------------------*\
     | Format set light state command |
     \*------------------------------*/
-    const std::string set_lightstate_command_format(KASA_SMART_SET_LIGHT_STATE_COMMAND_FORMAT);
+    std::string set_lightstate_command_format;
+    if(device_type == DEVICE_TYPE_LIGHT)
+    {
+        set_lightstate_command_format = KASA_SMART_LIGHT_SET_LIGHT_STATE_COMMAND_FORMAT;
+    }
+    else if(device_type == DEVICE_TYPE_LEDSTRIP)
+    {
+        set_lightstate_command_format = KASA_SMART_LEDSTRIP_SET_LIGHT_STATE_COMMAND_FORMAT;
+    }
     int size = std::snprintf(nullptr, 0, set_lightstate_command_format.c_str(), normalized_hue, normalized_saturation, normalized_value) + 1;
     if(size <= 0)
     {
@@ -213,14 +258,43 @@ void KasaSmartController::SetColor(unsigned char red, unsigned char green, unsig
     port.tcp_close();
 }
 
-void KasaSmartController::TurnOff()
+void KasaSmartController::SetEffect(std::string effect)
 {
     if(!is_initialized)
     {
         return;
     }
 
-    const std::string turn_off_command(KASA_SMART_OFF_COMMAND);
+    /*-------------------*\
+    | Open TCP connection |
+    \*-------------------*/
+    if(!port.connected && !port.tcp_client_connect() && ++retry_count >= KASA_SMART_MAX_CONNECTION_ATTEMPTS)
+    {
+        is_initialized = false;
+        return;
+    }
+
+    std::string response;
+    KasaSmartController::SendCommand(effect, response);
+    port.tcp_close();
+}
+
+void KasaSmartController::TurnOff(int device_type)
+{
+    if(!is_initialized)
+    {
+        return;
+    }
+
+    std::string turn_off_command;
+    if(device_type == DEVICE_TYPE_LIGHT)
+    {
+        turn_off_command = KASA_SMART_LIGHT_OFF_COMMAND;
+    }
+    else if(device_type == DEVICE_TYPE_LEDSTRIP)
+    {
+        turn_off_command = KASA_SMART_LEDSTRIP_OFF_COMMAND;
+    }
 
     if(!port.connected && !port.tcp_client_connect() && ++retry_count >= KASA_SMART_MAX_CONNECTION_ATTEMPTS)
     {
@@ -235,12 +309,12 @@ void KasaSmartController::TurnOff()
 bool KasaSmartController::SendCommand(std::string command, std::string &response)
 {
     const unsigned char* encrypted_payload = KasaSmartController::Encrypt(command);
-    port.tcp_client_write((char*)encrypted_payload, command.length() + sizeof(unsigned long));
+    port.tcp_client_write((char*)encrypted_payload, (int)(command.length() + sizeof(unsigned long)));
     delete[] encrypted_payload;
 
     unsigned char* receive_buffer = new unsigned char[KASA_SMART_RECEIVE_BUFFER_SIZE];
     int response_length = port.tcp_listen((char*)receive_buffer, KASA_SMART_RECEIVE_BUFFER_SIZE);
-    if(response_length > KASA_SMART_RECEIVE_BUFFER_SIZE) {
+    if(response_length > KASA_SMART_RECEIVE_BUFFER_SIZE || response_length <= 0) {
         /*-------------------------------------------------------------*\
         | Small fail safes to prevent decrypting bad or empty responses |
         \*-------------------------------------------------------------*/
@@ -251,7 +325,7 @@ bool KasaSmartController::SendCommand(std::string command, std::string &response
     unsigned long response_full_length = 0;
     if(response_length > 0)
     {
-        response_full_length = ntohl(*(unsigned long*)receive_buffer);
+        response_full_length = ntohl(*(uint32_t*)receive_buffer);
     }
 
     if(response_full_length > KASA_SMART_RECEIVE_BUFFER_SIZE) {
@@ -271,7 +345,7 @@ bool KasaSmartController::SendCommand(std::string command, std::string &response
         /*------------------------------------------------*\
         | Decrypt payload data preceeding the payload size |
         \*------------------------------------------------*/
-        KasaSmartController::Decrypt(receive_buffer + sizeof(unsigned long), received_length - sizeof(unsigned long), response);
+        KasaSmartController::Decrypt(receive_buffer + sizeof(uint32_t), received_length - sizeof(uint32_t), response);
     }
     delete[] receive_buffer;
     return true;
@@ -282,13 +356,13 @@ unsigned char* KasaSmartController::Encrypt(const std::string request)
     /*----------------------------------------------------------------*\
     | "Encrypted" payload consists of size as a uint32 + XOR'd payload |
     \*----------------------------------------------------------------*/
-    unsigned long size     = htonl(request.length());
-    int payload_size       = request.length() + sizeof(size);
+    uint32_t size          = htonl((uint32_t)request.length());
+    int payload_size       = (int)(request.length() + sizeof(size));
     unsigned char* payload = new unsigned char[payload_size];
     memcpy(payload, &size, sizeof(size));
     unsigned char* request_data = new unsigned char[request.length()];
     memcpy(request_data, request.data(), request.length());
-    KasaSmartController::XorPayload(request_data, request.length());
+    KasaSmartController::XorPayload(request_data, (int)request.length());
     memcpy(payload + sizeof(size), request_data, request.length());
     delete[] request_data;
     return payload;

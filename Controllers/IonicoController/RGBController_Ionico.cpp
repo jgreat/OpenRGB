@@ -1,11 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_Ionico.cpp                 |
-|                                           |
-|  Driver for the Ionico-II-17 lighting     |
-|  controller                               |
-|                                           |
-|  Lucas Strafe 31/12/2022                  |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_Ionico.cpp                                  |
+|                                                           |
+|   RGBController for Ionico-II-17                          |
+|                                                           |
+|   Lucas Strafe                                31 Dec 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBController_Ionico.h"
 
@@ -24,7 +26,8 @@
 RGBController_Ionico::RGBController_Ionico(IonicoController* controller_ptr)
 {
     controller                          = controller_ptr;
-    name                                = "Ionico";
+
+    name                                = controller->GetDeviceName();
     vendor                              = "Pcspecialist";
     description                         = name;
     location                            = controller->GetDeviceLocation();
@@ -41,21 +44,21 @@ RGBController_Ionico::RGBController_Ionico(IonicoController* controller_ptr)
     modes.push_back(Direct);
 
     mode Breathing;
-    Breathing.name                         = "Breathing";
-    Breathing.value                        = IONICO_MODE_BREATHING;
-    Breathing.flags                        = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
-    Breathing.color_mode                   = MODE_COLORS_MODE_SPECIFIC;
-    Breathing.speed_min                    = IONICO_DIRECT_SPEED_MIN;
-    Breathing.speed_max                    = IONICO_DIRECT_SPEED_MAX;
-    Breathing.speed                        = IONICO_DIRECT_SPEED_DEFAULT;
-    Breathing.brightness_min               = IONICO_DIRECT_BRIGHTNESS_MIN;
-    Breathing.brightness_max               = IONICO_DIRECT_BRIGHTNESS_MAX;
-    Breathing.brightness                   = IONICO_DIRECT_BRIGHTNESS_MAX;
+    Breathing.name                      = "Breathing";
+    Breathing.value                     = IONICO_MODE_BREATHING;
+    Breathing.flags                     = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
+    Breathing.color_mode                = MODE_COLORS_MODE_SPECIFIC;
+    Breathing.speed_min                 = IONICO_DIRECT_SPEED_MIN;
+    Breathing.speed_max                 = IONICO_DIRECT_SPEED_MAX;
+    Breathing.speed                     = IONICO_DIRECT_SPEED_DEFAULT;
+    Breathing.brightness_min            = IONICO_DIRECT_BRIGHTNESS_MIN;
+    Breathing.brightness_max            = IONICO_DIRECT_BRIGHTNESS_MAX;
+    Breathing.brightness                = IONICO_DIRECT_BRIGHTNESS_MAX;
     Breathing.colors.resize(7);
     modes.push_back(Breathing);
 
     mode Wave;
-    Wave.name                         = "Wave";
+    Wave.name                           = "Wave";
     if(controller->GetUSBPID() == IONICO_KB_PID)
     {
         Wave.value    = IONICO_MODE_WAVE;
@@ -64,30 +67,30 @@ RGBController_Ionico::RGBController_Ionico(IonicoController* controller_ptr)
     {
         Wave.value    = IONICO_FB_MODE_WAVE;
     }
-    Wave.flags                        = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
-    Wave.color_mode                   = MODE_COLORS_MODE_SPECIFIC;
-    Wave.speed_min                    = IONICO_DIRECT_SPEED_MIN;
-    Wave.speed_max                    = IONICO_DIRECT_SPEED_MAX;
-    Wave.speed                        = IONICO_DIRECT_SPEED_DEFAULT;
-    Wave.brightness_min               = IONICO_DIRECT_BRIGHTNESS_MIN;
-    Wave.brightness_max               = IONICO_DIRECT_BRIGHTNESS_MAX;
-    Wave.brightness                   = IONICO_DIRECT_BRIGHTNESS_MAX;
+    Wave.flags                          = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
+    Wave.color_mode                     = MODE_COLORS_MODE_SPECIFIC;
+    Wave.speed_min                      = IONICO_DIRECT_SPEED_MIN;
+    Wave.speed_max                      = IONICO_DIRECT_SPEED_MAX;
+    Wave.speed                          = IONICO_DIRECT_SPEED_DEFAULT;
+    Wave.brightness_min                 = IONICO_DIRECT_BRIGHTNESS_MIN;
+    Wave.brightness_max                 = IONICO_DIRECT_BRIGHTNESS_MAX;
+    Wave.brightness                     = IONICO_DIRECT_BRIGHTNESS_MAX;
     Wave.colors.resize(7);
     modes.push_back(Wave);
 
     if(controller->GetUSBPID() == IONICO_KB_PID)
     {
         mode Flash;
-        Flash.name                         = "Flashing";
-        Flash.value                        = IONICO_MODE_FLASH;
-        Flash.flags                        = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
-        Flash.color_mode                   = MODE_COLORS_MODE_SPECIFIC;
-        Flash.speed_min                    = IONICO_DIRECT_SPEED_MIN;
-        Flash.speed_max                    = IONICO_DIRECT_SPEED_MAX;
-        Flash.speed                        = IONICO_DIRECT_SPEED_DEFAULT;
-        Flash.brightness_min               = IONICO_DIRECT_BRIGHTNESS_MIN;
-        Flash.brightness_max               = IONICO_DIRECT_BRIGHTNESS_MAX;
-        Flash.brightness                   = IONICO_DIRECT_BRIGHTNESS_MAX;
+        Flash.name                      = "Flashing";
+        Flash.value                     = IONICO_MODE_FLASH;
+        Flash.flags                     = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
+        Flash.color_mode                = MODE_COLORS_MODE_SPECIFIC;
+        Flash.speed_min                 = IONICO_DIRECT_SPEED_MIN;
+        Flash.speed_max                 = IONICO_DIRECT_SPEED_MAX;
+        Flash.speed                     = IONICO_DIRECT_SPEED_DEFAULT;
+        Flash.brightness_min            = IONICO_DIRECT_BRIGHTNESS_MIN;
+        Flash.brightness_max            = IONICO_DIRECT_BRIGHTNESS_MAX;
+        Flash.brightness                = IONICO_DIRECT_BRIGHTNESS_MAX;
         Flash.colors.resize(7);
         modes.push_back(Flash);
     }
@@ -95,16 +98,16 @@ RGBController_Ionico::RGBController_Ionico(IonicoController* controller_ptr)
     if(controller->GetUSBPID() == IONICO_FB_PID)
     {
         mode Raindrops;
-        Raindrops.name                         = "Raindrops";
-        Raindrops.value                        = IONICO_MODE_RAIN;
-        Raindrops.flags                        = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
-        Raindrops.color_mode                   = MODE_COLORS_MODE_SPECIFIC;
-        Raindrops.speed_min                    = IONICO_DIRECT_SPEED_MIN;
-        Raindrops.speed_max                    = IONICO_DIRECT_SPEED_MAX;
-        Raindrops.speed                        = IONICO_DIRECT_SPEED_DEFAULT;
-        Raindrops.brightness_min               = IONICO_DIRECT_BRIGHTNESS_MIN;
-        Raindrops.brightness_max               = IONICO_DIRECT_BRIGHTNESS_MAX;
-        Raindrops.brightness                   = IONICO_DIRECT_BRIGHTNESS_MAX;
+        Raindrops.name                  = "Raindrops";
+        Raindrops.value                 = IONICO_MODE_RAIN;
+        Raindrops.flags                 = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;
+        Raindrops.color_mode            = MODE_COLORS_MODE_SPECIFIC;
+        Raindrops.speed_min             = IONICO_DIRECT_SPEED_MIN;
+        Raindrops.speed_max             = IONICO_DIRECT_SPEED_MAX;
+        Raindrops.speed                 = IONICO_DIRECT_SPEED_DEFAULT;
+        Raindrops.brightness_min        = IONICO_DIRECT_BRIGHTNESS_MIN;
+        Raindrops.brightness_max        = IONICO_DIRECT_BRIGHTNESS_MAX;
+        Raindrops.brightness            = IONICO_DIRECT_BRIGHTNESS_MAX;
         Raindrops.colors.resize(7);
         modes.push_back(Raindrops);
     }
@@ -138,12 +141,12 @@ void RGBController_Ionico::SetupZones()
         zone zone_keyboard;
         zone_keyboard.name       = "Keyboard";
         zone_keyboard.type       = ZONE_TYPE_LINEAR;
-        zone_keyboard.leds_min   = leds.size();
-        zone_keyboard.leds_max   = leds.size();
-        zone_keyboard.leds_count = leds.size();
+        zone_keyboard.leds_min   = (unsigned int)leds.size();
+        zone_keyboard.leds_max   = (unsigned int)leds.size();
+        zone_keyboard.leds_count = (unsigned int)leds.size();
         zone_keyboard.matrix_map = nullptr;
         zones.emplace_back(zone_keyboard);
-        for(int i = 0; i < leds.size(); ++i)
+        for(size_t i = 0; i < leds.size(); ++i)
         {
             leds[i].name = "Keyboard Zone " + std::to_string(i+1);
         }
@@ -154,12 +157,12 @@ void RGBController_Ionico::SetupZones()
         zone zone_bar;
         zone_bar.name       = "Front Bar";
         zone_bar.type       = ZONE_TYPE_LINEAR;
-        zone_bar.leds_min   = leds.size();
-        zone_bar.leds_max   = leds.size();
-        zone_bar.leds_count = leds.size();
+        zone_bar.leds_min   = (unsigned int)leds.size();
+        zone_bar.leds_max   = (unsigned int)leds.size();
+        zone_bar.leds_count = (unsigned int)leds.size();
         zone_bar.matrix_map = nullptr;
         zones.emplace_back(zone_bar);
-        for(int i = 0; i < leds.size(); ++i)
+        for(size_t i = 0; i < leds.size(); ++i)
         {
             leds[i].name = "Bar Led " + std::to_string(i+1);
         }
@@ -187,12 +190,12 @@ void RGBController_Ionico::DeviceSaveMode()
     controller->SaveBios();
 }
 
-void RGBController_Ionico::UpdateZoneLEDs(int zone)
+void RGBController_Ionico::UpdateZoneLEDs(int /*zone*/)
 {
     DeviceUpdateLEDs();
 }
 
-void RGBController_Ionico::UpdateSingleLED(int led)
+void RGBController_Ionico::UpdateSingleLED(int /*led*/)
 {
     //
 }

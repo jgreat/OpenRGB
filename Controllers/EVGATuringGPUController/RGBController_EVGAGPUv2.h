@@ -1,11 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_EVGAGPUv2.h                |
-|                                           |
-|  Generic RGB Interface for OpenRGB        |
-|  EVGA GPU RGB V2 (Turing) Driver          |
-|                                           |
-|  TheRogueZeta                 4/15/2021   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_EVGAGPUv2.h                                 |
+|                                                           |
+|   RGBController for EVGA V2 (Turing) GPU                  |
+|                                                           |
+|   TheRogueZeta                                15 Apr 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
 
@@ -15,7 +17,7 @@
 class RGBController_EVGAGPUv2 : public RGBController
 {
 public:
-    RGBController_EVGAGPUv2(EVGAGPUv2Controller* evga_ptr);
+    RGBController_EVGAGPUv2(EVGAGPUv2Controller* controller_ptr);
     ~RGBController_EVGAGPUv2();
 
     void        SetupZones();
@@ -30,6 +32,7 @@ public:
     void        DeviceSaveMode();
 
 private:
+    EVGAGPUv2Controller* controller;
+
     int         getModeIndex(unsigned char mode_value);
-    EVGAGPUv2Controller* evga;
 };

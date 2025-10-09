@@ -1,17 +1,18 @@
-/*-----------------------------------------*\
-|  RGBController_GigabyteRGBFusion2GPU.h    |
-|                                           |
-|  Generic RGB Interface for OpenRGB        |
-|  Gigabyte RGB Fusion2 GPU Driver          |
-|                                           |
-|  based on original by                     |
-|  Adam Honse (CalcProgrammer1) 2/23/2020   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_GigabyteRGBFusion2GPU.h                     |
+|                                                           |
+|   RGBController for Gigabyte Aorus RGB Fusion 2 GPU       |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
 
 #include "RGBController.h"
 #include "GigabyteRGBFusion2GPUController.h"
+
+#define RGB_FUSION_2_GPU_NUMBER_OF_ZONES 5
 
 class RGBController_RGBFusion2GPU : public RGBController
 {
@@ -31,8 +32,5 @@ public:
     void        DeviceSaveMode();
 
 private:
-    uint8_t     getModeIndex(uint8_t mode_value);
-    
     RGBFusion2GPUController* controller;
-    std::vector<uint8_t>     zoneIndexMap;
 };

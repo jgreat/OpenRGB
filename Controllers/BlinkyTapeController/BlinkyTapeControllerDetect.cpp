@@ -1,15 +1,25 @@
+/*---------------------------------------------------------*\
+| BlinkyTapeControllerDetect.cpp                            |
+|                                                           |
+|   Detector for BlinkyTape                                 |
+|                                                           |
+|   Matt Mets (matt@blinkinlabs.com)            01 Jul 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#include <vector>
 #include "Detector.h"
 #include "BlinkyTapeController.h"
-#include "RGBController.h"
 #include "RGBController_BlinkyTape.h"
-#include "SettingsManager.h"
 #include "find_usb_serial_port.h"
-#include <vector>
-#include <stdio.h>
-#include <stdlib.h>
 
-#define BLINKINLABS_VID     0x1D50
-#define BLINKYTAPE_PID      0x605E
+/*-----------------------------------------------------*\
+| BlinkyTape VID and PID                                |
+\*-----------------------------------------------------*/
+#define BLINKINLABS_VID                         0x1D50
+#define BLINKYTAPE_PID                          0x605E
 
 /******************************************************************************************\
 *                                                                                          *

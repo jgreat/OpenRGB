@@ -1,12 +1,17 @@
 /*---------------------------------------------------------*\
-|  Driver for Elgato Key Light                              |
+| ElgatoKeyLightController.cpp                              |
 |                                                           |
-|  Monks (imtherealestmonkey@gmail.com),   11/03/2021       |
+|   Driver for Elgato Key Light                             |
+|                                                           |
+|   Monks (imtherealestmonkey@gmail.com),       03 Nov 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
-#include "ElgatoKeyLightController.h"
-#include "json.hpp"
 #include <iostream>
+#include "ElgatoKeyLightController.h"
+#include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
 
@@ -59,7 +64,7 @@ void ElgatoKeyLightController::SetColor(hsv_t hsv_color)
 
     port.tcp_client_connect();
     std::string buf = GetRequest(hsv_color.value, k_value);
-    port.tcp_client_write((char *)buf.c_str(), buf.length() + 1);
+    port.tcp_client_write((char *)buf.c_str(), (int)buf.length() + 1);
 
     port.tcp_close();
 }

@@ -1,16 +1,18 @@
-/*-----------------------------------------*\
-|  CorsairPeripheralController.cpp          |
-|                                           |
-|  Driver for Corsair RGB keyboard, mouse,  |
-|  and mousemat lighting controller         |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 1/9/2020    |
-\*-----------------------------------------*/
-
-#include "CorsairPeripheralController.h"
-#include "LogManager.h"
+/*---------------------------------------------------------*\
+| CorsairPeripheralController.cpp                           |
+|                                                           |
+|   Driver for Corsair peripherals                          |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                09 Jan 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include <cstring>
+#include "CorsairPeripheralController.h"
+#include "LogManager.h"
+#include "StringUtils.h"
 
 using namespace std::chrono_literals;
 
@@ -59,15 +61,16 @@ static unsigned int keys_k95[] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07
 static unsigned int st100[] = { 0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x08, 0x04 };
 
 static unsigned int key_mapping_k95_plat_ansi[] = { 0x31, 0x3f, 0x41, 0x42, 0x51, 0x53, 0x55, 0x6f, 0x7e, 0x7f, 0x80, 0x81 };
-static unsigned int key_mapping_k95_plat_iso[] = { 0x3f, 0x41, 0x42, 0x48, 0x50, 0x53, 0x55, 0x6f, 0x7e, 0x7f, 0x80, 0x81 };
+static unsigned int key_mapping_k95_plat_iso[] =  { 0x3f, 0x41, 0x42, 0x50, 0x53, 0x55, 0x6f, 0x78, 0x7e, 0x7f, 0x80, 0x81 };
 static unsigned int key_mapping_k70_mk2_plat_iso[] = { 0x3f, 0x41, 0x42, 0x50, 0x53, 0x55, 0x6f, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x7f, 0x80, 0x81 };
 
 #define CORSAIR_PERIPHERAL_CONTROLLER_NAME "Corsair peripheral"
 
-CorsairPeripheralController::CorsairPeripheralController(hid_device* dev_handle, const char* path)
+CorsairPeripheralController::CorsairPeripheralController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     ReadFirmwareInfo();
 
@@ -132,10 +135,7 @@ std::string CorsairPeripheralController::GetSerialString()
         return("");
     }
 
-    std::wstring return_wstring = serial_string;
-    std::string return_string(return_wstring.begin(), return_wstring.end());
-
-    return(return_string);
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 void CorsairPeripheralController::SetLEDs(std::vector<RGBColor>colors)
@@ -258,12 +258,12 @@ void CorsairPeripheralController::SetLEDsKeyboardFull(std::vector<RGBColor> colo
 
 void CorsairPeripheralController::SetLEDsMouse(std::vector<RGBColor> colors)
 {
-    SubmitMouseColors(colors.size(), &colors[0]);
+    SubmitMouseColors((unsigned char)colors.size(), &colors[0]);
 }
 
 void CorsairPeripheralController::SetLEDsMousemat(std::vector<RGBColor> colors)
 {
-    SubmitMousematColors(colors.size(), &colors[0]);
+    SubmitMousematColors((unsigned char)colors.size(), &colors[0]);
 }
 
 void CorsairPeripheralController::SetLEDsKeyboardLimited(std::vector<RGBColor> colors)
@@ -329,13 +329,8 @@ void CorsairPeripheralController::SetLEDsKeyboardLimited(std::vector<RGBColor> c
     StreamPacket(2, 60, &data_pkt[60]);
     StreamPacket(3, 60, &data_pkt[120]);
     StreamPacket(4, 36, &data_pkt[180]);
-    
-    SubmitKeyboardLimitedColors(216);
-}
 
-void CorsairPeripheralController::SetName(std::string device_name)
-{
-    name = device_name;
+    SubmitKeyboardLimitedColors(216);
 }
 
 void CorsairPeripheralController::SwitchMode(bool software)
@@ -374,7 +369,7 @@ void CorsairPeripheralController::SwitchMode(bool software)
 
 void CorsairPeripheralController::LightingControl()
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -412,11 +407,11 @@ void CorsairPeripheralController::LightingControl()
             usb_buf[0x05]   = 0x03;
             break;
     }
-    
+
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }
 
 /*-----------------------------------------------------*\
@@ -425,7 +420,7 @@ void CorsairPeripheralController::LightingControl()
 
 void CorsairPeripheralController::SetupK55AndK95LightingControl()
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -445,11 +440,11 @@ void CorsairPeripheralController::SetupK55AndK95LightingControl()
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 
     unsigned int* skipped_identifiers = key_mapping_k95_plat_ansi;
     int skipped_identifiers_count = sizeof(key_mapping_k95_plat_ansi) / sizeof(key_mapping_k95_plat_ansi[0]);
-    
+
     if (physical_layout == CORSAIR_LAYOUT_ISO)
     {
         if(logical_layout == CORSAIR_TYPE_K70_MK2)
@@ -497,13 +492,13 @@ void CorsairPeripheralController::SetupK55AndK95LightingControl()
         /*-----------------------------------------------------*\
         | Send packet                                           |
         \*-----------------------------------------------------*/
-        hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+        hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
     }
 }
 
 void CorsairPeripheralController::SpecialFunctionControl()
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -517,17 +512,17 @@ void CorsairPeripheralController::SpecialFunctionControl()
     usb_buf[0x01]           = CORSAIR_COMMAND_WRITE;
     usb_buf[0x02]           = CORSAIR_PROPERTY_SPECIAL_FUNCTION;
     usb_buf[0x03]           = CORSAIR_LIGHTING_CONTROL_SOFTWARE;
-    
+
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }
 
 void CorsairPeripheralController::ReadFirmwareInfo()
 {
     int  actual;
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
     char offset = 0;
 
     /*-----------------------------------------------------*\
@@ -547,8 +542,8 @@ void CorsairPeripheralController::ReadFirmwareInfo()
     | If that fails, repeat the send and read the reply as  |
     | a feature report.                                     |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char*)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
-    actual = hid_read_timeout(dev, (unsigned char*)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH, 1000);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    actual = hid_read_timeout(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH, 1000);
 
     if(actual == 0)
     {
@@ -564,8 +559,8 @@ void CorsairPeripheralController::ReadFirmwareInfo()
         usb_buf[0x01]   = CORSAIR_COMMAND_READ;
         usb_buf[0x02]   = CORSAIR_PROPERTY_FIRMWARE_INFO;
 
-        hid_send_feature_report(dev, (unsigned char*)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
-        actual = hid_get_feature_report(dev, (unsigned char*)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+        hid_send_feature_report(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+        actual = hid_get_feature_report(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
         offset = 1;
     }
 
@@ -574,14 +569,14 @@ void CorsairPeripheralController::ReadFirmwareInfo()
     |   0xC0    Device is a keyboard                        |
     |   0xC1    Device is a mouse                           |
     |   0xC2    Device is a mousepad or headset stand       |
-    \*-----------------------------------------------------*/    
-    LOG_DEBUG("[%s] Device type %02X", CORSAIR_PERIPHERAL_CONTROLLER_NAME, (unsigned char)usb_buf[0x14 + offset]);
+    \*-----------------------------------------------------*/
+    LOG_DEBUG("[%s] Device type %02X", CORSAIR_PERIPHERAL_CONTROLLER_NAME, usb_buf[0x14 + offset]);
 
-    switch((unsigned char)usb_buf[0x14 + offset])
+    switch(usb_buf[0x14 + offset])
     {
         case 0xC0:
             {
-                unsigned short pid = (unsigned short)(usb_buf[0x0E] << 8) + (unsigned char)(usb_buf[0x0F]);
+                unsigned short pid = (unsigned short)(usb_buf[0x0E] << 8) + (unsigned short)(usb_buf[0x0F]);
 
                 /*-----------------------------------------------------*\
                 | Get the correct Keyboard Type                         |
@@ -619,7 +614,7 @@ void CorsairPeripheralController::ReadFirmwareInfo()
                 | Get the correct Keyboard Layout.                      |
                 | Currently unused but can be implemented in the future.|
                 \*-----------------------------------------------------*/
-                switch((unsigned char)usb_buf[0x17 + offset])
+                switch(usb_buf[0x17 + offset])
                 {
                     case CORSAIR_LAYOUT_ANSI:
                         physical_layout = CORSAIR_LAYOUT_ANSI;
@@ -651,7 +646,7 @@ void CorsairPeripheralController::ReadFirmwareInfo()
 
         case 0xC2:
             {
-                unsigned short pid = (unsigned short)(usb_buf[0x0F] << 8) + (unsigned char)(usb_buf[0x0E]);
+                unsigned short pid = (unsigned short)(usb_buf[0x0F] << 8) + (unsigned short)(usb_buf[0x0E]);
 
                 switch(pid)
                 {
@@ -659,7 +654,7 @@ void CorsairPeripheralController::ReadFirmwareInfo()
                         type = DEVICE_TYPE_HEADSET_STAND;
                         SpecialFunctionControl();
                         break;
-                    
+
                     default:
                         type = DEVICE_TYPE_MOUSEMAT;
                         SpecialFunctionControl();
@@ -689,7 +684,7 @@ void CorsairPeripheralController::StreamPacket
     unsigned char*  data_ptr
     )
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -712,7 +707,7 @@ void CorsairPeripheralController::StreamPacket
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }
 
 void CorsairPeripheralController::SetHardwareMode
@@ -822,7 +817,7 @@ void CorsairPeripheralController::SubmitKeyboardFullColors
     unsigned char   finish_val
     )
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -842,7 +837,7 @@ void CorsairPeripheralController::SubmitKeyboardFullColors
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }
 
 void CorsairPeripheralController::SubmitKeyboardZonesColors
@@ -852,7 +847,7 @@ void CorsairPeripheralController::SubmitKeyboardZonesColors
     RGBColor right
     )
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -880,7 +875,7 @@ void CorsairPeripheralController::SubmitKeyboardZonesColors
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }
 
 void CorsairPeripheralController::SubmitKeyboardLimitedColors
@@ -888,7 +883,7 @@ void CorsairPeripheralController::SubmitKeyboardLimitedColors
     unsigned char   byte_count
     )
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -906,7 +901,7 @@ void CorsairPeripheralController::SubmitKeyboardLimitedColors
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }
 
 void CorsairPeripheralController::SubmitMouseColors
@@ -915,7 +910,7 @@ void CorsairPeripheralController::SubmitMouseColors
     RGBColor *      color_data
     )
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -945,7 +940,7 @@ void CorsairPeripheralController::SubmitMouseColors
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }
 
 void CorsairPeripheralController::SubmitMousematColors
@@ -954,7 +949,7 @@ void CorsairPeripheralController::SubmitMousematColors
     RGBColor *      color_data
     )
 {
-    char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
+    unsigned char usb_buf[CORSAIR_PERIPHERAL_PACKET_LENGTH];
 
     /*-----------------------------------------------------*\
     | Zero out buffer                                       |
@@ -984,5 +979,5 @@ void CorsairPeripheralController::SubmitMousematColors
     | Send packet using feature reports, as headset stand   |
     | seems to not update completely using HID writes       |
     \*-----------------------------------------------------*/
-    hid_write(dev, (unsigned char *)usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
+    hid_write(dev, usb_buf, CORSAIR_PERIPHERAL_PACKET_LENGTH);
 }

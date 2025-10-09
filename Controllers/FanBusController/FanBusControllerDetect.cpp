@@ -1,6 +1,18 @@
+/*---------------------------------------------------------*\
+| FanBusControllerDetect.cpp                                |
+|                                                           |
+|   Detector for FanBus devices                             |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      12 Jan 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
 #include "Detector.h"
 #include "FanBusController.h"
 #include "RGBController_FanBus.h"
+#include "SettingsManager.h"
 
 void DetectFanBusControllers()
 {

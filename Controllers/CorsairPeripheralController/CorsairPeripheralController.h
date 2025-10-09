@@ -1,19 +1,19 @@
-/*-----------------------------------------*\
-|  CorsairPeripheralController.h            |
-|                                           |
-|  Definitions and types for Corsair RGB    |
-|  keyboard, mouse, and mousemat lighting   |
-|  controller                               |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 1/9/2020    |
-\*-----------------------------------------*/
-
-#include "RGBController.h"
-
-#include <string>
-#include <hidapi/hidapi.h>
+/*---------------------------------------------------------*\
+| CorsairPeripheralController.h                             |
+|                                                           |
+|   Driver for Corsair peripherals                          |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                09 Jan 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
+
+#include <string>
+#include <hidapi.h>
+#include "RGBController.h"
 
 #define CORSAIR_PERIPHERAL_PACKET_LENGTH 65
 
@@ -94,7 +94,7 @@ enum
 class CorsairPeripheralController
 {
 public:
-    CorsairPeripheralController(hid_device* dev_handle, const char* path);
+    CorsairPeripheralController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~CorsairPeripheralController();
 
     int             GetLogicalLayout();
@@ -110,7 +110,6 @@ public:
     void            SetLEDsKeyboardLimited(std::vector<RGBColor> colors);
     void            SetLEDsMouse(std::vector<RGBColor> colors);
     void            SetLEDsMousemat(std::vector<RGBColor> colors);
-    void            SetName(std::string device_name);
     void            SetHardwareMode
                     (
                         int mode_value,
@@ -139,7 +138,7 @@ private:
     void    SpecialFunctionControl();
 
     void    ReadFirmwareInfo();
-    
+
     void    StreamPacket
                 (
                 unsigned char   packet_id,

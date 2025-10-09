@@ -1,33 +1,24 @@
-/*-----------------------------------------*\
-|  N5312AController.cpp                     |
-|                                           |
-|  Driver for N5312A lighting               |
-|  controller                               |
-|                                           |
-|  Guimard Morgan (morg) 4/02/2022          |
-\*-----------------------------------------*/
-#include "N5312AController.h"
+/*---------------------------------------------------------*\
+| N5312AController.cpp                                      |
+|                                                           |
+|   Driver for N5312A                                       |
+|                                                           |
+|   Morgan Guimard (morg)                       02 Apr 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
 #include <string.h>
 #include "LogManager.h"
+#include "N5312AController.h"
+#include "StringUtils.h"
 
-N5312AController::N5312AController(hid_device* dev_handle, const hid_device_info& info)
+N5312AController::N5312AController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
-    dev                 = dev_handle;
-    location            = info.path;
-    version             = "";
-
-    wchar_t serial_string[128];
-    int ret = hid_get_serial_number_string(dev, serial_string, 128);
-
-    if(ret != 0)
-    {
-        serial_number = "";
-    }
-    else
-    {
-        std::wstring return_wstring = serial_string;
-        serial_number = std::string(return_wstring.begin(), return_wstring.end());
-    }
+    dev         = dev_handle;
+    location    = info.path;
+    name        = dev_name;
 
     SendInit();
 }
@@ -42,14 +33,22 @@ std::string N5312AController::GetDeviceLocation()
     return("HID: " + location);
 }
 
-std::string N5312AController::GetSerialString()
+std::string N5312AController::GetNameString()
 {
-    return(serial_number);
+    return(name);
 }
 
-std::string N5312AController::GetFirmwareVersion()
+std::string N5312AController::GetSerialString()
 {
-    return(version);
+    wchar_t serial_string[128];
+    int ret = hid_get_serial_number_string(dev, serial_string, 128);
+
+    if(ret != 0)
+    {
+        return("");
+    }
+
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 void N5312AController::SendInit()

@@ -1,20 +1,22 @@
-/*-----------------------------------------*\
-|  EVGAGP102Controller.cpp                  |
-|                                           |
-|  Driver for EVGA GP102-based Nvidia GPUs  |
-|  RGB controller for use with GeForce      |
-|  GTX 1080 Ti FTW3 and K|NGP|N.            |
-|                                           |
-|  Fabricio Murta (avengerx) 1/31/2021      |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| EVGAGP102Controller.cpp                                   |
+|                                                           |
+|   Driver for EVGA GP102 GPU                               |
+|                                                           |
+|   Fabricio Murta (avengerx)                   31 Jan 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "EVGAGP102Controller.h"
 #include "LogManager.h"
 
-EVGAGP102Controller::EVGAGP102Controller(i2c_smbus_interface* bus_ptr, zoneinfo info)
+EVGAGP102Controller::EVGAGP102Controller(i2c_smbus_interface* bus_ptr, zoneinfo info, std::string dev_name)
 {
-    bus = bus_ptr;
-    zi = info;
+    bus     = bus_ptr;
+    zi      = info;
+    name    = dev_name;
 }
 
 EVGAGP102Controller::~EVGAGP102Controller()
@@ -29,6 +31,16 @@ std::string EVGAGP102Controller::GetDeviceLocation()
     return_string.append(", address ");
     return_string.append(addr);
     return("I2C: " + return_string);
+}
+
+std::string EVGAGP102Controller::GetDeviceName()
+{
+    return(name);
+}
+
+std::string EVGAGP102Controller::GetZoneName()
+{
+    return(zi.zone_name);
 }
 
 void EVGAGP102Controller::SetColor(unsigned char red, unsigned char green, unsigned char blue)
@@ -62,8 +74,8 @@ bool EVGAGP102Controller::IsValid()
 {
     for (int i = 0; i < 3; i++)
     {
-        char res = bus->i2c_smbus_read_byte_data(zi.dev_addr, EVGA_GP102_REG_VALID);
-        if (res == 0x1F)
+        unsigned char res = bus->i2c_smbus_read_byte_data(zi.dev_addr, EVGA_GP102_REG_VALID);
+        if (res == 0x1F || res == 0x91)
         {
             LOG_TRACE("[%s] Zone discovery successful on address: 0x%02X.", EVGA_GP102_CONTROLLER_NAME, zi.dev_addr);
             return true;
@@ -123,9 +135,4 @@ void EVGAGP102Controller::SaveSettings()
     //Tested and not worked
     //bus->i2c_smbus_write_byte_data(zi.dev_addr, 0x21,   0xE5);
     //bus->i2c_smbus_write_byte_data(zi.dev_addr, 0x22,   0xE7);
-}
-
-std::string EVGAGP102Controller::GetName()
-{
-    return zi.zone_name;
 }

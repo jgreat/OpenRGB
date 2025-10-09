@@ -1,7 +1,12 @@
 /*---------------------------------------------------------*\
-|  Driver for Philips Hue Entertainment Mode                |
+| PhilipsHueEntertainmentController.cpp                     |
 |                                                           |
-|  Adam Honse (calcprogrammer1@gmail.com), 11/6/2020        |
+|   Detector for Philips Hue Entertainment Mode             |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      06 Nov 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController.h"
@@ -13,7 +18,7 @@ PhilipsHueEntertainmentController::PhilipsHueEntertainmentController(hueplusplus
     | Fill in location string with bridge IP            |
     \*-------------------------------------------------*/
     location                            = "IP: " + bridge.getBridgeIP();
-    num_leds                            = group.getLightIds().size();
+    num_leds                            = (unsigned int)group.getLightIds().size();
     connected                           = false;
 }
 
@@ -81,7 +86,7 @@ void PhilipsHueEntertainmentController::Connect()
         | Create Entertainment Mode from bridge and group   |
         \*-------------------------------------------------*/
         entertainment = new hueplusplus::EntertainmentMode(bridge, group);
-        
+
         /*-------------------------------------------------*\
         | Connect Hue Entertainment Mode                    |
         \*-------------------------------------------------*/

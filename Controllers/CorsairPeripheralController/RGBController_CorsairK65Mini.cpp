@@ -1,10 +1,13 @@
-#include "RGBController_CorsairK65Mini.h"
-/*-----------------------------------------*\
-|  RGBController_CorsairK65Mini.cpp         |
-|                                           |
-|  Driver for Corsair K65 Mini Keyboard     |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_CorsairK65Mini.cpp                          |
+|                                                           |
+|   RGBController for Corsair K65 Mini keyboard             |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
+#include "RGBController_CorsairK65Mini.h"
 #include "LogManager.h"
 #include "RGBControllerKeyNames.h"
 
@@ -133,21 +136,20 @@ std::vector<std::tuple<unsigned int, std::string>> keys =
 
 RGBController_CorsairK65Mini::RGBController_CorsairK65Mini(CorsairK65MiniController* controller_ptr)
 {
-    controller      = controller_ptr;
+    controller          = controller_ptr;
 
-    name            = "Corsair K65 Mini Keyboard Device";
-    vendor          = "Corsair";
-    description     = name;
-    type            = DEVICE_TYPE_KEYBOARD;
-    version         = controller->GetFirmwareString();
-    location        = controller->GetDeviceLocation();
-    serial          = controller->GetSerialString();
+    name                = controller->GetName();
+    vendor              = "Corsair";
+    description         = "Corsair K65 Mini Keyboard Device";
+    type                = DEVICE_TYPE_KEYBOARD;
+    location            = controller->GetDeviceLocation();
+    serial              = controller->GetSerialString();
 
     mode Direct;
-    Direct.name       = "Direct";
-    Direct.value      = 0;
-    Direct.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
-    Direct.color_mode = MODE_COLORS_PER_LED;
+    Direct.name         = "Direct";
+    Direct.value        = 0;
+    Direct.flags        = MODE_FLAG_HAS_PER_LED_COLOR;
+    Direct.color_mode   = MODE_COLORS_PER_LED;
     modes.push_back(Direct);
 
     SetupZones();

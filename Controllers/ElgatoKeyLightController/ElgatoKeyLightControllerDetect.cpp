@@ -1,11 +1,16 @@
+/*---------------------------------------------------------*\
+| ElgatoKeyLightControllerDetect.cpp                        |
+|                                                           |
+|   Detector for Elgato Key Light                           |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
 #include "Detector.h"
 #include "ElgatoKeyLightController.h"
-#include "RGBController.h"
 #include "RGBController_ElgatoKeyLight.h"
 #include "SettingsManager.h"
-#include <vector>
-#include <stdio.h>
-#include <stdlib.h>
 
 /******************************************************************************************\
 *                                                                                          *

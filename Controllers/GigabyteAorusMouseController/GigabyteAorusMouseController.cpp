@@ -1,32 +1,24 @@
-/*-----------------------------------------*\
-|  GigabyteAorusMouseController.cpp         |
-|                                           |
-|  Driver for Gigabyte Aorus Mouse lighting |
-|  controller                               |
-|                                           |
-|  Guimard Morgan (morg) 12/29/2022         |
-\*-----------------------------------------*/
-#include "GigabyteAorusMouseController.h"
-#include <string.h>
+/*---------------------------------------------------------*\
+| GigabyteAorusMouseController.cpp                          |
+|                                                           |
+|   Driver for Gigabyte Aorus mouse                         |
+|                                                           |
+|   Morgan Guimard (morg)                       29 Dec 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-GigabyteAorusMouseController::GigabyteAorusMouseController(hid_device* dev_handle, const hid_device_info& info)
+#include <string.h>
+#include "GigabyteAorusMouseController.h"
+#include "StringUtils.h"
+
+GigabyteAorusMouseController::GigabyteAorusMouseController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
     dev                 = dev_handle;
     location            = info.path;
+    name                = dev_name;
     version             = "";
-
-    wchar_t serial_string[128];
-    int ret = hid_get_serial_number_string(dev, serial_string, 128);
-
-    if(ret != 0)
-    {
-        serial_number = "";
-    }
-    else
-    {
-        std::wstring return_wstring = serial_string;
-        serial_number = std::string(return_wstring.begin(), return_wstring.end());
-    }
 }
 
 GigabyteAorusMouseController::~GigabyteAorusMouseController()
@@ -39,14 +31,27 @@ std::string GigabyteAorusMouseController::GetDeviceLocation()
     return("HID: " + location);
 }
 
-std::string GigabyteAorusMouseController::GetSerialString()
-{
-    return(serial_number);
-}
-
 std::string GigabyteAorusMouseController::GetFirmwareVersion()
 {
     return(version);
+}
+
+std::string GigabyteAorusMouseController::GetNameString()
+{
+    return(name);
+}
+
+std::string GigabyteAorusMouseController::GetSerialString()
+{
+    wchar_t serial_string[128];
+    int ret = hid_get_serial_number_string(dev, serial_string, 128);
+
+    if(ret != 0)
+    {
+        return("");
+    }
+
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 void GigabyteAorusMouseController::SetMode(RGBColor color, uint8_t mode_value, uint8_t brightness, uint8_t speed)

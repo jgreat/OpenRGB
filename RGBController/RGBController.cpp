@@ -1,5 +1,17 @@
-#include "RGBController.h"
+/*---------------------------------------------------------*\
+| RGBController.cpp                                         |
+|                                                           |
+|   OpenRGB's RGB controller hardware abstration layer,     |
+|   provides a generic representation of an RGB device      |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                02 Jun 2019 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
 #include <cstring>
+#include "RGBController.h"
 
 using namespace std::chrono_literals;
 
@@ -25,8 +37,28 @@ mode::~mode()
     colors.clear();
 }
 
+zone::zone()
+{
+    name        = "";
+    type        = 0;
+    leds        = NULL;
+    colors      = NULL;
+    start_idx   = 0;
+    leds_count  = 0;
+    leds_min    = 0;
+    leds_max    = 0;
+    matrix_map  = NULL;
+    flags       = 0;
+}
+
+zone::~zone()
+{
+
+}
+
 RGBController::RGBController()
 {
+    flags       = 0;
     DeviceThreadRunning = true;
     DeviceCallThread = new std::thread(&RGBController::DeviceCallThreadFunction, this);
 }
@@ -43,6 +75,59 @@ RGBController::~RGBController()
     modes.clear();
 }
 
+std::string RGBController::GetName()
+{
+    return(name);
+}
+
+std::string RGBController::GetVendor()
+{
+    return(vendor);
+}
+
+std::string RGBController::GetDescription()
+{
+    return(description);
+}
+
+std::string RGBController::GetVersion()
+{
+    return(version);
+}
+
+std::string RGBController::GetSerial()
+{
+    return(serial);
+}
+
+std::string RGBController::GetLocation()
+{
+    return(location);
+}
+
+std::string RGBController::GetModeName(unsigned int mode)
+{
+    return(modes[mode].name);
+}
+
+std::string RGBController::GetZoneName(unsigned int zone)
+{
+    return(zones[zone].name);
+}
+
+std::string RGBController::GetLEDName(unsigned int led)
+{
+    if(led < led_alt_names.size())
+    {
+        if(led_alt_names[led] != "")
+        {
+            return(led_alt_names[led]);
+        }
+    }
+
+    return(leds[led].name);
+}
+
 unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_version)
 {
     unsigned int data_ptr = 0;
@@ -51,16 +136,17 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
     /*---------------------------------------------------------*\
     | Calculate data size                                       |
     \*---------------------------------------------------------*/
-    unsigned short name_len         = strlen(name.c_str())          + 1;
-    unsigned short vendor_len       = strlen(vendor.c_str())        + 1;
-    unsigned short description_len  = strlen(description.c_str())   + 1;
-    unsigned short version_len      = strlen(version.c_str())       + 1;
-    unsigned short serial_len       = strlen(serial.c_str())        + 1;
-    unsigned short location_len     = strlen(location.c_str())      + 1;
-    unsigned short num_modes        = modes.size();
-    unsigned short num_zones        = zones.size();
-    unsigned short num_leds         = leds.size();
-    unsigned short num_colors       = colors.size();
+    unsigned short name_len         = (unsigned short)strlen(name.c_str())        + 1;
+    unsigned short vendor_len       = (unsigned short)strlen(vendor.c_str())      + 1;
+    unsigned short description_len  = (unsigned short)strlen(description.c_str()) + 1;
+    unsigned short version_len      = (unsigned short)strlen(version.c_str())     + 1;
+    unsigned short serial_len       = (unsigned short)strlen(serial.c_str())      + 1;
+    unsigned short location_len     = (unsigned short)strlen(location.c_str())    + 1;
+    unsigned short num_modes        = (unsigned short)modes.size();
+    unsigned short num_zones        = (unsigned short)zones.size();
+    unsigned short num_leds         = (unsigned short)leds.size();
+    unsigned short num_colors       = (unsigned short)colors.size();
+    unsigned short num_led_alt_names= (unsigned short)led_alt_names.size();
 
     unsigned short *mode_name_len   = new unsigned short[num_modes];
     unsigned short *zone_name_len   = new unsigned short[num_zones];
@@ -88,8 +174,8 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
 
     for(int mode_index = 0; mode_index < num_modes; mode_index++)
     {
-        mode_name_len[mode_index]   = strlen(modes[mode_index].name.c_str()) + 1;
-        mode_num_colors[mode_index] = modes[mode_index].colors.size();
+        mode_name_len[mode_index]   = (unsigned short)strlen(modes[mode_index].name.c_str()) + 1;
+        mode_num_colors[mode_index] = (unsigned short)modes[mode_index].colors.size();
 
         data_size += mode_name_len[mode_index] + sizeof(mode_name_len[mode_index]);
         data_size += sizeof(modes[mode_index].value);
@@ -118,8 +204,8 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
 
     for(int zone_index = 0; zone_index < num_zones; zone_index++)
     {
-        zone_name_len[zone_index]   = strlen(zones[zone_index].name.c_str()) + 1;
-        
+        zone_name_len[zone_index]   = (unsigned short)strlen(zones[zone_index].name.c_str()) + 1;
+
         data_size += zone_name_len[zone_index] + sizeof(zone_name_len[zone_index]);
         data_size += sizeof(zones[zone_index].type);
         data_size += sizeof(zones[zone_index].leds_min);
@@ -132,7 +218,7 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
         }
         else
         {
-            zone_matrix_len[zone_index] = (2 * sizeof(unsigned int)) + (zones[zone_index].matrix_map->height * zones[zone_index].matrix_map->width * sizeof(unsigned int));
+            zone_matrix_len[zone_index] = (unsigned short)((2 * sizeof(unsigned int)) + (zones[zone_index].matrix_map->height * zones[zone_index].matrix_map->width * sizeof(unsigned int)));
         }
 
         data_size += sizeof(zone_matrix_len[zone_index]);
@@ -145,7 +231,7 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
             \*---------------------------------------------------------*/
             data_size += sizeof(unsigned short);
 
-            for(int segment_index = 0; segment_index < zones[zone_index].segments.size(); segment_index++)
+            for(size_t segment_index = 0; segment_index < zones[zone_index].segments.size(); segment_index++)
             {
                 /*---------------------------------------------------------*\
                 | Length of segment name string                             |
@@ -155,12 +241,20 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
                 /*---------------------------------------------------------*\
                 | Segment name string data                                  |
                 \*---------------------------------------------------------*/
-                data_size += strlen(zones[zone_index].segments[segment_index].name.c_str()) + 1;
+                data_size += (unsigned int)strlen(zones[zone_index].segments[segment_index].name.c_str()) + 1;
 
                 data_size += sizeof(zones[zone_index].segments[segment_index].type);
                 data_size += sizeof(zones[zone_index].segments[segment_index].start_idx);
                 data_size += sizeof(zones[zone_index].segments[segment_index].leds_count);
             }
+        }
+
+        /*---------------------------------------------------------*\
+        | Zone flags                                                |
+        \*---------------------------------------------------------*/
+        if(protocol_version >= 5)
+        {
+            data_size += sizeof(unsigned int);
         }
     }
 
@@ -168,11 +262,39 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
 
     for(int led_index = 0; led_index < num_leds; led_index++)
     {
-        led_name_len[led_index] = strlen(leds[led_index].name.c_str()) + 1;
+        led_name_len[led_index] = (unsigned short)strlen(leds[led_index].name.c_str()) + 1;
 
         data_size += led_name_len[led_index] + sizeof(led_name_len[led_index]);
 
         data_size += sizeof(leds[led_index].value);
+    }
+
+    /*---------------------------------------------------------*\
+    | LED alternate names                                       |
+    \*---------------------------------------------------------*/
+    if(protocol_version >= 5)
+    {
+        /*-----------------------------------------------------*\
+        | Number of LED alternate names                         |
+        \*-----------------------------------------------------*/
+        data_size += sizeof(num_led_alt_names);
+
+        /*-----------------------------------------------------*\
+        | LED alternate name strings                            |
+        \*-----------------------------------------------------*/
+        for(std::size_t led_idx = 0; led_idx < led_alt_names.size(); led_idx++)
+        {
+            data_size += sizeof(unsigned short);
+            data_size += (unsigned int)strlen(led_alt_names[led_idx].c_str()) + 1;
+        }
+    }
+
+    /*---------------------------------------------------------*\
+    | Controller flags                                          |
+    \*---------------------------------------------------------*/
+    if(protocol_version >= 5)
+    {
+        data_size += sizeof(flags);
     }
 
     data_size += sizeof(num_colors);
@@ -224,7 +346,7 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
 
     strcpy((char *)&data_buf[data_ptr], description.c_str());
     data_ptr += description_len;
-    
+
     /*---------------------------------------------------------*\
     | Copy in version (size+data)                               |
     \*---------------------------------------------------------*/
@@ -400,22 +522,56 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
         data_ptr += sizeof(zones[zone_index].type);
 
         /*---------------------------------------------------------*\
-        | Copy in zone minimum LED count (data)                     |
+        | Check for resizable effects-only zone.  For protocol      |
+        | versions that do not support this feature, we have to     |
+        | overwrite the leds_min/max/count parameters to 1 so that  |
+        | the zone appears a fixed size to older clients.           |
         \*---------------------------------------------------------*/
-        memcpy(&data_buf[data_ptr], &zones[zone_index].leds_min, sizeof(zones[zone_index].leds_min));
-        data_ptr += sizeof(zones[zone_index].leds_min);
+        if((zones[zone_index].flags & ZONE_FLAG_RESIZE_EFFECTS_ONLY) && (protocol_version < 5))
+        {
+            /*---------------------------------------------------------*\
+            | Create a temporary variable to hold the fixed value of 1  |
+            \*---------------------------------------------------------*/
+            unsigned int tmp_size = 1;
 
-        /*---------------------------------------------------------*\
-        | Copy in zone maximum LED count (data)                     |
-        \*---------------------------------------------------------*/
-        memcpy(&data_buf[data_ptr], &zones[zone_index].leds_max, sizeof(zones[zone_index].leds_max));
-        data_ptr += sizeof(zones[zone_index].leds_max);
+            /*---------------------------------------------------------*\
+            | Copy in temporary minimum LED count (data)                |
+            \*---------------------------------------------------------*/
+            memcpy(&data_buf[data_ptr], &tmp_size, sizeof(tmp_size));
+            data_ptr += sizeof(tmp_size);
 
-        /*---------------------------------------------------------*\
-        | Copy in zone LED count (data)                             |
-        \*---------------------------------------------------------*/
-        memcpy(&data_buf[data_ptr], &zones[zone_index].leds_count, sizeof(zones[zone_index].leds_count));
-        data_ptr += sizeof(zones[zone_index].leds_count);
+            /*---------------------------------------------------------*\
+            | Copy in temporary maximum LED count (data)                |
+            \*---------------------------------------------------------*/
+            memcpy(&data_buf[data_ptr], &tmp_size, sizeof(tmp_size));
+            data_ptr += sizeof(tmp_size);
+
+            /*---------------------------------------------------------*\
+            | Copy in temporary LED count (data)                        |
+            \*---------------------------------------------------------*/
+            memcpy(&data_buf[data_ptr], &tmp_size, sizeof(tmp_size));
+            data_ptr += sizeof(tmp_size);
+        }
+        else
+        {
+            /*---------------------------------------------------------*\
+            | Copy in zone minimum LED count (data)                     |
+            \*---------------------------------------------------------*/
+            memcpy(&data_buf[data_ptr], &zones[zone_index].leds_min, sizeof(zones[zone_index].leds_min));
+            data_ptr += sizeof(zones[zone_index].leds_min);
+
+            /*---------------------------------------------------------*\
+            | Copy in zone maximum LED count (data)                     |
+            \*---------------------------------------------------------*/
+            memcpy(&data_buf[data_ptr], &zones[zone_index].leds_max, sizeof(zones[zone_index].leds_max));
+            data_ptr += sizeof(zones[zone_index].leds_max);
+
+            /*---------------------------------------------------------*\
+            | Copy in zone LED count (data)                             |
+            \*---------------------------------------------------------*/
+            memcpy(&data_buf[data_ptr], &zones[zone_index].leds_count, sizeof(zones[zone_index].leds_count));
+            data_ptr += sizeof(zones[zone_index].leds_count);
+        }
 
         /*---------------------------------------------------------*\
         | Copy in size of zone matrix                               |
@@ -455,7 +611,7 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
         \*---------------------------------------------------------*/
         if(protocol_version >= 4)
         {
-            unsigned short num_segments = zones[zone_index].segments.size();
+            unsigned short num_segments = (unsigned short)zones[zone_index].segments.size();
 
             /*---------------------------------------------------------*\
             | Number of segments in zone                                |
@@ -468,8 +624,8 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
                 /*---------------------------------------------------------*\
                 | Length of segment name string                             |
                 \*---------------------------------------------------------*/
-                unsigned short segment_name_length = strlen(zones[zone_index].segments[segment_index].name.c_str()) + 1;
-                
+                unsigned short segment_name_length = (unsigned short)strlen(zones[zone_index].segments[segment_index].name.c_str()) + 1;
+
                 memcpy(&data_buf[data_ptr], &segment_name_length, sizeof(segment_name_length));
                 data_ptr += sizeof(segment_name_length);
 
@@ -492,11 +648,23 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
                 data_ptr += sizeof(zones[zone_index].segments[segment_index].start_idx);
 
                 /*---------------------------------------------------------*\
-                | Segment LED count data                                  |
+                | Segment LED count data                                    |
                 \*---------------------------------------------------------*/
                 memcpy(&data_buf[data_ptr], &zones[zone_index].segments[segment_index].leds_count, sizeof(zones[zone_index].segments[segment_index].leds_count));
                 data_ptr += sizeof(zones[zone_index].segments[segment_index].leds_count);
             }
+        }
+
+        /*---------------------------------------------------------*\
+        | Copy in zone flags                                        |
+        \*---------------------------------------------------------*/
+        if(protocol_version >= 5)
+        {
+            /*---------------------------------------------------------*\
+            | Zone flags                                                |
+            \*---------------------------------------------------------*/
+            memcpy(&data_buf[data_ptr], &zones[zone_index].flags, sizeof(zones[zone_index].flags));
+            data_ptr += sizeof(zones[zone_index].flags);
         }
     }
 
@@ -514,7 +682,7 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
         /*---------------------------------------------------------*\
         | Copy in LED name (size+data)                              |
         \*---------------------------------------------------------*/
-        unsigned short ledname_len = strlen(leds[led_index].name.c_str()) + 1;
+        unsigned short ledname_len = (unsigned short)strlen(leds[led_index].name.c_str()) + 1;
         memcpy(&data_buf[data_ptr], &ledname_len, sizeof(unsigned short));
         data_ptr += sizeof(unsigned short);
 
@@ -544,6 +712,41 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
         \*---------------------------------------------------------*/
         memcpy(&data_buf[data_ptr], &colors[color_index], sizeof(colors[color_index]));
         data_ptr += sizeof(colors[color_index]);
+    }
+
+    /*---------------------------------------------------------*\
+    | LED alternate names data                                  |
+    \*---------------------------------------------------------*/
+    if(protocol_version >= 5)
+    {
+        /*---------------------------------------------------------*\
+        | Number of LED alternate name strings                      |
+        \*---------------------------------------------------------*/
+        memcpy(&data_buf[data_ptr], &num_led_alt_names, sizeof(num_led_alt_names));
+        data_ptr += sizeof(num_led_alt_names);
+
+        for(std::size_t led_idx = 0; led_idx < led_alt_names.size(); led_idx++)
+        {
+            /*---------------------------------------------------------*\
+            | Copy in LED alternate name (size+data)                    |
+            \*---------------------------------------------------------*/
+            unsigned short string_length = (unsigned short)strlen(led_alt_names[led_idx].c_str()) + 1;
+
+            memcpy(&data_buf[data_ptr], &string_length, sizeof(string_length));
+            data_ptr += sizeof(string_length);
+
+            strcpy((char *)&data_buf[data_ptr], led_alt_names[led_idx].c_str());
+            data_ptr += string_length;
+        }
+    }
+
+    /*---------------------------------------------------------*\
+    | Controller flags data                                     |
+    \*---------------------------------------------------------*/
+    if(protocol_version >= 5)
+    {
+        memcpy(&data_buf[data_ptr], &flags, sizeof(flags));
+        data_ptr += sizeof(flags);
     }
 
     delete[] mode_name_len;
@@ -610,7 +813,7 @@ void RGBController::ReadDeviceDescription(unsigned char* data_buf, unsigned int 
 
     version = (char *)&data_buf[data_ptr];
     data_ptr += version_len;
-    
+
     /*---------------------------------------------------------*\
     | Copy in serial                                            |
     \*---------------------------------------------------------*/
@@ -857,7 +1060,7 @@ void RGBController::ReadDeviceDescription(unsigned char* data_buf, unsigned int 
         {
             new_zone.matrix_map = NULL;
         }
-        
+
         /*---------------------------------------------------------*\
         | Copy in segments                                          |
         \*---------------------------------------------------------*/
@@ -906,6 +1109,16 @@ void RGBController::ReadDeviceDescription(unsigned char* data_buf, unsigned int 
                 new_zone.segments.push_back(new_segment);
             }
         }
+
+        /*---------------------------------------------------------*\
+        | Copy in zone flags                                        |
+        \*---------------------------------------------------------*/
+        if(protocol_version >= 5)
+        {
+            memcpy(&new_zone.flags, &data_buf[data_ptr], sizeof(new_zone.flags));
+            data_ptr += sizeof(new_zone.flags);
+        }
+
         zones.push_back(new_zone);
     }
 
@@ -966,6 +1179,43 @@ void RGBController::ReadDeviceDescription(unsigned char* data_buf, unsigned int 
     }
 
     /*---------------------------------------------------------*\
+    | Copy in LED alternate names data                          |
+    \*---------------------------------------------------------*/
+    if(protocol_version >= 5)
+    {
+        /*---------------------------------------------------------*\
+        | Copy in number of LED alternate names                     |
+        \*---------------------------------------------------------*/
+        unsigned short num_led_alt_names;
+
+        memcpy(&num_led_alt_names, &data_buf[data_ptr], sizeof(num_led_alt_names));
+        data_ptr += sizeof(num_led_alt_names);
+
+        for(int led_idx = 0; led_idx < num_led_alt_names; led_idx++)
+        {
+            unsigned short string_length = 0;
+
+            /*---------------------------------------------------------*\
+            | Copy in LED alternate name string (size+data)             |
+            \*---------------------------------------------------------*/
+            memcpy(&string_length, &data_buf[data_ptr], sizeof(string_length));
+            data_ptr += sizeof(string_length);
+
+            led_alt_names.push_back((char *)&data_buf[data_ptr]);
+            data_ptr += string_length;
+        }
+    }
+
+    /*---------------------------------------------------------*\
+    | Copy in controller flags data                             |
+    \*---------------------------------------------------------*/
+    if(protocol_version >= 5)
+    {
+        memcpy(&flags, &data_buf[data_ptr], sizeof(flags));
+        data_ptr += sizeof(flags);
+    }
+
+    /*---------------------------------------------------------*\
     | Setup colors                                              |
     \*---------------------------------------------------------*/
     SetupColors();
@@ -982,8 +1232,8 @@ unsigned char * RGBController::GetModeDescription(int mode, unsigned int protoco
     /*---------------------------------------------------------*\
     | Calculate data size                                       |
     \*---------------------------------------------------------*/
-    mode_name_len   = strlen(modes[mode].name.c_str()) + 1;
-    mode_num_colors = modes[mode].colors.size();
+    mode_name_len   = (unsigned short)strlen(modes[mode].name.c_str()) + 1;
+    mode_num_colors = (unsigned short)modes[mode].colors.size();
 
     data_size += sizeof(data_size);
     data_size += sizeof(mode);
@@ -1099,7 +1349,7 @@ unsigned char * RGBController::GetModeDescription(int mode, unsigned int protoco
         memcpy(&data_buf[data_ptr], &modes[mode].brightness, sizeof(modes[mode].brightness));
         data_ptr += sizeof(modes[mode].brightness);
     }
-    
+
     /*---------------------------------------------------------*\
     | Copy in mode direction (data)                             |
     \*---------------------------------------------------------*/
@@ -1156,7 +1406,7 @@ void RGBController::SetModeDescription(unsigned char* data_buf, unsigned int pro
     | Get pointer to target mode                                |
     \*---------------------------------------------------------*/
     mode * new_mode = &modes[mode_idx];
-    
+
     /*---------------------------------------------------------*\
     | Set active mode to the new mode                           |
     \*---------------------------------------------------------*/
@@ -1208,7 +1458,7 @@ void RGBController::SetModeDescription(unsigned char* data_buf, unsigned int pro
         memcpy(&new_mode->brightness_max, &data_buf[data_ptr], sizeof(new_mode->brightness_max));
         data_ptr += sizeof(new_mode->brightness_max);
     }
-    
+
     /*---------------------------------------------------------*\
     | Copy in mode colors_min (data)                            |
     \*---------------------------------------------------------*/
@@ -1235,7 +1485,7 @@ void RGBController::SetModeDescription(unsigned char* data_buf, unsigned int pro
         memcpy(&new_mode->brightness, &data_buf[data_ptr], sizeof(new_mode->brightness));
         data_ptr += sizeof(new_mode->brightness);
     }
-    
+
     /*---------------------------------------------------------*\
     | Copy in mode direction (data)                             |
     \*---------------------------------------------------------*/
@@ -1277,7 +1527,7 @@ unsigned char * RGBController::GetColorDescription()
     unsigned int data_ptr = 0;
     unsigned int data_size = 0;
 
-    unsigned short num_colors = colors.size();
+    unsigned short num_colors = (unsigned short)colors.size();
 
     /*---------------------------------------------------------*\
     | Calculate data size                                       |
@@ -1332,7 +1582,7 @@ void RGBController::SetColorDescription(unsigned char* data_buf)
     /*---------------------------------------------------------*\
     | Check if we aren't reading beyond the list of colors.     |
     \*---------------------------------------------------------*/
-    if(((size_t) num_colors) > colors.size())
+    if(((size_t)num_colors) > colors.size())
     {
         return;
     }
@@ -1421,7 +1671,7 @@ void RGBController::SetZoneColorDescription(unsigned char* data_buf)
     /*---------------------------------------------------------*\
     | Check if we aren't reading beyond the list of zones.      |
     \*---------------------------------------------------------*/
-    if(((size_t) zone_idx) > zones.size())
+    if(((size_t)zone_idx) > zones.size())
     {
         return;
     }
@@ -1489,7 +1739,7 @@ void RGBController::SetSingleLEDColorDescription(unsigned char* data_buf)
     /*---------------------------------------------------------*\
     | Check if we aren't reading beyond the list of leds.       |
     \*---------------------------------------------------------*/
-    if(((size_t) led_idx) > leds.size())
+    if(((size_t)led_idx) > leds.size())
     {
         return;
     }
@@ -1500,9 +1750,152 @@ void RGBController::SetSingleLEDColorDescription(unsigned char* data_buf)
     memcpy(&colors[led_idx], &data_buf[sizeof(led_idx)], sizeof(RGBColor));
 }
 
+unsigned char * RGBController::GetSegmentDescription(int zone, segment new_segment)
+{
+    unsigned int data_ptr = 0;
+    unsigned int data_size = 0;
+
+    /*---------------------------------------------------------*\
+    | Length of data size                                       |
+    \*---------------------------------------------------------*/
+    data_size += sizeof(data_size);
+
+    /*---------------------------------------------------------*\
+    | Length of zone index                                      |
+    \*---------------------------------------------------------*/
+    data_size += sizeof(zone);
+
+    /*---------------------------------------------------------*\
+    | Length of segment name string                             |
+    \*---------------------------------------------------------*/
+    data_size += sizeof(unsigned short);
+
+    /*---------------------------------------------------------*\
+    | Segment name string data                                  |
+    \*---------------------------------------------------------*/
+    data_size += (unsigned int)strlen(new_segment.name.c_str()) + 1;
+
+    data_size += sizeof(new_segment.type);
+    data_size += sizeof(new_segment.start_idx);
+    data_size += sizeof(new_segment.leds_count);
+
+    /*---------------------------------------------------------*\
+    | Create data buffer                                        |
+    \*---------------------------------------------------------*/
+    unsigned char *data_buf = new unsigned char[data_size];
+
+    /*---------------------------------------------------------*\
+    | Copy in data size                                         |
+    \*---------------------------------------------------------*/
+    memcpy(&data_buf[data_ptr], &data_size, sizeof(data_size));
+    data_ptr += sizeof(data_size);
+
+    /*---------------------------------------------------------*\
+    | Copy in zone index                                        |
+    \*---------------------------------------------------------*/
+    memcpy(&data_buf[data_ptr], &zone, sizeof(zone));
+    data_ptr += sizeof(zone);
+
+    /*---------------------------------------------------------*\
+    | Length of segment name string                             |
+    \*---------------------------------------------------------*/
+    unsigned short segment_name_length = (unsigned short)strlen(new_segment.name.c_str()) + 1;
+
+    memcpy(&data_buf[data_ptr], &segment_name_length, sizeof(segment_name_length));
+    data_ptr += sizeof(segment_name_length);
+
+    /*---------------------------------------------------------*\
+    | Segment name string data                                  |
+    \*---------------------------------------------------------*/
+    strcpy((char *)&data_buf[data_ptr], new_segment.name.c_str());
+    data_ptr += segment_name_length;
+
+    /*---------------------------------------------------------*\
+    | Segment type data                                         |
+    \*---------------------------------------------------------*/
+    memcpy(&data_buf[data_ptr], &new_segment.type, sizeof(new_segment.type));
+    data_ptr += sizeof(new_segment.type);
+
+    /*---------------------------------------------------------*\
+    | Segment start index data                                  |
+    \*---------------------------------------------------------*/
+    memcpy(&data_buf[data_ptr], &new_segment.start_idx, sizeof(new_segment.start_idx));
+    data_ptr += sizeof(new_segment.start_idx);
+
+    /*---------------------------------------------------------*\
+    | Segment LED count data                                    |
+    \*---------------------------------------------------------*/
+    memcpy(&data_buf[data_ptr], &new_segment.leds_count, sizeof(new_segment.leds_count));
+    data_ptr += sizeof(new_segment.leds_count);
+
+    return(data_buf);
+}
+
+void RGBController::SetSegmentDescription(unsigned char* data_buf)
+{
+    unsigned int data_ptr = sizeof(unsigned int);
+
+    /*---------------------------------------------------------*\
+    | Copy in zone index                                        |
+    \*---------------------------------------------------------*/
+    unsigned int zone_idx;
+    memcpy(&zone_idx, &data_buf[data_ptr], sizeof(zone_idx));
+    data_ptr += sizeof(zone_idx);
+
+    /*---------------------------------------------------------*\
+    | Length of segment name string                             |
+    \*---------------------------------------------------------*/
+    unsigned short segment_name_length;
+    memcpy(&segment_name_length, &data_buf[data_ptr], sizeof(segment_name_length));
+    data_ptr += sizeof(segment_name_length);
+
+    /*---------------------------------------------------------*\
+    | Segment name string data                                  |
+    \*---------------------------------------------------------*/
+    char * segment_name = new char[segment_name_length];
+    memcpy(segment_name, &data_buf[data_ptr], segment_name_length);
+    data_ptr += segment_name_length;
+
+    /*---------------------------------------------------------*\
+    | Segment type data                                         |
+    \*---------------------------------------------------------*/
+    zone_type segment_type;
+    memcpy(&segment_type, &data_buf[data_ptr], sizeof(segment_type));
+    data_ptr += sizeof(segment_type);
+
+    /*---------------------------------------------------------*\
+    | Segment start index data                                  |
+    \*---------------------------------------------------------*/
+    unsigned int segment_start_idx;
+    memcpy(&segment_start_idx, &data_buf[data_ptr], sizeof(segment_start_idx));
+    data_ptr += sizeof(segment_start_idx);
+
+    /*---------------------------------------------------------*\
+    | Segment LED count data                                    |
+    \*---------------------------------------------------------*/
+    unsigned int segment_leds_count;
+    memcpy(&segment_leds_count, &data_buf[data_ptr], sizeof(segment_leds_count));
+    data_ptr += sizeof(segment_leds_count);
+
+    /*---------------------------------------------------------*\
+    | Add new segment                                           |
+    \*---------------------------------------------------------*/
+    segment new_segment;
+
+    new_segment.name        = segment_name;
+    new_segment.type        = segment_type;
+    new_segment.start_idx   = segment_start_idx;
+    new_segment.leds_count  = segment_leds_count;
+
+    AddSegment(zone_idx, new_segment);
+
+    delete[] segment_name;
+}
+
 void RGBController::SetupColors()
 {
     unsigned int total_led_count;
+    unsigned int zone_led_count;
 
     /*---------------------------------------------------------*\
     | Determine total number of LEDs on the device              |
@@ -1511,7 +1904,7 @@ void RGBController::SetupColors()
 
     for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
     {
-        total_led_count += zones[zone_idx].leds_count;
+        total_led_count += GetLEDsInZone((unsigned int)zone_idx);
     }
 
     /*---------------------------------------------------------*\
@@ -1526,9 +1919,10 @@ void RGBController::SetupColors()
 
     for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
     {
-        zones[zone_idx].start_idx=total_led_count;
+        zones[zone_idx].start_idx   = total_led_count;
+        zone_led_count              = GetLEDsInZone((unsigned int)zone_idx);
 
-        if((colors.size() > 0) && (zones[zone_idx].leds_count > 0))
+        if((colors.size() > 0) && (zone_led_count > 0))
         {
             zones[zone_idx].colors = &colors[total_led_count];
         }
@@ -1537,7 +1931,7 @@ void RGBController::SetupColors()
             zones[zone_idx].colors = NULL;
         }
 
-        if((leds.size() > 0) && (zones[zone_idx].leds_count > 0))
+        if((leds.size() > 0) && (zone_led_count > 0))
         {
             zones[zone_idx].leds   = &leds[total_led_count];
         }
@@ -1547,8 +1941,23 @@ void RGBController::SetupColors()
         }
 
 
-        total_led_count += zones[zone_idx].leds_count;
+        total_led_count += zone_led_count;
     }
+}
+
+unsigned int RGBController::GetLEDsInZone(unsigned int zone)
+{
+    unsigned int leds_count = zones[zone].leds_count;
+
+    if(zones[zone].flags & ZONE_FLAG_RESIZE_EFFECTS_ONLY)
+    {
+        if(leds_count > 1)
+        {
+            leds_count = 1;
+        }
+    }
+
+    return(leds_count);
 }
 
 RGBColor RGBController::GetLED(unsigned int led)
@@ -1575,13 +1984,13 @@ void RGBController::SetAllLEDs(RGBColor color)
 {
     for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
     {
-        SetAllZoneLEDs(zone_idx, color);
+        SetAllZoneLEDs((int)zone_idx, color);
     }
 }
 
 void RGBController::SetAllZoneLEDs(int zone, RGBColor color)
 {
-    for (std::size_t color_idx = 0; color_idx < zones[zone].leds_count; color_idx++)
+    for (std::size_t color_idx = 0; color_idx < GetLEDsInZone(zone); color_idx++)
     {
         zones[zone].colors[color_idx] = color;
     }
@@ -1708,13 +2117,29 @@ void RGBController::DeviceCallThreadFunction()
     {
         if(CallFlag_UpdateMode.load() == true)
         {
-            DeviceUpdateMode();
-            CallFlag_UpdateMode = false;
+            if(flags & CONTROLLER_FLAG_RESET_BEFORE_UPDATE)
+            {
+                CallFlag_UpdateMode = false;
+                DeviceUpdateMode();
+            }
+            else
+            {
+                DeviceUpdateMode();
+                CallFlag_UpdateMode = false;
+            }
         }
         if(CallFlag_UpdateLEDs.load() == true)
         {
-            DeviceUpdateLEDs();
-            CallFlag_UpdateLEDs = false;
+            if(flags & CONTROLLER_FLAG_RESET_BEFORE_UPDATE)
+            {
+                CallFlag_UpdateLEDs = false;
+                DeviceUpdateLEDs();
+            }
+            else
+            {
+                DeviceUpdateLEDs();
+                CallFlag_UpdateLEDs = false;
+            }
         }
         else
         {
@@ -1728,6 +2153,16 @@ void RGBController::DeviceSaveMode()
     /*-------------------------------------------------*\
     | If not implemented by controller, does nothing    |
     \*-------------------------------------------------*/
+}
+
+void RGBController::ClearSegments(int zone)
+{
+    zones[zone].segments.clear();
+}
+
+void RGBController::AddSegment(int zone, segment new_segment)
+{
+    zones[zone].segments.push_back(new_segment);
 }
 
 std::string device_type_to_str(device_type type)
@@ -1760,16 +2195,22 @@ std::string device_type_to_str(device_type type)
         return "Light";
     case DEVICE_TYPE_SPEAKER:
         return "Speaker";
-    case DEVICE_TYPE_STORAGE:
-        return "Storage";
     case DEVICE_TYPE_VIRTUAL:
         return "Virtual";
+    case DEVICE_TYPE_STORAGE:
+        return "Storage";
     case DEVICE_TYPE_CASE:
         return "Case";
+    case DEVICE_TYPE_MICROPHONE:
+        return "Microphone";
     case DEVICE_TYPE_ACCESSORY:
         return "Accessory";
     case DEVICE_TYPE_KEYPAD:
         return "Keypad";
+    case DEVICE_TYPE_LAPTOP:
+        return "Laptop";
+    case DEVICE_TYPE_MONITOR:
+        return "Monitor";
     default:
         return "Unknown";
     }

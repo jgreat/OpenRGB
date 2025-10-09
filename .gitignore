@@ -28,6 +28,7 @@ Build/
 .qmake.stash
 .vscode
 .vs
+.idea
 
 # Generic Files
 .DS_Store
@@ -118,4 +119,3 @@ compile_commands.json
 
 # Generated i18n files
 *.qm
-

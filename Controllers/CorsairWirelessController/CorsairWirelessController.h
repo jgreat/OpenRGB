@@ -1,18 +1,19 @@
-/*-----------------------------------------*\
-|  CorsairWirelessController.h              |
-|                                           |
-|  Definitions and types for Corsair RGB    |
-|  wireless keyboard lighting controller    |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 5/8/2021    |
-\*-----------------------------------------*/
-
-#include "RGBController.h"
-
-#include <string>
-#include <hidapi/hidapi.h>
+/*---------------------------------------------------------*\
+| CorsairWirelessController.h                               |
+|                                                           |
+|   Driver for Corsair wireless keyboard                    |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                08 May 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
+
+#include <string>
+#include <hidapi.h>
+#include "RGBController.h"
 
 class CorsairWirelessController
 {

@@ -1,11 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_CorsairLightingNode.cpp         |
-|                                           |
-|  Generic RGB Interface for Corsair        |
-|  Lighting Node Pro                        |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 1/12/2020   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_CorsairLightingNode.cpp                     |
+|                                                           |
+|   RGBController for Corsair Lighting Node devices         |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      12 Jan 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBController_CorsairLightingNode.h"
 
@@ -24,7 +26,7 @@ RGBController_CorsairLightingNode::RGBController_CorsairLightingNode(CorsairLigh
 {
     controller  = controller_ptr;
 
-    name        = "Corsair Lighting Node Device";
+    name        = controller->GetNameString();
     vendor      = "Corsair";
     description = "Corsair Lighting Node Device";
     type        = DEVICE_TYPE_LEDSTRIP;
@@ -297,7 +299,7 @@ void RGBController_CorsairLightingNode::ResizeZone(int zone, int new_size)
 
 void RGBController_CorsairLightingNode::DeviceUpdateLEDs()
 {
-    for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
+    for(unsigned char zone_idx = 0; zone_idx < (unsigned char)zones.size(); zone_idx++)
     {
         controller->SetChannelLEDs(zone_idx, zones[zone_idx].colors, zones[zone_idx].leds_count);
     }

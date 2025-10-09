@@ -1,5 +1,14 @@
-#include "RGBController_ColorfulGPU.h"
+/*---------------------------------------------------------*\
+| RGBController_ColorfulGPU.cpp                             |
+|                                                           |
+|   RGBController for Colorful GPU                          |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
 #include <array>
+#include "RGBController_ColorfulGPU.h"
 
 /**------------------------------------------------------------------*\
     @name Colorful GPU
@@ -15,7 +24,8 @@
 RGBController_ColorfulGPU::RGBController_ColorfulGPU(ColorfulGPUController * colorful_gpu_ptr)
 {
     controller  = colorful_gpu_ptr;
-    name        = "Colorful GPU Device";
+
+    name        = controller->GetDeviceName();
     vendor      = "Colorful";
     type        = DEVICE_TYPE_GPU;
     description = name;

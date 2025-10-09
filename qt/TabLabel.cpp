@@ -1,23 +1,41 @@
-#include "TabLabel.h"
-#include <QFontMetrics>
+/*---------------------------------------------------------*\
+| TabLabel.cpp                                              |
+|                                                           |
+|   Qt widget for OpenRGB tab label                         |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-Ui::TabLabel::TabLabel(QString icon, QString name, char* original, char* context) :
+#include <QFontMetrics>
+#include "TabLabel.h"
+#include "OpenRGBFont.h"
+#include "ui_TabLabel.h"
+
+TabLabel::TabLabel(int icon, QString name, char* original, char* context) :
     QWidget(nullptr),
-    ui(new Ui::TabLabelUi)
+    ui(new Ui::TabLabel)
 {
     ui->setupUi(this);
-    ui->icon->setText("<img src=':/" + icon + "' height='16' width='16'  />");
+
+    QFont font = OpenRGBFont::GetFont();
+    font.setPointSize(18);
+
+    ui->icon->setFont(font);
+    ui->icon->setText(OpenRGBFont::icon(icon));
+
     ui->name->setText(name);
+
     label   = original;
     ctxt    = context;
 }
 
-Ui::TabLabel::~TabLabel()
+TabLabel::~TabLabel()
 {
     delete ui;
 }
 
-void Ui::TabLabel::changeEvent(QEvent *event)
+void TabLabel::changeEvent(QEvent *event)
 {
     if(event->type() == QEvent::LanguageChange)
     {

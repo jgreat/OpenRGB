@@ -1,10 +1,13 @@
-/*-----------------------------------------*\
-|  NetworkProtocol.h                        |
-|                                           |
-|  Protocol header for OpenRGB SDK          |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 5/9/2020    |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| NetworkProtocol.h                                         |
+|                                                           |
+|   OpenRGB SDK network protocol                            |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                09 May 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
 
@@ -16,8 +19,10 @@
 |   2:      Add profile controls (Release 0.6)                          |
 |   3:      Add brightness field to modes (Release 0.7)                 |
 |   4:      Add segments field to zones, network plugins (Release 0.9)  |
+|   5:      Zone flags, controller flags, resizable effects-only zones  |
+                (Release 1.0)                                           |
 \*---------------------------------------------------------------------*/
-#define OPENRGB_SDK_PROTOCOL_VERSION    4
+#define OPENRGB_SDK_PROTOCOL_VERSION    5
 
 /*-----------------------------------------------------*\
 | Default Interface to bind to.                         |
@@ -29,6 +34,12 @@
 | This is "ORGB" on a phone keypad                      |
 \*-----------------------------------------------------*/
 #define OPENRGB_SDK_PORT 6742
+
+/*-----------------------------------------------------*\
+| OpenRGB SDK Magic Value "ORGB"                        |
+\*-----------------------------------------------------*/
+#define OPENRGB_SDK_MAGIC_SIZE 4
+extern const char openrgb_sdk_magic[OPENRGB_SDK_MAGIC_SIZE];
 
 typedef struct NetPacketHeader
 {
@@ -52,6 +63,8 @@ enum
 
     NET_PACKET_ID_DEVICE_LIST_UPDATED           = 100,  /* Indicate to clients that device list has updated     */
 
+    NET_PACKET_ID_REQUEST_RESCAN_DEVICES        = 140,  /* Request rescan of devices                            */
+
     NET_PACKET_ID_REQUEST_PROFILE_LIST          = 150,  /* Request profile list                                 */
     NET_PACKET_ID_REQUEST_SAVE_PROFILE          = 151,  /* Save current configuration in a new profile          */
     NET_PACKET_ID_REQUEST_LOAD_PROFILE          = 152,  /* Load a given profile                                 */
@@ -64,6 +77,8 @@ enum
     | RGBController class functions                                                                              |
     \*----------------------------------------------------------------------------------------------------------*/
     NET_PACKET_ID_RGBCONTROLLER_RESIZEZONE      = 1000, /* RGBController::ResizeZone()                          */
+    NET_PACKET_ID_RGBCONTROLLER_CLEARSEGMENTS   = 1001, /* RGBController::ClearSegments()                       */
+    NET_PACKET_ID_RGBCONTROLLER_ADDSEGMENT      = 1002, /* RGBController::AddSegment()                          */
 
     NET_PACKET_ID_RGBCONTROLLER_UPDATELEDS      = 1050, /* RGBController::UpdateLEDs()                          */
     NET_PACKET_ID_RGBCONTROLLER_UPDATEZONELEDS  = 1051, /* RGBController::UpdateZoneLEDs()                      */
@@ -73,3 +88,11 @@ enum
     NET_PACKET_ID_RGBCONTROLLER_UPDATEMODE      = 1101, /* RGBController::UpdateMode()                          */
     NET_PACKET_ID_RGBCONTROLLER_SAVEMODE        = 1102, /* RGBController::SaveMode()                            */
 };
+
+void InitNetPacketHeader
+    (
+    NetPacketHeader *   pkt_hdr,
+    unsigned int        pkt_dev_idx,
+    unsigned int        pkt_id,
+    unsigned int        pkt_size
+    );

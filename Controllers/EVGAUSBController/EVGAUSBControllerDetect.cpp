@@ -1,9 +1,16 @@
+/*---------------------------------------------------------*\
+| EVGAUSBControllerDetect.cpp                               |
+|                                                           |
+|   Detector for EVGA USB devices                           |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#include <hidapi.h>
 #include "Detector.h"
-#include "LogManager.h"
-#include "RGBController.h"
 #include "RGBController_EVGAKeyboard.h"
 #include "RGBController_EVGAMouse.h"
-#include <hidapi/hidapi.h>
 
 /*-----------------------------------------------------*\
 | EVGA USB vendor ID                                    |
@@ -16,6 +23,7 @@
 #define Z15_ISO_PID                             0x260E
 #define Z15_ANSI_PID                            0x2608
 #define Z20_ANSI_PID                            0x260A
+#define Z20_UK_PID                              0x2610
 
 /*-----------------------------------------------------*\
 | Mouse product IDs                                     |
@@ -29,24 +37,22 @@ void DetectEVGAKeyboardControllers(hid_device_info* info, const std::string& nam
 
     if(dev)
     {
-        EVGAKeyboardController*     controller      = new EVGAKeyboardController(dev, info->path, info->product_id);
+        EVGAKeyboardController*     controller      = new EVGAKeyboardController(dev, info->path, info->product_id, name);
         RGBController_EVGAKeyboard* rgb_controller  = new RGBController_EVGAKeyboard(controller);
-        rgb_controller->name                        = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
 
-void DetectEVGAMouse(hid_device_info* info, const std::string &, int connection_type)
+void DetectEVGAMouse(hid_device_info* info, const std::string &name, int connection_type)
 {
     hid_device* dev = hid_open_path(info->path);
-    if (dev)
+
+    if(dev)
     {
-        EVGAMouseController*     controller     = new EVGAMouseController(dev, info->path, connection_type);
+        EVGAMouseController*     controller     = new EVGAMouseController(dev, info->path, connection_type, name);
         RGBController_EVGAMouse* rgb_controller = new RGBController_EVGAMouse(controller);
-        /*-------------------------*\
-        | Constructor sets the name |
-        \*-------------------------*/
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
@@ -65,6 +71,7 @@ void DetectWirelessEVGAMouse(hid_device_info* info, const std::string &name)
 REGISTER_HID_DETECTOR_IPU("EVGA Z15 Keyboard",     DetectEVGAKeyboardControllers,   EVGA_USB_VID,   Z15_ISO_PID,                1,  0x08,   0x4B);
 REGISTER_HID_DETECTOR_IPU("EVGA Z15 Keyboard",     DetectEVGAKeyboardControllers,   EVGA_USB_VID,   Z15_ANSI_PID,               1,  0x08,   0x4B);
 REGISTER_HID_DETECTOR_IPU("EVGA Z20 Keyboard",     DetectEVGAKeyboardControllers,   EVGA_USB_VID,   Z20_ANSI_PID,               1,  0x08,   0x4B);
+REGISTER_HID_DETECTOR_IPU("EVGA Z20 Keyboard",     DetectEVGAKeyboardControllers,   EVGA_USB_VID,   Z20_UK_PID,                 1,  0x08,   0x4B);
 
 REGISTER_HID_DETECTOR_IPU("EVGA X20 Gaming Mouse",  DetectWiredEVGAMouse,           EVGA_USB_VID,   X20_WIRED_PID,              2,  0xFFFF, 0);
 REGISTER_HID_DETECTOR_IPU("EVGA X20 USB Receiver",  DetectWirelessEVGAMouse,        EVGA_USB_VID,   X20_WIRELESS_ADAPTER_PID,   2,  0xFFFF, 0);

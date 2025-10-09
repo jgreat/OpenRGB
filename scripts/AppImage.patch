@@ -1,22 +1,23 @@
---- a/OpenRGB.pro	2022-05-02 15:26:15.375947000 +0200
-+++ b/OpenRGB.pro	2022-05-02 15:29:01.997135000 +0200
-@@ -1310,8 +1310,6 @@
- # Linux-specific Configuration                                                                  #
- #-----------------------------------------------------------------------------------------------#
- contains(QMAKE_PLATFORM, linux) {
+--- a/OpenRGB.pro
++++ b/OpenRGB.pro
+@@ -443,8 +443,6 @@ contains(QMAKE_PLATFORM, linux) {
+     PKGCONFIG +=                                                                                \
+     libusb-1.0
+
 -    TARGET = $$lower($$TARGET)
 -
-     INCLUDEPATH +=                                                                              \
-     Controllers/FaustusController                                                               \
-     Controllers/LinuxLEDController                                                              \
---- a/qt/OpenRGB.desktop	2022-05-02 15:25:52.150332000 +0200
-+++ b/qt/OpenRGB.desktop	2022-05-02 15:28:27.749598000 +0200
-@@ -3,7 +3,7 @@
- Encoding=UTF-8
- Name=OpenRGB
+     HEADERS += $$CONTROLLER_H_LINUX
+
+     HEADERS +=                                                                                  \
+--- a/qt/org.openrgb.OpenRGB.desktop
++++ b/qt/org.openrgb.OpenRGB.desktop
+@@ -4,7 +4,7 @@ Name=OpenRGB
  Comment=Control RGB lighting
+ Icon=org.openrgb.OpenRGB
+ StartupWMClass=openrgb
+-TryExec=openrgb
 -Exec=openrgb
++TryExec=OpenRGB
 +Exec=OpenRGB
- Icon=OpenRGB
  Terminal=false
  Categories=Utility;

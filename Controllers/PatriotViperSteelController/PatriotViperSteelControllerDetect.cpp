@@ -1,16 +1,48 @@
+/*---------------------------------------------------------*\
+| PatriotViperSteelControllerDetect.cpp                     |
+|                                                           |
+|   Detector for Patriot Viper Steel RAM                    |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#include <vector>
 #include "Detector.h"
 #include "PatriotViperSteelController.h"
 #include "LogManager.h"
-#include "RGBController.h"
 #include "RGBController_PatriotViperSteel.h"
 #include "i2c_smbus.h"
 #include "pci_ids.h"
-#include <vector>
-#include <stdio.h>
-#include <stdlib.h>
 
 using namespace std::chrono_literals;
 #define PATRIOT_CONTROLLER_NAME "Patriot Viper Steel"
+
+/******************************************************************************************\
+*                                                                                          *
+*   TestForPatriotViperSteelController                                                     *
+*                                                                                          *
+*       Tests the given address to see if a Patriot Viper Steel controller exists there.   *
+*                                                                                          *
+\******************************************************************************************/
+
+bool TestForPatriotViperSteelController(i2c_smbus_interface* bus, unsigned char address)
+{
+    bool pass = false;
+
+    int res = bus->i2c_smbus_write_quick(address, I2C_SMBUS_WRITE);
+
+    LOG_DEBUG("[%s] Writing at address %02X, res=%02X", PATRIOT_CONTROLLER_NAME, address, res);
+
+    if (res >= 0)
+    {
+        pass = true;
+    }
+
+    return(pass);
+
+}   /* TestForPatriotViperSteelController() */
+
 
 /******************************************************************************************\
 *                                                                                          *
@@ -23,27 +55,40 @@ using namespace std::chrono_literals;
 *                                                                                          *
 \******************************************************************************************/
 
-void DetectPatriotViperSteelControllers(std::vector<i2c_smbus_interface *> &busses)
+void DetectPatriotViperSteelControllers(i2c_smbus_interface* bus, std::vector<SPDWrapper*> &slots, const std::string &/*name*/)
 {
-    for(unsigned int bus = 0; bus < busses.size(); bus++)
+    unsigned char slots_valid = 0x00;
+
+    // Check for Patriot Viper controller at 0x77
+    LOG_DEBUG("[%s] Testing bus %d at address 0x77", PATRIOT_CONTROLLER_NAME, bus->port_id);
+
+    if(TestForPatriotViperSteelController(bus, 0x77))
     {
-        IF_DRAM_SMBUS(busses[bus]->pci_vendor, busses[bus]->pci_device)
+        for(SPDWrapper *slot : slots)
         {
-            std::this_thread::sleep_for(1ms);
-
-            if((busses[bus]->i2c_smbus_read_byte_data(0x20, 0x1D) == 0x0F)
-             &&(busses[bus]->i2c_smbus_read_byte_data(0x20, 0x1E) == 0x0C)
-             &&(busses[bus]->i2c_smbus_read_byte_data(0x20, 0x39) == 0x0F)
-             &&(busses[bus]->i2c_smbus_read_byte_data(0x20, 0x3A) == 0x0C))
+            if((slot->manufacturer_data(0x00) == 0x50)
+            &&(slot->manufacturer_data(0x01) == 0x44)
+            &&(slot->manufacturer_data(0x02) == 0x41)
+            &&(slot->manufacturer_data(0x03) == 0x31)
+            &&(slot->manufacturer_data(0x04) == 0x00)
+            &&(slot->manufacturer_data(0x05) == 0x00)
+            &&(slot->manufacturer_data(0x06) == 0x00)
+            &&(slot->manufacturer_data(0x07) == 0x00))
             {
-                PatriotViperSteelController*     controller     = new PatriotViperSteelController(busses[bus], 0x77);
-                RGBController_PatriotViperSteel* rgb_controller = new RGBController_PatriotViperSteel(controller);
-
-                ResourceManager::get()->RegisterRGBController(rgb_controller);
+                LOG_DEBUG("[%s] The RAM module detected in slot %d", PATRIOT_CONTROLLER_NAME, slot->index());
+                slots_valid |= (1 << (slot->index()));
             }
+        }
+
+        if(slots_valid != 0)
+        {
+            PatriotViperSteelController*     controller     = new PatriotViperSteelController(bus, 0x77);
+            RGBController_PatriotViperSteel* rgb_controller = new RGBController_PatriotViperSteel(controller);
+            ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
     }
 
 } /* DetectPatriotViperSteelControllers() */
 
-REGISTER_I2C_DETECTOR(PATRIOT_CONTROLLER_NAME, DetectPatriotViperSteelControllers);
+REGISTER_I2C_DIMM_DETECTOR(PATRIOT_CONTROLLER_NAME, DetectPatriotViperSteelControllers, 0xFF7E, SPD_DDR4_SDRAM);
+

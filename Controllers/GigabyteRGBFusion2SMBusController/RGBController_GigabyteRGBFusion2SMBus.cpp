@@ -1,11 +1,14 @@
-/*-----------------------------------------*\
-|  RGBController_GigabyteRGBFusion2SMBus.cpp|
-|                                           |
-|  Generic RGB Interface for OpenRGB        |
-|  Gigabyte RGB Fusion 2 SMBUS Driver       |
-|                                           |
-|  Matt Harper (5/5/2020)		            |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_GigabyteRGBFusion2SMBus.cpp                 |
+|                                                           |
+|   RGBController for Gigabyte Aorus RGB Fusion 2 SMBus     |
+|   motherboard                                             |
+|                                                           |
+|   Matt Harper                                 05 May 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBController_GigabyteRGBFusion2SMBus.h"
 
@@ -246,7 +249,7 @@ void RGBController_RGBFusion2SMBus::ResizeZone(int /*zone*/, int /*new_size*/)
 
 void RGBController_RGBFusion2SMBus::DeviceUpdateLEDs()
 {
-    for (std::size_t led = 0; led < colors.size(); led++)
+    for(unsigned int led = 0; led < (unsigned int)colors.size(); led++)
     {
         RGBColor      color     = colors[led];
         unsigned char red       = RGBGetRValue(color);

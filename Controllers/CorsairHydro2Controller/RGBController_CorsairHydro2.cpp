@@ -1,10 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_CorsairHydro2.cpp          |
-|                                           |
-|  RGB Controller for Corsair H100i v2      |
-|                                           |
-|  Tim Demand (tim.dmd) 1/10/2023           |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_CorsairHydro2.cpp                           |
+|                                                           |
+|   RGBController for Corsair H100i v2                      |
+|                                                           |
+|   Tim Demand (tim.dmd)                        10 Jan 2023 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBController_CorsairHydro2.h"
 
@@ -21,8 +24,9 @@
 
 RGBController_CorsairHydro2::RGBController_CorsairHydro2(CorsairHydro2Controller* controller_ptr)
 {
-    controller = controller_ptr;
+    controller  = controller_ptr;
 
+    name        = "Corsair H100i v2";
     vendor      = "Corsair";
     description = "Corsair H100i v2";
     type        = DEVICE_TYPE_COOLER;

@@ -1,34 +1,25 @@
-﻿/*-----------------------------------------*\
-|  KeychronKeyboardController.cpp           |
-|                                           |
-|  Driver for Keychron Keyboard lighting    |
-|  controller                               |
-|                                           |
-|  Guimard Morgan (morg) 2/20/2022          |
-\*-----------------------------------------*/
-#include "KeychronKeyboardController.h"
+﻿/*---------------------------------------------------------*\
+| KeychronKeyboardController.cpp                            |
+|                                                           |
+|   Driver for Keychron keyboard                            |
+|                                                           |
+|   Morgan Guimard (morg)                       20 Feb 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
 #include <string.h>
+#include "KeychronKeyboardController.h"
+#include "StringUtils.h"
 
 using namespace std::chrono_literals;
 
-KeychronKeyboardController::KeychronKeyboardController(hid_device* dev_handle, const hid_device_info& info)
+KeychronKeyboardController::KeychronKeyboardController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
     dev                 = dev_handle;
-    version             = "";
     location            = info.path;
-
-    wchar_t serial_string[128];
-    int ret = hid_get_serial_number_string(dev, serial_string, 128);
-
-    if(ret != 0)
-    {
-        serial_number = "";
-    }
-    else
-    {
-        std::wstring return_wstring = serial_string;
-        serial_number = std::string(return_wstring.begin(), return_wstring.end());
-    }
+    name                = dev_name;
 }
 
 KeychronKeyboardController::~KeychronKeyboardController()
@@ -41,14 +32,22 @@ std::string KeychronKeyboardController::GetDeviceLocation()
     return("HID: " + location);
 }
 
-std::string KeychronKeyboardController::GetSerialString()
+std::string KeychronKeyboardController::GetNameString()
 {
-    return(serial_number);
+    return(name);
 }
 
-std::string KeychronKeyboardController::GetFirmwareVersion()
+std::string KeychronKeyboardController::GetSerialString()
 {
-    return(version);
+    wchar_t serial_string[128];
+    int ret = hid_get_serial_number_string(dev, serial_string, 128);
+
+    if(ret != 0)
+    {
+        return("");
+    }
+
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 void KeychronKeyboardController:: SetLedSequencePositions(std::vector<unsigned int> positions)

@@ -1,17 +1,17 @@
-﻿/*-----------------------------------------*\
-|  RGBController_GigabyteAorusMouse.cpp     |
-|                                           |
-|  Generic RGB Interface for OpenRGB        |
-|  Gigabyte Aorus Mouse lighting            |
-|  USB Driver                               |
-|                                           |
-|  Guimard Morgan (morg) 12/29/2022         |
-\*-----------------------------------------*/
+﻿/*---------------------------------------------------------*\
+| RGBController_GigabyteAorusMouse.cpp                      |
+|                                                           |
+|   RGBController for Gigabyte Aorus mouse                  |
+|                                                           |
+|   Morgan Guimard (morg)                       29 Dec 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-#include "RGBController_GigabyteAorusMouse.h"
-
-#include <thread>
 #include <chrono>
+#include <thread>
+#include "RGBController_GigabyteAorusMouse.h"
 
 /**------------------------------------------------------------------*\
     @name Gigabyte Aorus mouse
@@ -26,10 +26,10 @@
 RGBController_GigabyteAorusMouse::RGBController_GigabyteAorusMouse(GigabyteAorusMouseController* controller_ptr)
 {
     controller                          = controller_ptr;
-    name                                = "Gigabyte Aorus";
+    name                                = controller->GetNameString();
     vendor                              = "Gigabyte";
     type                                = DEVICE_TYPE_MOUSE;
-    description                         = name;
+    description                         = "Gigabyte Mouse Device";
     location                            = controller->GetDeviceLocation();
     serial                              = controller->GetSerialString();
     version                             = controller->GetFirmwareVersion();
@@ -166,7 +166,7 @@ void RGBController_GigabyteAorusMouse::UpdateSingleLED(int /*led*/)
 }
 
 void RGBController_GigabyteAorusMouse::DeviceUpdateMode()
-{    
+{
     /*---------------------------------------------------------*\
     | Brightness cannot be updated in the direct mode packet    |
     \*---------------------------------------------------------*/

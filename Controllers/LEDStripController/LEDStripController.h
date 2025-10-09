@@ -1,18 +1,21 @@
 /*---------------------------------------------------------*\
-|  Definitions for Generic LED Strip Interface              |
+| LEDStripController.h                                      |
 |                                                           |
-|  Adam Honse (calcprogrammer1@gmail.com), 12/11/2016       |
+|   Driver for serial LED strips                            |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      Dec 11 2016 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
-#ifndef LED_STRIP_H
-#define LED_STRIP_H
+#pragma once
 
+#include <vector>
 #include "RGBController.h"
 #include "i2c_smbus.h"
 #include "serial_port.h"
 #include "net_port.h"
-#include <vector>
-
 
 #ifndef TRUE
 #define TRUE true
@@ -38,15 +41,15 @@ struct LEDStripDevice
 {
     std::string     name;
     std::string     port;
-    unsigned int    baud;
-    unsigned int    num_leds;
+    unsigned int    baud        = 0;
+    unsigned int    num_leds    = 0;
     led_protocol    protocol;
 };
 
 class LEDStripController
 {
 public:
-    LEDStripController();
+    LEDStripController(std::string dev_name);
     ~LEDStripController();
 
     void        Initialize(char* ledstring, led_protocol proto);
@@ -57,6 +60,7 @@ public:
 
     char*       GetLEDString();
     std::string GetLocation();
+    std::string GetName();
 
     void        SetLEDs(std::vector<RGBColor> colors);
 
@@ -73,11 +77,10 @@ private:
     char led_string[1024];
     std::string port_name;
     std::string client_name;
+    std::string name;
     serial_port *serialport;
     net_port *udpport;
     i2c_smbus_interface *i2cport;
     unsigned char i2c_addr;
     led_protocol protocol;
 };
-
-#endif

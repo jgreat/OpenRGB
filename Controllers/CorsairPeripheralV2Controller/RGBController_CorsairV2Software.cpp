@@ -1,11 +1,14 @@
-/*---------------------------------------------------------------------*\
-|  RGBController_CorsairV2SoftwareController.cpp                        |
-|                                                                       |
-|  Common driver for the newer Corsair peripherals that use             |
-|    the `08` based USB protocol                                        |
-|                                                                       |
-|  Chris M (Dr_No)          11 Aug 2022                                 |
-\*---------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_CorsairV2SoftwareController.cpp             |
+|                                                           |
+|   RGBController for Corsair V2 peripherals - software     |
+|   modes                                                   |
+|                                                           |
+|   Chris M (Dr_No)                             11 Aug 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "LogManager.h"
 #include "RGBController_CorsairV2Software.h"
@@ -13,7 +16,7 @@
 using namespace std::chrono_literals;
 
 /**------------------------------------------------------------------*\
-    @name Corsair K55 RGB Pro
+    @name Corsair Peripherals V2 Software
     @category Keyboard
     @type USB
     @save :x:
@@ -28,38 +31,20 @@ RGBController_CorsairV2SW::RGBController_CorsairV2SW(CorsairPeripheralV2Controll
     controller                          = controller_ptr;
     const corsair_v2_device* corsair    = controller->GetDeviceData();
 
+    name                                = controller->GetName();
     vendor                              = "Corsair";
-    description                         = controller->GetName();
+    description                         = "Corsair Peripheral V2 SW Device";
     type                                = corsair->type;
     version                             = controller->GetFirmwareString();
     location                            = controller->GetDeviceLocation();
     serial                              = controller->GetSerialString();
 
-    if(corsair->supports & CORSAIR_V2_MODE_SW)
-    {
-        mode Direct;
-        Direct.name                     = "Direct";
-        Direct.value                    = CORSAIR_V2_MODE_DIRECT;
-        Direct.flags                    = MODE_FLAG_HAS_PER_LED_COLOR;
-        Direct.color_mode               = MODE_COLORS_PER_LED;
-        modes.push_back(Direct);
-    }
-
-    if(corsair->supports & CORSAIR_V2_MODE_HW)
-    {
-        mode Static;
-        Static.name                     = "Static";
-        Static.value                    = CORSAIR_V2_MODE_STATIC;
-        Static.flags                    = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS;
-        Static.colors_min               = 1;
-        Static.colors_max               = 1;
-        Static.colors.resize(Static.colors_max);
-        Static.brightness_min           = CORSAIR_V2_BRIGHTNESS_MIN;
-        Static.brightness_max           = CORSAIR_V2_BRIGHTNESS_MAX;
-        Static.brightness               = CORSAIR_V2_BRIGHTNESS_MAX;
-        Static.color_mode               = MODE_COLORS_MODE_SPECIFIC;
-        modes.push_back(Static);
-    }
+    mode Direct;
+    Direct.name                     = "Direct";
+    Direct.value                    = CORSAIR_V2_MODE_DIRECT;
+    Direct.flags                    = MODE_FLAG_HAS_PER_LED_COLOR;
+    Direct.color_mode               = MODE_COLORS_PER_LED;
+    modes.push_back(Direct);
 
     SetupZones();
     /*-----------------------------------------------------*\
@@ -97,8 +82,28 @@ RGBController_CorsairV2SW::~RGBController_CorsairV2SW()
 
 void RGBController_CorsairV2SW::SetupZones()
 {
+    std::string physical_size;
+    KEYBOARD_LAYOUT new_layout;
     unsigned int max_led_value              = 0;
     const corsair_v2_device* corsair        = controller->GetDeviceData();
+    unsigned int layout                     = controller->GetKeyboardLayout();
+
+    switch(layout)
+    {
+        case CORSAIR_V2_KB_LAYOUT_ISO:
+            new_layout = KEYBOARD_LAYOUT_ISO_QWERTY;
+            break;
+
+        case CORSAIR_V2_KB_LAYOUT_JIS:
+            new_layout = KEYBOARD_LAYOUT_JIS;
+            break;
+
+        case CORSAIR_V2_KB_LAYOUT_ANSI:
+        case CORSAIR_V2_KB_LAYOUT_ABNT:
+        default:
+            new_layout = KEYBOARD_LAYOUT_ANSI_QWERTY;
+            break;
+    }
 
     /*---------------------------------------------------------*\
     | Fill in zones from the device data                        |
@@ -118,42 +123,46 @@ void RGBController_CorsairV2SW::SetupZones()
 
             if(new_zone.type == ZONE_TYPE_MATRIX)
             {
-                new_zone.leds_count         = corsair->layout_size;
+                KeyboardLayoutManager new_kb(new_layout, corsair->layout_new->base_size, corsair->layout_new->key_values);
+
                 matrix_map_type * new_map   = new matrix_map_type;
                 new_zone.matrix_map         = new_map;
 
                 new_map->height             = corsair->zones[i]->rows;
                 new_map->width              = corsair->zones[i]->cols;
+                new_map->map                = new unsigned int[new_map->height * new_map->width];
 
-                new_map->map = new unsigned int[new_map->height * new_map->width];
-
-                /*---------------------------------------------------------*\
-                | Create an empty matrix                                    |
-                \*---------------------------------------------------------*/
-                for(unsigned int y = 0; y < new_map->height; y++)
+                if(corsair->layout_new->base_size != KEYBOARD_SIZE_EMPTY)
                 {
-                    for(unsigned int x = 0; x < new_map->width; x++)
+                    /*---------------------------------------------------------*\
+                    | Minor adjustments to keyboard layout                      |
+                    \*---------------------------------------------------------*/
+                    keyboard_keymap_overlay_values* temp    = corsair->layout_new;
+                    new_kb.ChangeKeys(*temp);
+
+                    /*---------------------------------------------------------*\
+                    | Matrix map still uses declared zone rows and columns      |
+                    |   as the packet structure depends on the matrix map       |
+                    \*---------------------------------------------------------*/
+                    new_kb.GetKeyMap(new_map->map, KEYBOARD_MAP_FILL_TYPE_COUNT, new_map->height, new_map->width);
+
+                    /*---------------------------------------------------------*\
+                    | Create LEDs for the Matrix zone                           |
+                    |   Place keys in the layout to populate the matrix         |
+                    \*---------------------------------------------------------*/
+                    new_zone.leds_count                     = new_kb.GetKeyCount();
+                    LOG_DEBUG("[%s] Created KB matrix with %d rows and %d columns containing %d keys",
+                              controller->GetName().c_str(), new_kb.GetRowCount(), new_kb.GetColumnCount(), new_zone.leds_count);
+
+                    for(unsigned int led_idx = 0; led_idx < new_zone.leds_count; led_idx++)
                     {
-                        new_map->map[(y * new_map->width) + x] = NA;
+                        led new_led;
+
+                        new_led.name                = new_kb.GetKeyNameAt(led_idx);
+                        new_led.value               = new_kb.GetKeyValueAt(led_idx);
+                        max_led_value               = std::max(max_led_value, new_led.value);
+                        leds.push_back(new_led);
                     }
-                }
-
-                /*---------------------------------------------------------*\
-                | Create LEDs for the Matrix zone                           |
-                |   Place keys in the layout to populate the matrix         |
-                \*---------------------------------------------------------*/
-                for(size_t led_idx = 0; led_idx < new_zone.leds_count; led_idx++)
-                {
-                    led new_led;
-
-                    new_led.name                = corsair->layout[led_idx].name;
-                    new_led.value               = corsair->layout[led_idx].index;
-                    max_led_value               = std::max(max_led_value, new_led.value);
-                    leds.push_back(new_led);
-
-                    uint8_t layout_index        = (corsair->layout[led_idx].row * new_map->width)
-                                                +  corsair->layout[led_idx].col;
-                    new_map->map[layout_index]  = led_idx;
                 }
 
                 /*---------------------------------------------------------*\
@@ -175,7 +184,7 @@ void RGBController_CorsairV2SW::SetupZones()
 
                     new_led.name                = new_zone.name + " ";
                     new_led.name.append(std::to_string( led_idx ));
-                    new_led.value               = leds.size();
+                    new_led.value               = (unsigned int)leds.size();
 
                     leds.push_back(new_led);
                 }
@@ -183,7 +192,10 @@ void RGBController_CorsairV2SW::SetupZones()
                 max_led_value                   = std::max(max_led_value, (unsigned int)leds.size());
             }
 
-            LOG_DEBUG("[%s] Creating a %s zone: %s with %d LEDs", name.c_str(),
+            /*---------------------------------------------------------*\
+            | name is not set yet so description is used instead        |
+            \*---------------------------------------------------------*/
+            LOG_DEBUG("[%s] Creating a %s zone: %s with %d LEDs", description.c_str(),
                       ((new_zone.type == ZONE_TYPE_MATRIX) ? "matrix": "linear"),
                       new_zone.name.c_str(), new_zone.leds_count);
             new_zone.leds_min                   = new_zone.leds_count;
@@ -244,11 +256,12 @@ void RGBController_CorsairV2SW::KeepaliveThread()
     {
         if(active_mode == 0)
         {
-            if((std::chrono::steady_clock::now() - last_update_time) > std::chrono::milliseconds(50000))
+            if((std::chrono::steady_clock::now() - last_update_time) >
+                std::chrono::milliseconds(CORSAIR_V2_UPDATE_PERIOD))
             {
                 DeviceUpdateLEDs();
             }
         }
-        std::this_thread::sleep_for(3000ms);
+        std::this_thread::sleep_for(CORSAIR_V2_SLEEP_PERIOD);
     }
 }

@@ -1,10 +1,13 @@
-/*-----------------------------------------*\
-|  ENESMBusInterface_i2c_smbus.cpp          |
-|                                           |
-|  Code for ENE I2C/SMBus interface         |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 11/21/2021  |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| ENESMBusInterface_i2c_smbus.cpp                           |
+|                                                           |
+|   ENE SMBus interface for I2C/SMBus                       |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                21 Nov 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "ENESMBusInterface_i2c_smbus.h"
 
@@ -16,6 +19,11 @@ ENESMBusInterface_i2c_smbus::ENESMBusInterface_i2c_smbus(i2c_smbus_interface* bu
 ENESMBusInterface_i2c_smbus::~ENESMBusInterface_i2c_smbus()
 {
 
+}
+
+ene_interface_type ENESMBusInterface_i2c_smbus::GetInterfaceType()
+{
+    return(ENE_INTERFACE_TYPE_I2C_SMBUS);
 }
 
 std::string ENESMBusInterface_i2c_smbus::GetLocation()

@@ -1,24 +1,24 @@
-/*-----------------------------------------*\
-|  ENESMBusController.h                     |
-|                                           |
-|  Definitions and types for ENE SMBus RGB  |
-|  lighting controller                      |
-|                                           |
-|  Formerly known as ASUS Aura SMBus. ASUS  |
-|  AURA chips are rebranded ENE controllers |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 8/19/2018   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| ENESMBusController.h                                      |
+|                                                           |
+|   Driver for ENE SMBus devices                            |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                19 Aug 2018 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#pragma once
 
 #include <string>
 #include "ENESMBusInterface.h"
 #include "RGBController.h"
 
-#pragma once
-
 #define ENE_APPLY_VAL                   0x01        /* Value for Apply Changes Register     */
 #define ENE_SAVE_VAL                    0xAA        /* Value for Save Changes               */
 #define ENE_NUM_ZONES                   8           /* Number of ENE config table zones     */
+
 enum
 {
     ENE_REG_DEVICE_NAME                 = 0x1000,   /* Device String 16 bytes               */
@@ -53,6 +53,7 @@ enum
     ENE_MODE_SPECTRUM_CYCLE_WAVE        = 11,       /* Wave effect mode                     */
     ENE_MODE_CHASE_RAINBOW_PULSE        = 12,       /* Chase with  Rainbow Pulse effect mode*/
     ENE_MODE_RANDOM_FLICKER             = 13,       /* Random flicker effect mode           */
+    ENE_MODE_DOUBLE_FADE                = 14,       /* Rainbow fade to dual color           */
     ENE_NUMBER_MODES                                /* Number of Aura modes                 */
 };
 
@@ -74,6 +75,7 @@ enum
 enum
 {
     ENE_LED_CHANNEL_DRAM_2              = 0x05,     /* DRAM LED channel                     */
+    ENE_LED_CHANNEL_DRAM_3              = 0x0E,     /* DRAM LED channel                     */
     ENE_LED_CHANNEL_CENTER_START        = 0x82,     /* Center zone first LED channel        */
     ENE_LED_CHANNEL_CENTER              = 0x83,     /* Center zone LED channel              */
     ENE_LED_CHANNEL_AUDIO               = 0x84,     /* Audio zone LED channel               */
@@ -98,11 +100,14 @@ enum
 class ENESMBusController
 {
 public:
-    ENESMBusController(ENESMBusInterface* interface, ene_dev_id dev);
+    ENESMBusController(ENESMBusInterface* interface, ene_dev_id dev, std::string dev_name, device_type dev_type);
     ~ENESMBusController();
 
-    std::string   GetDeviceName();
-    std::string   GetDeviceLocation();
+    std::string   GetLocation();
+    std::string   GetName();
+    std::string   GetVersion();
+    device_type   GetType();
+
     const char*   GetChannelName(unsigned int cfg_zone);
     unsigned int  GetLEDCount(unsigned int cfg_zone);
     unsigned char GetLEDRed(unsigned int led);
@@ -118,6 +123,7 @@ public:
     void          SetLEDColorDirect(unsigned int led, unsigned char red, unsigned char green, unsigned char blue);
     void          SetLEDColorEffect(unsigned int led, unsigned char red, unsigned char green, unsigned char blue);
     void          SetMode(unsigned char mode, unsigned char speed, unsigned char direction);
+    bool          SupportsMode14();
 
     void          UpdateDeviceName();
 
@@ -126,7 +132,7 @@ public:
     void          ENERegisterWriteBlock(ene_register reg, unsigned char * data, unsigned char sz);
 
 private:
-    char                    device_name[16];
+    char                    device_version[16];
     unsigned char           config_table[64];
     unsigned int            led_count;
     ene_register            direct_reg;
@@ -134,5 +140,7 @@ private:
     unsigned char           channel_cfg;
     ENESMBusInterface*      interface;
     ene_dev_id              dev;
-
+    bool                    supports_mode_14;
+    std::string             name;
+    device_type             type;
 };

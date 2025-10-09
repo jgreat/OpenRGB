@@ -1,3 +1,17 @@
+/*---------------------------------------------------------*\
+| cli.cpp                                                   |
+|                                                           |
+|   OpenRGB command line interface                          |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#include <vector>
+#include <cstring>
+#include <string>
+#include <tuple>
+#include <iostream>
 #include "AutoStart.h"
 #include "filesystem.h"
 #include "ProfileManager.h"
@@ -9,25 +23,23 @@
 #include "LogManager.h"
 #include "Colors.h"
 
-#include <vector>
-#include <cstring>
-#include <string>
-#include <tuple>
-#include <iostream>
-
 /*-------------------------------------------------------------*\
 | Quirk for MSVC; which doesn't support this case-insensitive   |
 | function                                                      |
 \*-------------------------------------------------------------*/
 #ifdef _WIN32
 #include <shellapi.h>
-    #define strcasecmp strcmpi
+    #define strcasecmp _strcmpi
 #endif
 
 using namespace std::chrono_literals;
 
 static std::string                 profile_save_filename = "";
 const unsigned int                 brightness_percentage = 100;
+const unsigned int                 speed_percentage      = 100;
+
+static int preserve_argc = 0;
+static char** preserve_argv = nullptr;
 
 enum
 {
@@ -44,14 +56,15 @@ enum
 struct DeviceOptions
 {
     int             device;
-    int             zone        = -1;
+    int             zone            = -1;
     std::vector<std::tuple<unsigned char, unsigned char, unsigned char>> colors;
     std::string     mode;
-    unsigned int    brightness;
+    unsigned int    speed           = 100;
+    unsigned int    brightness      = 100;
     unsigned int    size;
-    bool            random_colors;
-    bool            hasSize;
-    bool            hasOption;
+    bool            random_colors   = false;
+    bool            hasSize         = false;
+    bool            hasOption       = false;
 };
 
 struct ServerOptions
@@ -69,8 +82,8 @@ struct Options
     | allDeviceOptions shall be applied to all available devices|
     | except in the case that a profile was loaded.             |
     \*---------------------------------------------------------*/
-    bool                        hasDevice;
-    bool                        profile_loaded;
+    bool                        hasDevice        = false;
+    bool                        profile_loaded  = false;
     DeviceOptions               allDeviceOptions;
     ServerOptions               servOpts;
 };
@@ -332,7 +345,7 @@ unsigned int ParseMode(DeviceOptions& options, std::vector<RGBController *> &rgb
         }
     }
 
-    std::cout << "Error: Mode '" + options.mode + "' not available for device '" + rgb_controllers[options.device]->name + "'" << std::endl;
+    std::cout << "Error: Mode '" + options.mode + "' not available for device '" + rgb_controllers[options.device]->GetName() + "'" << std::endl;
     return false;
 }
 
@@ -385,6 +398,7 @@ void OptionHelp()
     help_text += "--startminimized                         Starts the GUI minimized to tray. Implies --gui, even if not specified\n";
     help_text += "--client [IP]:[Port]                     Starts an SDK client on the given IP:Port (assumes port 6742 if not specified)\n";
     help_text += "--server                                 Starts the SDK's server\n";
+    help_text += "--server-host                            Sets the SDK's server host. Default: 0.0.0.0 (all network interfaces)\n";
     help_text += "--server-port                            Sets the SDK's server port. Default: 6742 (1024-65535)\n";
     help_text += "-l,  --list-devices                      Lists every compatible device with their number\n";
     help_text += "-d,  --device [0-9 | \"name\"]             Selects device to apply colors and/or effect to, or applies to all devices if omitted\n";
@@ -396,7 +410,8 @@ void OptionHelp()
     help_text += "                                           If there are more LEDs than colors given, the last color will be applied to the remaining LEDs\n";
     help_text += "-m,  --mode [breathing | static | ...]   Sets the mode to be applied, check --list-devices to see which modes are supported on your device\n";
     help_text += "-b,  --brightness [0-100]                Sets the brightness as a percentage if the mode supports brightness\n";
-    help_text += "-s,  --size [0-N]                        Sets the new size of the specified device zone.\n";
+    help_text += "-s, --speed [0-100]                      Sets the speed as a percentage if the mode supports speed\n";
+    help_text += "-sz,  --size [0-N]                       Sets the new size of the specified device zone.\n";
     help_text += "                                           Must be specified after specifying a zone.\n";
     help_text += "                                           If the specified size is out of range, or the zone does not offer resizing capability, the size will not be changed\n";
     help_text += "-V,  --version                           Display version and software build information\n";
@@ -452,7 +467,7 @@ void OptionListDevices(std::vector<RGBController *>& rgb_controllers)
         /*---------------------------------------------------------*\
         | Print device name                                         |
         \*---------------------------------------------------------*/
-        std::cout << controller_idx << ": " << controller->name << std::endl;
+        std::cout << controller_idx << ": " << controller->GetName() << std::endl;
 
         /*---------------------------------------------------------*\
         | Print device type                                         |
@@ -462,33 +477,33 @@ void OptionListDevices(std::vector<RGBController *>& rgb_controllers)
         /*---------------------------------------------------------*\
         | Print device description                                  |
         \*---------------------------------------------------------*/
-        if(!controller->description.empty())
+        if(!controller->GetDescription().empty())
         {
-            std::cout << "  Description:    " << controller->description << std::endl;
+            std::cout << "  Description:    " << controller->GetDescription() << std::endl;
         }
 
         /*---------------------------------------------------------*\
         | Print device version                                      |
         \*---------------------------------------------------------*/
-        if(!controller->version.empty())
+        if(!controller->GetVersion().empty())
         {
-            std::cout << "  Version:        " << controller->version << std::endl;
+            std::cout << "  Version:        " << controller->GetLocation() << std::endl;
         }
 
         /*---------------------------------------------------------*\
         | Print device location                                     |
         \*---------------------------------------------------------*/
-        if(!controller->location.empty())
+        if(!controller->GetLocation().empty())
         {
-            std::cout << "  Location:       " << controller->location << std::endl;
+            std::cout << "  Location:       " << controller->GetLocation() << std::endl;
         }
 
         /*---------------------------------------------------------*\
         | Print device serial                                       |
         \*---------------------------------------------------------*/
-        if(!controller->serial.empty())
+        if(!controller->GetSerial().empty())
         {
-            std::cout << "  Serial:         " << controller->serial << std::endl;
+            std::cout << "  Serial:         " << controller->GetSerial() << std::endl;
         }
 
         /*---------------------------------------------------------*\
@@ -553,6 +568,8 @@ bool OptionDevice(std::vector<DeviceOptions>* current_devices, std::string argum
     {
         int current_device = std::stoi(argument);
 
+        LOG_TRACE("[CLI] using device number %d for argument %s", current_device, argument.c_str());
+
         if((current_device >= static_cast<int>(rgb_controllers.size())) || (current_device < 0))
         {
             throw nullptr;
@@ -574,17 +591,22 @@ bool OptionDevice(std::vector<DeviceOptions>* current_devices, std::string argum
     {
         if(argument.length() > 1)
         {
+            std::string argument_lower = argument;
+            std::transform(argument_lower.begin(), argument_lower.end(), argument_lower.begin(), ::tolower);
+
+            LOG_TRACE("[CLI] Searching for %s", argument_lower.c_str());
+
             for(unsigned int i = 0; i < rgb_controllers.size(); i++)
             {
                 /*---------------------------------------------------------*\
                 | If the argument is not a number then check all the        |
                 |   controllers names for a match                           |
                 \*---------------------------------------------------------*/
-                std::string name            = rgb_controllers[i]->name;
+                std::string name            = rgb_controllers[i]->GetName();
                 std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-                std::transform(argument.begin(), argument.end(), argument.begin(), ::tolower);
+                LOG_TRACE("[CLI] Comparing to %s", name.c_str());
 
-                if(name.find(argument) != std::string::npos)
+                if(name.find(argument_lower) != std::string::npos)
                 {
                     found                   = true;
 
@@ -602,9 +624,14 @@ bool OptionDevice(std::vector<DeviceOptions>* current_devices, std::string argum
         }
         else
         {
-            std::cout << "Error: Invalid device ID: " + argument << std::endl;
+            std::cout << "Error: Empty device ID" << std::endl;
             return false;
         }
+    }
+
+    if(!found)
+    {
+        std::cout << "Error: Cannot find device \"" << argument << "\"" << std::endl;
     }
 
     return found;
@@ -641,30 +668,47 @@ bool OptionZone(std::vector<DeviceOptions>* current_devices, std::string argumen
     return found;
 }
 
-bool OptionColor(std::vector<DeviceOptions>* current_devices, std::string argument, Options* /*options*/)
+bool CheckColor(std::string argument, DeviceOptions* currentDevOpts)
 {
-    bool found = false;
-
-    for(size_t i = 0; i < current_devices->size(); i++)
+    if(ParseColors(argument, currentDevOpts))
     {
-        DeviceOptions* currentDevOpts = &current_devices->at(i);
+        currentDevOpts->hasOption = true;
+        return true;
+    }
+    else
+    {
+        std::cout << "Error: Invalid color value: " + argument << std::endl;
+        return false;
+    }
+}
 
-        if(ParseColors(argument, currentDevOpts))
+bool OptionColor(std::vector<DeviceOptions>* current_devices, std::string argument, Options* options)
+{
+    /*---------------------------------------------------------*\
+    | If a device is not selected  i.e. size() == 0             |
+    |   then add color to allDeviceOptions                      |
+    \*---------------------------------------------------------*/
+    bool found                      = false;
+    DeviceOptions* currentDevOpts   = &options->allDeviceOptions;
+
+    if(current_devices->size() == 0)
+    {
+        found = CheckColor(argument, currentDevOpts);
+    }
+    else
+    {
+        for(size_t i = 0; i < current_devices->size(); i++)
         {
-            currentDevOpts->hasOption = true;
-            found = true;
-        }
-        else
-        {
-            std::cout << "Error: Invalid color value: " + argument << std::endl;
-            return false;
+            currentDevOpts = &current_devices->at(i);
+
+            found = CheckColor(argument, currentDevOpts);
         }
     }
 
     return found;
 }
 
-bool OptionMode(std::vector<DeviceOptions>* current_devices, std::string argument, Options* /*options*/)
+bool OptionMode(std::vector<DeviceOptions>* current_devices, std::string argument, Options* options)
 {
     if(argument.size() == 0)
     {
@@ -672,21 +716,79 @@ bool OptionMode(std::vector<DeviceOptions>* current_devices, std::string argumen
         return false;
     }
 
-    bool found = false;
+    /*---------------------------------------------------------*\
+    | If a device is not selected  i.e. size() == 0             |
+    |   then add mode to allDeviceOptions                       |
+    \*---------------------------------------------------------*/
+    bool found                      = false;
+    DeviceOptions* currentDevOpts   = &options->allDeviceOptions;
 
-    for(size_t i = 0; i < current_devices->size(); i++)
+    if(current_devices->size() == 0)
     {
-        DeviceOptions* currentDevOpts = &current_devices->at(i);
-
         currentDevOpts->mode = argument;
         currentDevOpts->hasOption = true;
         found = true;
     }
+    else
+    {
+        for(size_t i = 0; i < current_devices->size(); i++)
+        {
+            currentDevOpts = &current_devices->at(i);
 
+            currentDevOpts->mode = argument;
+            currentDevOpts->hasOption = true;
+            found = true;
+        }
+    }
+
+    if(!found)
+    {
+        std::cout << "Error: No devices for mode \"" << argument << "\"" << std::endl;
+    }
     return found;
 }
 
-bool OptionBrightness(std::vector<DeviceOptions>* current_devices, std::string argument, Options* /*options*/)
+bool OptionSpeed(std::vector<DeviceOptions>* current_devices, std::string argument, Options* options)
+{
+    if(argument.size() == 0)
+    {
+        std::cout << "Error: --speed passed with no argument" << std::endl;
+        return false;
+    }
+
+    /*---------------------------------------------------------*\
+    | If a device is not selected  i.e. size() == 0             |
+    |   then add speed to allDeviceOptions                 |
+    \*---------------------------------------------------------*/
+    bool found                      = false;
+    DeviceOptions* currentDevOpts   = &options->allDeviceOptions;
+
+    if(current_devices->size() == 0)
+    {
+        currentDevOpts->speed  = std::min(std::max(std::stoi(argument), 0),(int)speed_percentage);
+        currentDevOpts->hasOption   = true;
+        found = true;
+    }
+    else
+    {
+        for(size_t i = 0; i < current_devices->size(); i++)
+        {
+            DeviceOptions* currentDevOpts   = &current_devices->at(i);
+
+            currentDevOpts->speed      = std::min(std::max(std::stoi(argument), 0),(int)speed_percentage);
+            currentDevOpts->hasOption       = true;
+            found = true;
+        }
+    }
+
+    if(!found)
+    {
+        std::cout << "Error: No devices for speed \"" << argument << "\"" << std::endl;
+    }
+    return found;
+}
+
+bool OptionBrightness(std::vector<DeviceOptions>* current_devices, std::string argument, Options* options)
 {
     if(argument.size() == 0)
     {
@@ -694,17 +796,35 @@ bool OptionBrightness(std::vector<DeviceOptions>* current_devices, std::string a
         return false;
     }
 
-    bool found = false;
+    /*---------------------------------------------------------*\
+    | If a device is not selected  i.e. size() == 0             |
+    |   then add brightness to allDeviceOptions                 |
+    \*---------------------------------------------------------*/
+    bool found                      = false;
+    DeviceOptions* currentDevOpts   = &options->allDeviceOptions;
 
-    for(size_t i = 0; i < current_devices->size(); i++)
+    if(current_devices->size() == 0)
     {
-        DeviceOptions* currentDevOpts   = &current_devices->at(i);
-
-        currentDevOpts->brightness      = std::min(std::max(std::stoi(argument), 0),(int)brightness_percentage);
-        currentDevOpts->hasOption       = true;
+        currentDevOpts->brightness  = std::min(std::max(std::stoi(argument), 0),(int)brightness_percentage);
+        currentDevOpts->hasOption   = true;
         found = true;
     }
+    else
+    {
+        for(size_t i = 0; i < current_devices->size(); i++)
+        {
+            DeviceOptions* currentDevOpts   = &current_devices->at(i);
 
+            currentDevOpts->brightness      = std::min(std::max(std::stoi(argument), 0),(int)brightness_percentage);
+            currentDevOpts->hasOption       = true;
+            found = true;
+        }
+    }
+
+    if(!found)
+    {
+        std::cout << "Error: No devices for brightness \"" << argument << "\"" << std::endl;
+    }
     return found;
 }
 
@@ -768,12 +888,12 @@ bool OptionProfile(std::string argument, std::vector<RGBController *>& rgb_contr
             RGBController* device = rgb_controllers[controller_idx];
 
             device->DeviceUpdateMode();
-            LOG_DEBUG("Updating mode for %s to %i", device->name.c_str(), device->active_mode);
+            LOG_DEBUG("[CLI] Updating mode for %s to %i", device->GetName().c_str(), device->active_mode);
 
             if(device->modes[device->active_mode].color_mode == MODE_COLORS_PER_LED)
             {
                 device->DeviceUpdateLEDs();
-                LOG_DEBUG("Mode uses per-LED color, also updating LEDs");
+                LOG_DEBUG("[CLI] Mode uses per-LED color, also updating LEDs");
             }
         }
 
@@ -796,7 +916,7 @@ bool OptionSaveProfile(std::string argument)
     return(true);
 }
 
-int ProcessOptions(int argc, char* argv[], Options* options, std::vector<RGBController *>& rgb_controllers)
+int ProcessOptions(Options* options, std::vector<RGBController *>& rgb_controllers)
 {
     unsigned int ret_flags  = 0;
     int arg_index           = 1;
@@ -810,18 +930,18 @@ int ProcessOptions(int argc, char* argv[], Options* options, std::vector<RGBCont
     wchar_t** argvw = CommandLineToArgvW(GetCommandLineW(), &fake_argc);
 #endif
 
-    while(arg_index < argc)
+    while(arg_index < preserve_argc)
     {
-        std::string option   = argv[arg_index];
+        std::string option   = preserve_argv[arg_index];
         std::string argument = "";
         filesystem::path arg_path;
 
         /*---------------------------------------------------------*\
         | Handle options that take an argument                      |
         \*---------------------------------------------------------*/
-        if(arg_index + 1 < argc)
+        if(arg_index + 1 < preserve_argc)
         {
-            argument = argv[arg_index + 1];
+            argument = preserve_argv[arg_index + 1];
 #ifdef _WIN32
             arg_path = argvw[arg_index + 1];
 #else
@@ -910,9 +1030,22 @@ int ProcessOptions(int argc, char* argv[], Options* options, std::vector<RGBCont
         }
 
         /*---------------------------------------------------------*\
-        | -s / --size                                               |
+        | -s / --speed                                         |
         \*---------------------------------------------------------*/
-        else if(option == "--size" || option == "-s")
+        else if(option == "--speed" || option == "-s")
+        {
+            if(!OptionSpeed(&current_devices, argument, options))
+            {
+                return RET_FLAG_PRINT_HELP;
+            }
+
+            arg_index++;
+        }
+
+        /*---------------------------------------------------------*\
+        | -sz / --size                                               |
+        \*---------------------------------------------------------*/
+        else if(option == "--size" || option == "-sz")
         {
             if(!OptionSize(&current_devices, argument, options, rgb_controllers))
             {
@@ -950,7 +1083,6 @@ int ProcessOptions(int argc, char* argv[], Options* options, std::vector<RGBCont
             if((option == "--localconfig")
              ||(option == "--nodetect")
              ||(option == "--noautoconnect")
-             ||(option == "--client")
              ||(option == "--server")
              ||(option == "--gui")
              ||(option == "--i2c-tools" || option == "--yolo")
@@ -969,8 +1101,10 @@ int ProcessOptions(int argc, char* argv[], Options* options, std::vector<RGBCont
                 \*-------------------------------------------------*/
             }
             else if((option == "--server-port")
+                  ||(option == "--server-host")
                   ||(option == "--loglevel")
                   ||(option == "--config")
+                  ||(option == "--client")
                   ||(option == "--autostart-enable"))
             {
                 /*-------------------------------------------------*\
@@ -1046,13 +1180,22 @@ void ApplyOptions(DeviceOptions& options, std::vector<RGBController *>& rgb_cont
     |   supports that colour mode then swich to it before       |
     |   evaluating if a colour needs to be set                  |
     \*---------------------------------------------------------*/
-    if((options.brightness >= 0) && (device->modes[mode].flags & MODE_FLAG_HAS_BRIGHTNESS))
+    if((device->modes[mode].flags & MODE_FLAG_HAS_BRIGHTNESS))
     {
         unsigned int new_brightness     = device->modes[mode].brightness_max - device->modes[mode].brightness_min;
         new_brightness                 *= options.brightness;
         new_brightness                 /= brightness_percentage;
 
         device->modes[mode].brightness  = device->modes[mode].brightness_min + new_brightness;
+    }
+
+    if((device->modes[mode].flags & MODE_FLAG_HAS_SPEED))
+    {
+        unsigned int new_speed     = device->modes[mode].speed_max - device->modes[mode].speed_min;
+        new_speed                 *= options.speed;
+        new_speed                 /= speed_percentage;
+
+        device->modes[mode].speed  = device->modes[mode].speed_min + new_speed;
     }
 
     /*---------------------------------------------------------*\
@@ -1077,7 +1220,7 @@ void ApplyOptions(DeviceOptions& options, std::vector<RGBController *>& rgb_cont
                 if(options.zone < 0)
                 {
                     start_from  = &device->colors[0];
-                    led_count   = device->leds.size();
+                    led_count   = (unsigned int)device->leds.size();
                 }
                 else
                 {
@@ -1113,7 +1256,8 @@ void ApplyOptions(DeviceOptions& options, std::vector<RGBController *>& rgb_cont
             }
             else
             {
-                std::cout << "Wrong number of colors specified for mode" << std::endl;
+                std::cout << "Wrong number of colors specified for mode " + device->modes[mode].name << std::endl;
+                std::cout << "Please provide between " + std::to_string(device->modes[mode].colors_min) + " and " + std::to_string(device->modes[mode].colors_min) + " colors" << std::endl;
                 exit(0);
             }
             break;
@@ -1149,6 +1293,9 @@ unsigned int cli_pre_detection(int argc, char* argv[])
     bool            server_start = false;
     bool            print_help   = false;
 
+    preserve_argc = argc;
+    preserve_argv = argv;
+
 #ifdef _WIN32
     int fake_argc;
     wchar_t** argvw = CommandLineToArgvW(GetCommandLineW(), &fake_argc);
@@ -1159,7 +1306,7 @@ unsigned int cli_pre_detection(int argc, char* argv[])
         std::string option   = argv[arg_index];
         std::string argument = "";
 
-        LOG_DEBUG("Parsing CLI option: %s", option.c_str());
+        LOG_DEBUG("[CLI] Parsing CLI option: %s", option.c_str());
 
         /*---------------------------------------------------------*\
         | Handle options that take an argument                      |
@@ -1194,11 +1341,11 @@ unsigned int cli_pre_detection(int argc, char* argv[])
             if(filesystem::is_directory(config_path))
             {
                 ResourceManager::get()->SetConfigurationDirectory(config_path);
-                LOG_INFO("Setting config directory to %s",argument.c_str()); // TODO: Use config_path in logs somehow
+                LOG_INFO("[CLI] Setting config directory to %s",argument.c_str()); // TODO: Use config_path in logs somehow
             }
             else
             {
-                LOG_ERROR("'%s' is not a valid directory",argument.c_str()); // TODO: Use config_path in logs somehow
+                LOG_ERROR("[CLI] '%s' is not a valid directory",argument.c_str()); // TODO: Use config_path in logs somehow
                 print_help = true;
                 break;
             }
@@ -1261,8 +1408,9 @@ unsigned int cli_pre_detection(int argc, char* argv[])
                 std::this_thread::sleep_for(10ms);
             }
 
-            ResourceManager::get()->GetClients().push_back(client);
+            ResourceManager::get()->RegisterNetworkClient(client);
 
+            cfg_args++;
             arg_index++;
         }
 
@@ -1350,7 +1498,7 @@ unsigned int cli_pre_detection(int argc, char* argv[])
                     }
                     else
                     {
-                        LOG_ERROR("Loglevel out of range: %d (0-6)", level);
+                        LOG_ERROR("[CLI] Loglevel out of range: %d (0-6)", level);
                         print_help = true;
                         break;
                     }
@@ -1387,7 +1535,7 @@ unsigned int cli_pre_detection(int argc, char* argv[])
                     }
                     else
                     {
-                        LOG_ERROR("Invalid loglevel");
+                        LOG_ERROR("[CLI] Invalid loglevel");
                         print_help = true;
                         break;
                     }
@@ -1395,7 +1543,7 @@ unsigned int cli_pre_detection(int argc, char* argv[])
             }
             else
             {
-                LOG_ERROR("Missing argument for --loglevel");
+                LOG_ERROR("[CLI] Missing argument for --loglevel");
                 print_help = true;
                 break;
             }
@@ -1579,7 +1727,7 @@ unsigned int cli_pre_detection(int argc, char* argv[])
     return(ret_flags);
 }
 
-unsigned int cli_post_detection(int argc, char *argv[])
+unsigned int cli_post_detection()
 {
     /*---------------------------------------------------------*\
     | Wait for device detection                                 |
@@ -1595,7 +1743,7 @@ unsigned int cli_post_detection(int argc, char *argv[])
     | Process the argument options                              |
     \*---------------------------------------------------------*/
     Options options;
-    unsigned int ret_flags = ProcessOptions(argc, argv, &options, rgb_controllers);
+    unsigned int ret_flags = ProcessOptions(&options, rgb_controllers);
 
     /*---------------------------------------------------------*\
     | If the return flags are set, exit CLI mode without        |
@@ -1607,7 +1755,7 @@ unsigned int cli_post_detection(int argc, char *argv[])
             break;
 
         case RET_FLAG_PRINT_HELP:
-            OptionHelp();
+            std::cout << "Run `OpenRGB --help` for syntax" << std::endl;
             exit(-1);
             break;
 
@@ -1644,11 +1792,11 @@ unsigned int cli_post_detection(int argc, char *argv[])
     {
         if(ResourceManager::get()->GetProfileManager()->SaveProfile(profile_save_filename))
         {
-            LOG_INFO("Profile saved successfully");
+            LOG_INFO("[CLI] Profile saved successfully");
         }
         else
         {
-            LOG_ERROR("Profile saving failed");
+            LOG_ERROR("[CLI] Profile saving failed");
         }
     }
 

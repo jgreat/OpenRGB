@@ -1,11 +1,14 @@
-/*-----------------------------------------*\
-|  RGBController_CorsairVengeance.cpp       |
-|                                           |
-|  Generic RGB Interface for OpenAuraSDK    |
-|  Corsair Vengeance RGB driver             |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 6/13/2019   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_CorsairVengeance.cpp                        |
+|                                                           |
+|   RGBController for original single-zone Corsair          |
+|   Vengeance DDR4 RGB RAM                                  |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                16 Jun 2019 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBController_CorsairVengeance.h"
 

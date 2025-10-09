@@ -1,29 +1,23 @@
-/*-----------------------------------------*\
-|  LianLiControllerDetect.cpp               |
-|                                           |
-|  Detector for Lian Li Uni Hub USB         |
-|  lighting controller                      |
-|                                           |
-|  Luca Lovisa 2/20/2021                    |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| LianLiControllerDetect.cpp                                |
+|                                                           |
+|   Detector for Lian Li devices                            |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include <string>
 #include <vector>
-
+#include <libusb.h>
 #include "Detector.h"
 #include "ResourceManager.h"
-
-#ifdef __FreeBSD__
-#include <libusb.h>
-#else
-#include <libusb-1.0/libusb.h>
-#endif
 
 /*-----------------------------------------------------*\
 | LianLi USB Controller specific includes               |
 \*-----------------------------------------------------*/
 #include "RGBController_LianLiUniHub.h"
-#include "RGBController_StrimerLConnect.h"
+#include "RGBController_LianLiStrimerLConnect.h"
 #include "LianLiUniHubController.h"
 #include "RGBController_LianLiUniHub.h"
 #include "LianLiUniHubALController.h"
@@ -32,11 +26,16 @@
 #include "RGBController_LianLiUniHub_AL10.h"
 #include "LianLiUniHubSLV2Controller.h"
 #include "RGBController_LianLiUniHubSLV2.h"
+#include "LianLiUniHubSLInfinityController.h"
+#include "RGBController_LianLiUniHubSLInfinity.h"
+#include "LianLiGAIITrinityController.h"
+#include "RGBController_LianLiGAIITrinity.h"
 
 /*-----------------------------------------------------*\
-| ENE USB vendor ID                                     |
+| USB vendor IDs                                        |
 \*-----------------------------------------------------*/
 #define ENE_USB_VID                                 0x0CF2
+#define NUVOTON_USB_VID                             0x0416
 
 /*-----------------------------------------------------*\
 | Keyboard product IDs                                  |
@@ -48,7 +47,12 @@
 \*-----------------------------------------------------*/
 #define UNI_HUB_PID                                 0x7750
 #define UNI_HUB_AL_PID                              0xA101
+#define UNI_HUB_SLINF_PID                           0xA102
 #define UNI_HUB_SLV2_PID                            0xA103
+#define UNI_HUB_ALV2_PID                            0xA104
+#define UNI_HUB_SLV2_V05_PID                        0xA105
+#define GAII_USB_PID                                0x7373
+#define GAII_Perf_USB_PID                           0x7371
 
 /*----------------------------------------------------------------------------*\
 | The Uni Hub is controlled by sending control transfers to various wIndex     |
@@ -60,7 +64,7 @@ void DetectLianLiUniHub()
 {
     libusb_device** devices = nullptr;
 
-    int ret;
+    ssize_t ret;
 
     ret = libusb_init(NULL);
     if(ret < 0)
@@ -74,7 +78,7 @@ void DetectLianLiUniHub()
         return;
     }
 
-    int deviceCount = ret;
+    ssize_t deviceCount = ret;
 
     for(int i = 0; i < deviceCount; i++)
     {
@@ -106,7 +110,7 @@ void DetectLianLiUniHub_AL10()
 {
     libusb_device** devices = nullptr;
 
-    int ret;
+    ssize_t ret;
 
     ret = libusb_init(NULL);
     if(ret < 0)
@@ -120,7 +124,7 @@ void DetectLianLiUniHub_AL10()
         return;
     }
 
-    int deviceCount = ret;
+    ssize_t deviceCount = ret;
 
     for(int i = 0; i < deviceCount; i++)
     {
@@ -190,27 +194,57 @@ void DetectLianLiUniHubSLV2(hid_device_info* info, const std::string& name)
     }
 }   /* DetectLianLiUniHubSLV2() */
 
-void DetectStrimerControllers(hid_device_info* info, const std::string& name)
+void DetectLianLiUniHubSLInfinity(hid_device_info* info, const std::string& name)
 {
     hid_device* dev = hid_open_path(info->path);
 
     if(dev)
     {
-        StrimerLConnectController* controller           = new StrimerLConnectController(dev, info->path);
-        RGBController_StrimerLConnect* rgb_controller   = new RGBController_StrimerLConnect(controller);
-        rgb_controller->name                            = name;
+        LianLiUniHubSLInfinityController* controller = new LianLiUniHubSLInfinityController(dev, info->path, name);
+
+        RGBController_LianLiUniHubSLInfinity* rgb_controller = new RGBController_LianLiUniHubSLInfinity(controller);
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
+}   /* DetectLianLiUniHubSLInfinity() */
+
+void DetectLianLiStrimerControllers(hid_device_info* info, const std::string& /*name*/)
+{
+    hid_device* dev = hid_open_path(info->path);
+
+    if(dev)
+    {
+        LianLiStrimerLConnectController*     controller       = new LianLiStrimerLConnectController(dev, info->path);
+        RGBController_LianLiStrimerLConnect* rgb_controller   = new RGBController_LianLiStrimerLConnect(controller);
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
 
-REGISTER_DETECTOR("Lian Li Uni Hub", DetectLianLiUniHub);
-REGISTER_HID_DETECTOR_IPU("Lian Li Uni Hub - AL", DetectLianLiUniHubAL,    ENE_USB_VID,  UNI_HUB_AL_PID,           0x01,  0xFF72, 0xA1);
-REGISTER_HID_DETECTOR_IPU("Lian Li Uni Hub - SL V2", DetectLianLiUniHubSLV2,    ENE_USB_VID,  UNI_HUB_SLV2_PID,           0x01,  0xFF72, 0xA1);
+void DetectLianLiGAIITrinity(hid_device_info* info, const std::string& /*name*/)
+{
+    hid_device* dev = hid_open_path(info->path);
+
+    if(dev)
+    {
+        LianLiGAIITrinityController*     controller     = new LianLiGAIITrinityController(dev, info->path);
+        RGBController_LianLiGAIITrinity* rgb_controller = new RGBController_LianLiGAIITrinity(controller);
+
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
+}
+
+REGISTER_DETECTOR("Lian Li Uni Hub",                            DetectLianLiUniHub);
+REGISTER_HID_DETECTOR_IPU("Lian Li Uni Hub - AL",               DetectLianLiUniHubAL,           ENE_USB_VID,        UNI_HUB_AL_PID,           0x01,   0xFF72, 0xA1);
+REGISTER_HID_DETECTOR_IPU("Lian Li Uni Hub - SL V2",            DetectLianLiUniHubSLV2,         ENE_USB_VID,        UNI_HUB_SLV2_PID,         0x01,   0xFF72, 0xA1);
+REGISTER_HID_DETECTOR_IPU("Lian Li Uni Hub - AL V2",            DetectLianLiUniHubSLV2,         ENE_USB_VID,        UNI_HUB_ALV2_PID,         0x01,   0xFF72, 0xA1);
+REGISTER_HID_DETECTOR_IPU("Lian Li Uni Hub - SL V2 v0.5",       DetectLianLiUniHubSLV2,         ENE_USB_VID,        UNI_HUB_SLV2_V05_PID,     0x01,   0xFF72, 0xA1);
+REGISTER_HID_DETECTOR_IPU("Lian Li Uni Hub - SL Infinity",      DetectLianLiUniHubSLInfinity,   ENE_USB_VID,        UNI_HUB_SLINF_PID,        0x01,   0xFF72, 0xA1);
 /*---------------------------------------------------------------------------------------------------------*\
 | Entries for dynamic UDEV rules                                                                            |
 |                                                                                                           |
 | DUMMY_DEVICE_DETECTOR("Lian Li Uni Hub", DetectLianLiUniHub, 0x0CF2, 0x7750 )                             |
 \*---------------------------------------------------------------------------------------------------------*/
 
-REGISTER_HID_DETECTOR_IPU("Strimer L Connect",   DetectStrimerControllers,  ENE_USB_VID,  STRIMER_L_CONNECT_PID,      1,  0xFF72, 0xA1);
+REGISTER_HID_DETECTOR_IPU("Lian Li Strimer L Connect",          DetectLianLiStrimerControllers, ENE_USB_VID,        STRIMER_L_CONNECT_PID,       1,   0xFF72, 0xA1);
+REGISTER_HID_DETECTOR_I("Lian Li GA II Trinity",                DetectLianLiGAIITrinity,        NUVOTON_USB_VID,    GAII_USB_PID,                             0x02);
+REGISTER_HID_DETECTOR_I("Lian Li GA II Trinity Performance",    DetectLianLiGAIITrinity,        NUVOTON_USB_VID,    GAII_Perf_USB_PID,                        0x02);

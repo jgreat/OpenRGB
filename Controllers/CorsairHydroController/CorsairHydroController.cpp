@@ -1,18 +1,23 @@
 /*---------------------------------------------------------*\
-|  Processing Code for Corsair Hydro Series                 |
+| CorsairHydroController.cpp                                |
 |                                                           |
-|  Adam Honse (calcprogrammer1@gmail.com), 8/17/2020        |
+|   Driver for Corsair Hydro Series coolers                 |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      17 Aug 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
-
-#include "CorsairHydroController.h"
 
 #include <cstring>
 #include <iomanip>
 #include <sstream>
+#include "CorsairHydroController.h"
 
-CorsairHydroController::CorsairHydroController(libusb_device_handle* dev_handle)
+CorsairHydroController::CorsairHydroController(libusb_device_handle* dev_handle, std::string dev_name)
 {
     dev         = dev_handle;
+    name        = dev_name;
 
     /*-----------------------------------------------------*\
     | Fill in location string with USB ID                   |
@@ -47,6 +52,11 @@ std::string CorsairHydroController::GetLocation()
     return("USB: " + location);
 }
 
+std::string CorsairHydroController::GetNameString()
+{
+    return(name);
+}
+
 void CorsairHydroController::SetBlink
     (
         std::vector<RGBColor> & colors,
@@ -68,7 +78,7 @@ void CorsairHydroController::SetFixed
     /*-----------------------------------------------------*\
     | Fixed mode seems to just be shift mode with the same  |
     | value for both colors                                 |
-    \*-----------------------------------------------------*/    
+    \*-----------------------------------------------------*/
     SendApplyShift();
 }
 
@@ -208,7 +218,7 @@ void CorsairHydroController::SendColors
     | Set up Send Colors packet                             |
     \*-----------------------------------------------------*/
     usb_buf[0] = 0x56;
-    usb_buf[1] = colors.size();
+    usb_buf[1] = (unsigned char)colors.size();
 
     /*---------------------------------------------------------*\
     | Fill in colors from vector                                |
@@ -226,7 +236,7 @@ void CorsairHydroController::SendColors
         \*---------------------------------------------------------*/
         if((color_idx == 0) && colors.size() == 1)
         {
-            usb_buf[1]                   = colors.size() + 1;
+            usb_buf[1]                   = (unsigned char)colors.size() + 1;
             usb_buf[(color_idx * 3) + 5] = RGBGetRValue(colors[color_idx]);
             usb_buf[(color_idx * 3) + 6] = RGBGetGValue(colors[color_idx]);
             usb_buf[(color_idx * 3) + 7] = RGBGetBValue(colors[color_idx]);

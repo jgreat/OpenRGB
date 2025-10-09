@@ -1,12 +1,16 @@
 /*---------------------------------------------------------*\
-|  RGBController_BlinkyTape.h                               |
+| RGBController_BlinkyTape.h                                |
 |                                                           |
-|  Generic RGB Interface for BlinkyTape Led controller      |
+|   RGBController for BlinkyTape                            |
 |                                                           |
-|  Matt Mets (matt@blinkinlabs.com), 07/01/2021             |
+|   Matt Mets (matt@blinkinlabs.com)            01 Jul 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
+
 #include "RGBController.h"
 #include "serial_port.h"
 #include "BlinkyTapeController.h"

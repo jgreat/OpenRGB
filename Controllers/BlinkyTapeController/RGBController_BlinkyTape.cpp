@@ -1,9 +1,12 @@
 /*---------------------------------------------------------*\
-|  RGBController_BlinkyTape.cpp                             |
+| RGBController_BlinkyTape.cpp                              |
 |                                                           |
-|  Generic RGB Interface for BlinkyTape Led controller      |
+|   RGBController for BlinkyTape                            |
 |                                                           |
-|  Matt Mets (matt@blinkinlabs.com), 07/01/2021             |
+|   Matt Mets (matt@blinkinlabs.com)            01 Jul 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_BlinkyTape.h"
@@ -21,19 +24,19 @@
 
 RGBController_BlinkyTape::RGBController_BlinkyTape(BlinkyTapeController* controller_ptr)
 {
-    controller  = controller_ptr;
+    controller          = controller_ptr;
 
-    name        = "BlinkyTape";
-    vendor      = "Blinkinlabs";
-    type        = DEVICE_TYPE_LEDSTRIP;
-    description = "BlinkyTape Controller Device";
-    location    = controller->GetLocation();
+    name                = "BlinkyTape";
+    vendor              = "Blinkinlabs";
+    type                = DEVICE_TYPE_LEDSTRIP;
+    description         = "BlinkyTape Controller Device";
+    location            = controller->GetLocation();
 
     mode Direct;
-    Direct.name       = "Direct";
-    Direct.value      = 0;
-    Direct.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
-    Direct.color_mode = MODE_COLORS_PER_LED;
+    Direct.name         = "Direct";
+    Direct.value        = 0;
+    Direct.flags        = MODE_FLAG_HAS_PER_LED_COLOR;
+    Direct.color_mode   = MODE_COLORS_PER_LED;
     modes.push_back(Direct);
 
     SetupZones();

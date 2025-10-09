@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # -e is not set should this step fail for whatever reason the installation is still valid
 set -u -o pipefail
@@ -6,7 +6,7 @@ set -u -o pipefail
 # Reload rules
 if [ -f /bin/udevadm ]; then
     udevadm control --reload-rules || echo "done"
-    udevadm trigger;
+    udevadm trigger || :
 else
     echo
     echo "\/-------------------------------------------------------\\"

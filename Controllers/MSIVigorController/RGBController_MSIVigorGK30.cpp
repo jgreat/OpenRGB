@@ -1,16 +1,17 @@
-/*-----------------------------------------*\
-|  RGBController_MSIVigorGK30.cpp           |
-|                                           |
-|  Generic RGB Interface for OpenRGB        |
-|  MSI Vigor GK30 USB Driver                |
-|                                           |
-|  Guimard Morgan (morg) 6/01/2022          |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_MSIVigorGK30.cpp                            |
+|                                                           |
+|   RGBController for MSI Vigor GK30                        |
+|                                                           |
+|   Morgan Guimard (morg)                       01 Jun 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-#include "RGBController_MSIVigorGK30.h"
-
-#include <thread>
 #include <chrono>
+#include <thread>
+#include "RGBController_MSIVigorGK30.h"
 
 /**------------------------------------------------------------------*\
     @name MSI Vigor GK30
@@ -26,13 +27,13 @@
 RGBController_MSIVigorGK30::RGBController_MSIVigorGK30(MSIVigorGK30Controller* controller_ptr)
 {
     controller                          = controller_ptr;
-    name                                = "MSI VigorGK30 USB Device";
+
+    name                                = controller->GetNameString();
     vendor                              = "MSI";
     type                                = DEVICE_TYPE_KEYBOARD;
-    description                         = name;
+    description                         = "MSI VigorGK30 USB Device";
     location                            = controller->GetDeviceLocation();
     serial                              = controller->GetSerialString();
-    version                             = controller->GetFirmwareVersion();
 
     mode Custom;
     Custom.name                         = "Custom";
@@ -101,7 +102,7 @@ RGBController_MSIVigorGK30::RGBController_MSIVigorGK30(MSIVigorGK30Controller* c
     Meteor.speed                        = MSI_VIGOR_GK30_SPEED_MIN;
     Meteor.speed_min                    = MSI_VIGOR_GK30_SPEED_MIN;
     Meteor.speed_max                    = MSI_VIGOR_GK30_SPEED_MAX;
-    Rainbow.direction                   = MODE_DIRECTION_LEFT;
+    Meteor.direction                    = MODE_DIRECTION_LEFT;
     modes.push_back(Meteor);
 
     mode Ripple;

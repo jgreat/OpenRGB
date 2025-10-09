@@ -1,11 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_CorsairVengeancePro.cpp    |
-|                                           |
-|  Generic RGB Interface for OpenAuraSDK    |
-|  Corsair Vengeance Pro RGB driver         |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 6/30/2019   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_CorsairVengeancePro.cpp                     |
+|                                                           |
+|   RGBController for Corsair Vengeance Pro RGB RAM         |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                30 Jun 2019 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "RGBController_CorsairVengeancePro.h"
 
@@ -213,7 +215,7 @@ void RGBController_CorsairVengeancePro::ResizeZone(int /*zone*/, int /*new_size*
 
 void RGBController_CorsairVengeancePro::DeviceUpdateLEDs()
 {
-    for(std::size_t led = 0; led < colors.size(); led++)
+    for(unsigned int led = 0; led < (unsigned int)colors.size(); led++)
     {
         RGBColor      color = colors[led];
         unsigned char red   = RGBGetRValue(color);

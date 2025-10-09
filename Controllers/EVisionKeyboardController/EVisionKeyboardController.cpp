@@ -1,23 +1,24 @@
-/*-----------------------------------------*\
-|  EVisionKeyboardController.cpp            |
-|                                           |
-|  Driver for EVision RGB keyboard lighting |
-|  controller                               |
-|                                           |
-|  EVision is used by Redragon, Glorious,   |
-|  Ajazz, Tecware, and many other brands    |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 3/15/2020   |
-\*-----------------------------------------*/
-
-#include "EVisionKeyboardController.h"
+/*---------------------------------------------------------*\
+| EVisionKeyboardController.cpp                             |
+|                                                           |
+|   Driver for EVision keyboard (Redragon, Glorious, Ajazz, |
+|   Tecware, and many other brands)                         |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                15 Mar 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include <cstring>
+#include "EVisionKeyboardController.h"
+#include "StringUtils.h"
 
-EVisionKeyboardController::EVisionKeyboardController(hid_device* dev_handle, const char* path)
+EVisionKeyboardController::EVisionKeyboardController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 EVisionKeyboardController::~EVisionKeyboardController()
@@ -30,6 +31,11 @@ std::string EVisionKeyboardController::GetDeviceLocation()
     return("HID: " + location);
 }
 
+std::string EVisionKeyboardController::GetNameString()
+{
+    return(name);
+}
+
 std::string EVisionKeyboardController::GetSerialString()
 {
     wchar_t serial_string[128];
@@ -40,10 +46,7 @@ std::string EVisionKeyboardController::GetSerialString()
         return("");
     }
 
-    std::wstring return_wstring = serial_string;
-    std::string return_string(return_wstring.begin(), return_wstring.end());
-
-    return(return_string);
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 void EVisionKeyboardController::SetKeyboardColors
@@ -65,7 +68,7 @@ void EVisionKeyboardController::SetKeyboardColors
         {
             packet_size     = size;
         }
-        
+
         SendKeyboardData
             (
             &color_data[packet_offset],
@@ -150,7 +153,7 @@ void EVisionKeyboardController::SendKeyboardBegin()
     usb_buf[0x01]           = EVISION_KB_COMMAND_BEGIN;
     usb_buf[0x02]           = 0x00;
     usb_buf[0x03]           = EVISION_KB_COMMAND_BEGIN;
-    
+
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
@@ -176,7 +179,7 @@ void EVisionKeyboardController::SendKeyboardEnd()
     usb_buf[0x01]           = EVISION_KB_COMMAND_END;
     usb_buf[0x02]           = 0x00;
     usb_buf[0x03]           = EVISION_KB_COMMAND_END;
-    
+
     /*-----------------------------------------------------*\
     | Send packet                                           |
     \*-----------------------------------------------------*/
@@ -212,7 +215,7 @@ void EVisionKeyboardController::SendKeyboardData
     | Copy in data bytes                                    |
     \*-----------------------------------------------------*/
     memcpy(&usb_buf[0x08], data, data_size);
-    
+
     /*-----------------------------------------------------*\
     | Compute Checksum                                      |
     \*-----------------------------------------------------*/

@@ -1,17 +1,19 @@
-/*-----------------------------------------*\
-|  MSIRGBController.h                       |
-|                                           |
-|  Definitions and types for MSI-RGB        |
-|  lighting controller                      |
-|                                           |
-|  Logic adapted from:                      |
-|     https://github.com/nagisa/msi-rgb     |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 2/11/2020   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| MSIRGBController.h                                        |
+|                                                           |
+|   Driver for MSI-RGB motherboard                          |
+|                                                           |
+|   Logic adapted from https://github.com/nagisa/msi-rgb    |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                11 Feb 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#pragma once
 
 #include <string>
-#pragma once
 
 #define MSI_SIO_LOGDEV_RGB      0x12
 
@@ -40,7 +42,7 @@ enum
 class MSIRGBController
 {
 public:
-    MSIRGBController(int sioaddr, bool invert);
+    MSIRGBController(int sioaddr, bool invert, std::string dev_name);
     ~MSIRGBController();
 
     std::string     GetDeviceName();
@@ -51,5 +53,6 @@ public:
 
     void            SetColor(unsigned char red, unsigned char green, unsigned char blue);
 private:
-    int     msi_sioaddr;
+    int             msi_sioaddr;
+    std::string     name;
 };

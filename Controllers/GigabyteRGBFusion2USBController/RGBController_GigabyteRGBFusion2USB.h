@@ -1,24 +1,31 @@
-/*-----------------------------------------*\
-|  RGBController_GigabyteRGBFusion2USB.h    |
-|                                           |
-|  Generic RGB Interface for OpenRGB        |
-|  Gigabyte RGB Fusion 2.0 USB Driver       |
-|                                           |
-|  Author:     jackun 1/8/2020              |
-|  Maintainer: Chris M (Dr_No)              |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_GigabyteRGBFusion2USB.h                     |
+|                                                           |
+|   RGBController for Gigabyte Aorus RGB Fusion 2 USB       |
+|   motherboard                                             |
+|                                                           |
+|   jackun                                      08 Jan 2020 |
+|   megadjc                                     31 Jul 2025 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
+
+#include <map>
 #include "RGBController.h"
 #include "GigabyteRGBFusion2USBController.h"
-#include <map>
-#include <vector>
+#include "RGBController_GigabyteRGBFusion2USBBoards.h"
+#include "RGBController_GigabyteRGBFusion2USBLayouts.h"
 
-#define RGBFusion2_Digital_LEDS_Min         0;
-#define RGBFusion2_Digital_LEDS_Max         1024;
-#define RGBFUSION2_BRIGHTNESS_MIN           0;
-#define RGBFUSION2_BRIGHTNESS_MAX           100;
-#define RGBFusion2_Digital_Direct_Offset    (HDR_D_LED1_RGB - HDR_D_LED1);
+#define RGBFUSION2_DIGITAL_LEDS_MIN         0
+#define RGBFUSION2_DIGITAL_LEDS_MAX         1024
+#define RGBFUSION2_BRIGHTNESS_MIN           0
+#define RGBFUSION2_BRIGHTNESS_MAX           255
+#define RGBFUSION2_SPEED_MIN                9
+#define RGBFUSION2_SPEED_MID                4
+#define RGBFUSION2_SPEED_MAX                0
 
 template<typename K, typename V>
 static std::map<V, K> reverse_map(const std::map<K, V>& map)
@@ -32,20 +39,6 @@ static std::map<V, K> reverse_map(const std::map<K, V>& map)
 
     return reversed_map;
 }
-
-typedef std::map< std::string, int > FwdLedHeaders;
-typedef std::map< int, std::string > RvrseLedHeaders;
-
-struct LedPort
-{
-    std::string name;
-    int         header;
-    int         count;
-};
-
-typedef std::map< std::string, std::string >            MBName;
-typedef std::map< std::string, std::vector<LedPort> >   ZoneLeds;
-typedef std::map< std::string, ZoneLeds>                KnownLayout;
 
 class RGBController_RGBFusion2USB: public RGBController
 {
@@ -69,8 +62,10 @@ private:
     std::string                 detector_name;
 
     RGBFusion2USBController*    controller;
-    IT8297Report                report;
+    int                         device_num;
     ZoneLeds                    layout;
+    RGBColor                    null_color      = 0;
+    uint16_t                    pid;
 
     void        Load_Device_Config();
     void        Init_Controller();

@@ -1,19 +1,21 @@
-/*---------------------------------------------------------------------*\
-|  CorsairPeripheralV2SoftwareController.cpp                            |
-|                                                                       |
-|  Common driver for the newer Corsair peripherals that use             |
-|    the `08` based USB protocol                                        |
-|                                                                       |
-|  Chris M (Dr_No)          11 Aug 2022                                 |
-\*---------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| CorsairPeripheralV2SoftwareController.cpp                 |
+|                                                           |
+|   Driver for Corsair V2 peripherals - software modes      |
+|                                                           |
+|   Chris M (Dr_No)                             11 Aug 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "LogManager.h"
 #include "CorsairPeripheralV2SoftwareController.h"
 
-CorsairPeripheralV2SWController::CorsairPeripheralV2SWController(hid_device* dev_handle, const char* path, std::string name, uint16_t pid) : CorsairPeripheralV2Controller(dev_handle, path, name, pid)
+CorsairPeripheralV2SWController::CorsairPeripheralV2SWController(hid_device* dev_handle, const char* path, std::string name) : CorsairPeripheralV2Controller(dev_handle, path, name)
 {
     SetRenderMode(CORSAIR_V2_MODE_SW);
-    LightingControl(0x5F, 0x00);
+    LightingControl(0x5F);
 }
 
 CorsairPeripheralV2SWController::~CorsairPeripheralV2SWController()
@@ -23,7 +25,7 @@ CorsairPeripheralV2SWController::~CorsairPeripheralV2SWController()
 
 void CorsairPeripheralV2SWController::SetLedsDirect(std::vector<RGBColor *>colors)
 {
-    uint16_t count          = colors.size();
+    uint16_t count          = (uint16_t)colors.size();
     uint16_t green          = count;
     uint16_t blue           = count * 2;
     uint16_t length         = count * 3;

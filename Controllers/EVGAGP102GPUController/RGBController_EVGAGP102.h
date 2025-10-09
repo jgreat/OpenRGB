@@ -1,11 +1,13 @@
-/*-----------------------------------------*\
-|  RGBController_EVGAGP102.h                |
-|                                           |
-|  EVGA Generic RGB Interface for OpenRGB   |
-|  EVGA GP102-based Nvidia GPUs.            |
-|                                           |
-|  Fabricio Murta (avengerx) 1/31/2021      |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_EVGAGP102.h                                 |
+|                                                           |
+|   RGBController for EVGA GP102 GPU                        |
+|                                                           |
+|   Fabricio Murta (avengerx)                   31 Jan 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
 
@@ -15,7 +17,7 @@
 class RGBController_EVGAGP102 : public RGBController
 {
 public:
-    RGBController_EVGAGP102(std::vector<EVGAGP102Controller*> evga_ptr);
+    RGBController_EVGAGP102(std::vector<EVGAGP102Controller*> controller_list);
     ~RGBController_EVGAGP102();
 
     void        SetupZones();
@@ -30,5 +32,5 @@ public:
     void        DeviceSaveMode();
 
 private:
-    std::vector<EVGAGP102Controller*> evga;
+    std::vector<EVGAGP102Controller*> controllers;
 };

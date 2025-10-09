@@ -1,27 +1,32 @@
-/*-----------------------------------------------------*\
-| DeviceView.cpp                                        |
-|                                                       |
-|  OpenRGB Device view widget for Qt                    |
-|                                                       |
-| Adam Honse (calcprogrammer1@gmail.com)                |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| DeviceView.cpp                                            |
+|                                                           |
+|   OpenRGB Device view widget for Qt                       |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)                  |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-#include "DeviceView.h"
-#include "RGBControllerKeyNames.h"
-#include "RGBController.h"
 #include <QPainter>
 #include <QResizeEvent>
 #include <QStyleOption>
 #include <QtCore/qmath.h>
 #include <QDebug>
 #include <QMouseEvent>
+#include "DeviceView.h"
+#include "ResourceManager.h"
+#include "RGBControllerKeyNames.h"
+#include "RGBController.h"
+#include "SettingsManager.h"
 
 #define MAX_COLS    20
-#define PAD_LED     0.1
-#define PAD_TEXT    0.1
-#define PAD_ZONE    1.0
-#define PAD_SEGMENT 0.9
-#define SIZE_TEXT   0.5
+#define PAD_LED     0.1f
+#define PAD_TEXT    0.1f
+#define PAD_ZONE    1.0f
+#define PAD_SEGMENT 0.9f
+#define SIZE_TEXT   0.5f
 
 DeviceView::DeviceView(QWidget *parent) :
     QWidget(parent),
@@ -103,6 +108,7 @@ static const std::map<std::string, led_label> led_label_lookup =
     { KEY_EN_EQUALS,            { "="     , "=",                }},
     { KEY_EN_LEFT_BRACKET,      { "["     , "[",                }},
     { KEY_EN_RIGHT_BRACKET,     { "]"     , "]",                }},
+    { KEY_EN_BACK_SLASH,        { "\\"    , "\\",               }},
     { KEY_EN_ANSI_BACK_SLASH,   { "\\"    , "\\",               }},
     { KEY_EN_ISO_BACK_SLASH,    { "\\"    , "\\",               }},
     { KEY_EN_SEMICOLON,         { ";"     , ";",                }},
@@ -188,23 +194,41 @@ static const std::map<std::string, led_label> led_label_lookup =
                                             "\xEC\x98\x81",     }}, // 한/영
     { KEY_KR_HANJA,             { "Haja"  , "\xED\x95\x9C\xEC"
                                             "\x9E\x90",         }}, // 한자
-    { KEY_NORD_OE,              { "oe"    , "\xC3\x98\x2F\xC3"
-                                            "\x84"              }}, // Ø/Ä
-    { KEY_NORD_AE,              { "ae"    , "\xC3\x86\x2F\xC3"
-                                            "\x96"              }}, // Æ/Ö
-    { KEY_NORD_AAL,             { "Aal"   , "\xC3\x85",         }}, // Å
-    { KEY_NORD_HALF,            { "1/2"   , "\xC2\xBD\x2F\xC2"
-                                            "\xA7"              }}, // ½/§
-    { KEY_NORD_HYPHEN,          { "-/_"   , "-/_"               }},
-    { KEY_NORD_PLUS,            { "+/?"   , "+/?",              }},
-    { KEY_NORD_BACKSLASH,       { "\\"    , "\\",               }},
-    { KEY_NORD_CHEVRON,         { "^/~"   , "^/~",              }},
-    { KEY_NORD_QUOTE,           { "'/*"   , "'/*",              }},
-    { KEY_NORD_ANGLE_BRACKET,   { "</>"   , "</>"               }},
+    { KEY_NORD_AAL,             { "Å"     , "\xC3\x85",         }}, // Å
+    { KEY_NORD_A_OE,            { "Ä Ø"   , "\xC3\x84\x20\xC3"
+                                            "\x98"              }}, // Ä Ø
+    { KEY_NORD_O_AE,            { "Ö Æ"   , "\xC3\x96\x20\xC3"
+                                            "\x86"              }}, // Ö Æ
+    { KEY_NORD_HALF,            { "§ ½"   , "\xC2\xA7\x20\xC2"
+                                            "\xBD"              }}, // § ½
+    { KEY_NORD_HYPHEN,          { "- _"   , "- _"               }},
+    { KEY_NORD_PLUS_QUESTION,   { "+ ?"   , "+ ?",              }},
+    { KEY_NORD_ACUTE_GRAVE,     { "´ `"   , "\xC2\xB4\x20\x60", }}, // ´ `
+    { KEY_NORD_DOTS_CARET,      { "¨ ^"   , "\xC2\xA8\x20\x5E", }}, // ¨ ^
+    { KEY_NORD_QUOTE,           { "' *"   , "' *",              }},
+    { KEY_NORD_ANGLE_BRACKET,   { "< >"   , "< >"               }},
     { KEY_DE_ESZETT,            { "ß"     , "\xc3\x9F",         }},
     { KEY_DE_DIAERESIS_A,       { "Ä"     , "\xC3\x84",         }},
     { KEY_DE_DIAERESIS_O,       { "Ö"     , "\xC3\x96",         }},
     { KEY_DE_DIAERESIS_U,       { "Ü"     , "\xC3\x9C"          }},
+    { KEY_FR_SUPER_2,           { "²"     , "\xc2\xb2"          }},
+    { KEY_FR_AMPERSAND,         { "&"     , "&"                 }},
+    { KEY_FR_ACUTE_E,           { "é"     , "\xc3\xa9"          }},
+    { KEY_FR_DOUBLEQUOTE,       { "\""    , "\""                }},
+    { KEY_FR_LEFT_PARENTHESIS,  { "("     , "("                 }},
+    { KEY_FR_GRAVE_E,           { "è"     , "\xc3\xa8"          }},
+    { KEY_FR_UNDERSCORE,        { "_"     , "_"                 }},
+    { KEY_FR_CEDILLA_C,         { "ç"     , "\xc3\xa7"          }},
+    { KEY_FR_GRAVE_A,           { "à"     , "\xc3\xa0"          }},
+    { KEY_FR_RIGHT_PARENTHESIS, { ")"     , ")"                 }},
+    { KEY_FR_DOLLAR,            { "$"     , "$"                 }},
+    { KEY_FR_GRAVE_U,           { "ù"     , "\xc3\xb9"          }},
+    { KEY_FR_ASTERIX,           { "*"     , "*"                 }},
+    { KEY_FR_EXCLAIMATION,      { "!"     , "!"                 }},
+    { KEY_ES_OPEN_QUESTION_MARK,{ "¿"     , "¡"                 }},
+    { KEY_ES_TILDE,             { "´"     , "¨"                 }},
+    { KEY_ES_ENIE,              { "ñ"     , "Ñ"                 }},
+    { KEY_BR_TILDE,             { "~"     , "~"                 }}
 };
 
 void DeviceView::setController(RGBController * controller_ptr)
@@ -220,7 +244,7 @@ void DeviceView::InitDeviceView()
     /*-----------------------------------------------------*\
     | Set the size of the selection flags vector            |
     \*-----------------------------------------------------*/
-    selectionFlags.resize(controller->leds.size());
+    selectionFlags.resize((int)controller->leds.size());
 
     /*-----------------------------------------------------*\
     | Set the size of the zone and LED position vectors     |
@@ -234,7 +258,23 @@ void DeviceView::InitDeviceView()
     \*-----------------------------------------------------*/
     unsigned int maxWidth       = 0;
     unsigned int segment_count  = 0;
-    float        totalHeight    = 0;
+    float        totalHeight    = 0.0f;
+
+    /*-----------------------------------------------------*\
+    | Get device view settings                              |
+    \*-----------------------------------------------------*/
+    SettingsManager*    settings_manager    = ResourceManager::get()->GetSettingsManager();
+    std::string         ui_string           = "UserInterface";
+    json                ui_settings;
+
+    bool                disable_expansion   = false;
+
+    ui_settings = settings_manager->GetSettings(ui_string);
+
+    if(ui_settings.contains("disable_key_expansion"))
+    {
+        disable_expansion       = ui_settings["disable_key_expansion"];
+    }
 
     /*-----------------------------------------------------*\
     | Determine the total height (in LEDs) of all zones     |
@@ -266,7 +306,7 @@ void DeviceView::InitDeviceView()
         }
         else
         {
-            unsigned int count          = controller->zones[zone_idx].leds_count;
+            unsigned int count          = controller->GetLEDsInZone((unsigned int)zone_idx);
             zone_pos[zone_idx].matrix_w = std::min(count, (unsigned int)MAX_COLS);
             totalHeight                += (count / MAX_COLS) + ((count % MAX_COLS) > 0);
         }
@@ -297,7 +337,7 @@ void DeviceView::InitDeviceView()
         /*-----------------------------------------------------*\
         | Calculate zone label position and size                |
         \*-----------------------------------------------------*/
-        zone_pos[zone_idx].matrix_x = (maxWidth - zone_pos[zone_idx].matrix_w) / 2.0;
+        zone_pos[zone_idx].matrix_x = (maxWidth - zone_pos[zone_idx].matrix_w) / 2.0f;
         zone_pos[zone_idx].matrix_y = current_y + SIZE_TEXT;
         zone_pos[zone_idx].matrix_h = SIZE_TEXT - PAD_TEXT;
         current_y                  += PAD_ZONE;
@@ -324,63 +364,66 @@ void DeviceView::InitDeviceView()
                         /*-----------------------------------------------------*\
                         | LED is a 1x1 square, minus padding on all sides       |
                         \*-----------------------------------------------------*/
-                        led_pos[color_idx].matrix_w = (1 - (2 * PAD_LED));
-                        led_pos[color_idx].matrix_h = (1 - (2 * PAD_LED));
+                        led_pos[color_idx].matrix_w = (1.0f - (2.0f * PAD_LED));
+                        led_pos[color_idx].matrix_h = (1.0f - (2.0f * PAD_LED));
 
-                        /*-----------------------------------------------------*\
-                        | Expand large keys to fill empty spaces in matrix, if  |
-                        | possible.  Large keys can fill left, down, up, or wide|
-                        | Fill Left:                                            |
-                        |    Tab                                                |
-                        |    Caps Lock                                          |
-                        |    Left Shift                                         |
-                        |    Right Shift                                        |
-                        |    Backspace                                          |
-                        |    Number Pad 0                                       |
-                        |                                                       |
-                        | Fill Up or Down:                                      |
-                        |    Number Pad Enter                                   |
-                        |    Number Pad +                                       |
-                        |                                                       |
-                        | Fill Wide:                                            |
-                        |    Space                                              |
-                        \*-----------------------------------------------------*/
-                        if(led_x < map->width - 1 && map->map[map_idx + 1] == 0xFFFFFFFF)
+                        if(!disable_expansion)
                         {
-                            if( ( controller->leds[color_idx].name == KEY_EN_TAB        )
-                             || ( controller->leds[color_idx].name == KEY_EN_CAPS_LOCK  )
-                             || ( controller->leds[color_idx].name == KEY_EN_LEFT_SHIFT )
-                             || ( controller->leds[color_idx].name == KEY_EN_RIGHT_SHIFT)
-                             || ( controller->leds[color_idx].name == KEY_EN_BACKSPACE  )
-                             || ( controller->leds[color_idx].name == KEY_EN_NUMPAD_0   ) )
+                            /*-----------------------------------------------------*\
+                            | Expand large keys to fill empty spaces in matrix, if  |
+                            | possible.  Large keys can fill left, down, up, or wide|
+                            | Fill Left:                                            |
+                            |    Tab                                                |
+                            |    Caps Lock                                          |
+                            |    Left Shift                                         |
+                            |    Right Shift                                        |
+                            |    Backspace                                          |
+                            |    Number Pad 0                                       |
+                            |                                                       |
+                            | Fill Up or Down:                                      |
+                            |    Number Pad Enter                                   |
+                            |    Number Pad +                                       |
+                            |                                                       |
+                            | Fill Wide:                                            |
+                            |    Space                                              |
+                            \*-----------------------------------------------------*/
+                            if(led_x < map->width - 1 && map->map[map_idx + 1] == 0xFFFFFFFF)
                             {
-                                led_pos[color_idx].matrix_w += 1;
+                                if( ( controller->GetLEDName(color_idx) == KEY_EN_TAB        )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_CAPS_LOCK  )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_LEFT_SHIFT )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_RIGHT_SHIFT)
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_BACKSPACE  )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_NUMPAD_0   ) )
+                                {
+                                    led_pos[color_idx].matrix_w += 1.0f;
+                                }
                             }
-                        }
-                        if( ( controller->leds[color_idx].name == KEY_EN_NUMPAD_ENTER   )
-                         || ( controller->leds[color_idx].name == KEY_EN_NUMPAD_PLUS    ) )
-                        {
-                            if(led_y < map->height - 1 && map->map[map_idx + map->width] == 0xFFFFFFFF)
+                            if( ( controller->GetLEDName(color_idx) == KEY_EN_NUMPAD_ENTER   )
+                             || ( controller->GetLEDName(color_idx) == KEY_EN_NUMPAD_PLUS    ) )
                             {
-                                led_pos[color_idx].matrix_h += 1;
+                                if(led_y < map->height - 1 && map->map[map_idx + map->width] == 0xFFFFFFFF)
+                                {
+                                    led_pos[color_idx].matrix_h += 1.0f;
+                                }
+                                /* TODO: check if there isn't another widened key above */
+                                else if(led_y > 0 && map->map[map_idx - map->width] == 0xFFFFFFFF)
+                                {
+                                    led_pos[color_idx].matrix_y -= 1.0f;
+                                    led_pos[color_idx].matrix_h += 1.0f;
+                                }
                             }
-                            /* TODO: check if there isn't another widened key above */
-                            else if(led_y > 0 && map->map[map_idx - map->width] == 0xFFFFFFFF)
+                            else if(controller->GetLEDName(color_idx) == KEY_EN_SPACE)
                             {
-                                led_pos[color_idx].matrix_y -= 1;
-                                led_pos[color_idx].matrix_h += 1;
-                            }
-                        }
-                        else if(controller->leds[color_idx].name == KEY_EN_SPACE)
-                        {
-                            for(unsigned int map_idx2 = map_idx - 1; map_idx2 > led_y * map->width && map->map[map_idx2] == 0xFFFFFFFF; --map_idx2)
-                            {
-                                led_pos[color_idx].matrix_x -= 1;
-                                led_pos[color_idx].matrix_w += 1;
-                            }
-                            for(unsigned int map_idx2 = map_idx + 1; map_idx2 < (led_y + 1) * map->width && map->map[map_idx2] == 0xFFFFFFFF; ++map_idx2)
-                            {
-                                led_pos[color_idx].matrix_w += 1;
+                                for(unsigned int map_idx2 = map_idx - 1; map_idx2 > led_y * map->width && map->map[map_idx2] == 0xFFFFFFFF; map_idx2--)
+                                {
+                                    led_pos[color_idx].matrix_x -= 1.0f;
+                                    led_pos[color_idx].matrix_w += 1.0f;
+                                }
+                                for(unsigned int map_idx2 = map_idx + 1; map_idx2 < (led_y + 1) * map->width && map->map[map_idx2] == 0xFFFFFFFF; map_idx2++)
+                                {
+                                    led_pos[color_idx].matrix_w += 1.0f;
+                                }
                             }
                         }
                     }
@@ -396,7 +439,7 @@ void DeviceView::InitDeviceView()
                 /*-----------------------------------------------------*\
                 | Calculate segment label position and size             |
                 \*-----------------------------------------------------*/
-                segment_pos[segment_count].matrix_x = (maxWidth - zone_pos[zone_idx].matrix_w) / 2.0;
+                segment_pos[segment_count].matrix_x = (maxWidth - zone_pos[zone_idx].matrix_w) / 2.0f;
                 segment_pos[segment_count].matrix_y = current_y + SIZE_TEXT;
                 segment_pos[segment_count].matrix_w = zone_pos[zone_idx].matrix_w;
                 segment_pos[segment_count].matrix_h = SIZE_TEXT - PAD_TEXT;
@@ -419,8 +462,8 @@ void DeviceView::InitDeviceView()
                     /*-----------------------------------------------------*\
                     | LED is a 1x1 square, minus padding on all sides       |
                     \*-----------------------------------------------------*/
-                    led_pos[led_pos_idx].matrix_w = (1 - (2 * PAD_LED));
-                    led_pos[led_pos_idx].matrix_h = (1 - (2 * PAD_LED));
+                    led_pos[led_pos_idx].matrix_w = (1.0f - (2.0f * PAD_LED));
+                    led_pos[led_pos_idx].matrix_h = (1.0f - (2.0f * PAD_LED));
                 }
 
                 current_y += (leds_count / MAX_COLS) + ((leds_count % MAX_COLS) > 0);
@@ -431,7 +474,7 @@ void DeviceView::InitDeviceView()
             /*-----------------------------------------------------*\
             | Calculate LED box positions for single/linear zones   |
             \*-----------------------------------------------------*/
-            unsigned int leds_count = controller->zones[zone_idx].leds_count;
+            unsigned int leds_count = controller->GetLEDsInZone((unsigned int)zone_idx);
 
             for(unsigned int led_idx = 0; led_idx < leds_count; led_idx++)
             {
@@ -443,8 +486,8 @@ void DeviceView::InitDeviceView()
                 /*-----------------------------------------------------*\
                 | LED is a 1x1 square, minus padding on all sides       |
                 \*-----------------------------------------------------*/
-                led_pos[led_pos_idx].matrix_w = (1 - (2 * PAD_LED));
-                led_pos[led_pos_idx].matrix_h = (1 - (2 * PAD_LED));
+                led_pos[led_pos_idx].matrix_w = (1.0f - (2.0f * PAD_LED));
+                led_pos[led_pos_idx].matrix_h = (1.0f - (2.0f * PAD_LED));
             }
 
             current_y += (leds_count / MAX_COLS) + ((leds_count % MAX_COLS) > 0);
@@ -456,7 +499,7 @@ void DeviceView::InitDeviceView()
     \*-----------------------------------------------------*/
     for(std::size_t led_idx = 0; led_idx < controller->leds.size(); led_idx++)
     {
-        std::map<std::string, led_label>::const_iterator it = led_label_lookup.find(controller->leds[led_idx].name);
+        std::map<std::string, led_label>::const_iterator it = led_label_lookup.find(controller->GetLEDName((unsigned int)led_idx));
 
         if(it != led_label_lookup.end())
         {
@@ -475,7 +518,7 @@ void DeviceView::InitDeviceView()
     | thing becomes too tall, we ignore it and let the view |
     | widget take care of it                                |
     \*-----------------------------------------------------*/
-    float atom = 1.0 / maxWidth;
+    float atom = 1.0f / maxWidth;
 
     for(std::size_t zone_idx = 0; zone_idx < zone_pos.size(); zone_idx++)
     {
@@ -554,10 +597,17 @@ void DeviceView::mousePressEvent(QMouseEvent *event)
         /*-----------------------------------------------------*\
         | It's okay if the size becomes negative                |
         \*-----------------------------------------------------*/
-        selectionRect.setLeft(event->x());
-        selectionRect.setTop(event->y());
-        selectionRect.setRight(event->x());
-        selectionRect.setBottom(event->y());
+        #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            selectionRect.setLeft(event->position().x());
+            selectionRect.setTop(event->position().y());
+            selectionRect.setRight(event->position().x());
+            selectionRect.setBottom(event->position().y());
+        #else
+            selectionRect.setLeft(event->x());
+            selectionRect.setTop(event->y());
+            selectionRect.setRight(event->x());
+            selectionRect.setBottom(event->y());
+        #endif
 
         updateSelection();
         update();
@@ -569,8 +619,14 @@ void DeviceView::mouseMoveEvent(QMouseEvent *event)
     if(per_led)
     {
         lastMousePos = event->pos();
-        selectionRect.setRight(event->x());
-        selectionRect.setBottom(event->y());
+
+        #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            selectionRect.setRight(event->position().x());
+            selectionRect.setBottom(event->position().y());
+        #else
+            selectionRect.setRight(event->x());
+            selectionRect.setBottom(event->y());
+        #endif
 
         if(mouseDown)
         {
@@ -584,7 +640,7 @@ void DeviceView::mouseMoveEvent(QMouseEvent *event)
             {
                 previousSelection.clear();
                 previousFlags.clear();
-                previousFlags.resize(controller->leds.size());
+                previousFlags.resize((int)controller->leds.size());
             }
             updateSelection();
         }
@@ -615,7 +671,7 @@ void DeviceView::mouseReleaseEvent(QMouseEvent* event)
 
             unsigned int segment_count = 0;
 
-            for(std::size_t zone_idx = 0; zone_idx < controller->zones.size(); zone_idx++)
+            for(unsigned int zone_idx = 0; zone_idx < controller->zones.size(); zone_idx++)
             {
                 int posx = zone_pos[zone_idx].matrix_x * size + offset_x + 12;
                 int posy = zone_pos[zone_idx].matrix_y * size;
@@ -629,7 +685,7 @@ void DeviceView::mouseReleaseEvent(QMouseEvent* event)
                     selectZone(zone_idx, ctrlDown);
                 }
 
-                for(std::size_t segment_idx = 0; segment_idx < controller->zones[zone_idx].segments.size(); segment_idx++)
+                for(unsigned int segment_idx = 0; segment_idx < controller->zones[zone_idx].segments.size(); segment_idx++)
                 {
                     posx = segment_pos[segment_count].matrix_x * size + offset_x + 12;
                     posy = segment_pos[segment_count].matrix_y * size;
@@ -686,9 +742,27 @@ void DeviceView::paintEvent(QPaintEvent* /* event */)
     }
 
     /*-----------------------------------------------------*\
+    | If segments have resized, reinitialize local data     |
+    \*-----------------------------------------------------*/
+    unsigned int segments = 0;
+
+    for(std::size_t zone_idx = 0; zone_idx < controller->zones.size(); zone_idx++)
+    {
+        for(std::size_t segment_idx = 0; segment_idx < controller->zones[zone_idx].segments.size(); segment_idx++)
+        {
+            segments++;
+        }
+    }
+
+    if(segments != segment_pos.size())
+    {
+        InitDeviceView();
+    }
+
+    /*-----------------------------------------------------*\
     | LED rectangles                                        |
     \*-----------------------------------------------------*/
-    for(std::size_t led_idx = 0; led_idx < controller->leds.size(); led_idx++)
+    for(unsigned int led_idx = 0; led_idx < controller->leds.size(); led_idx++)
     {
         int posx = led_pos[led_idx].matrix_x * size + offset_x;
         int posy = led_pos[led_idx].matrix_y * size;
@@ -723,7 +797,7 @@ void DeviceView::paintEvent(QPaintEvent* /* event */)
         | Label                                                 |
         | Set the font color so that the text is visible        |
         \*-----------------------------------------------------*/
-        font.setPixelSize(posh / 2);
+        font.setPixelSize(std::max<int>(1, posh / 2));
         painter.setFont(font);
 
         unsigned int luma = (unsigned int)(0.2126f * currentColor.red() + 0.7152f * currentColor.green() + 0.0722f * currentColor.blue());
@@ -764,7 +838,7 @@ void DeviceView::paintEvent(QPaintEvent* /* event */)
         {
             painter.setPen(palette().windowText().color());
         }
-        painter.drawText(posx, posy + posh, QString(controller->zones[zone_idx].name.c_str()));
+        painter.drawText(posx, posy + posh, QString(controller->GetZoneName((unsigned int)zone_idx).c_str()));
 
         for(std::size_t segment_idx = 0; segment_idx < controller->zones[zone_idx].segments.size(); segment_idx++)
         {
@@ -808,12 +882,12 @@ void DeviceView::updateSelection()
 {
     selectedLeds.clear();
     selectionFlags.clear();
-    selectionFlags.resize(controller->leds.size());
+    selectionFlags.resize((int)controller->leds.size());
 
     QRect sel              = selectionRect.normalized();
     std::vector<led>& leds = controller->leds;
 
-    for(std::size_t led_idx = 0; led_idx < leds.size(); ++led_idx)
+    for(unsigned int led_idx = 0; led_idx < leds.size(); led_idx++)
     {
         /*-----------------------------------------------------*\
         | Check intersection                                    |
@@ -860,7 +934,7 @@ bool DeviceView::selectLed(int target)
     selectedLeds.resize(1);
     selectedLeds[0] = target;
     selectionFlags.clear();
-    selectionFlags.resize(controller->leds.size());
+    selectionFlags.resize((int)controller->leds.size());
     selectionFlags[target] = 1;
 
     update();
@@ -884,7 +958,7 @@ bool DeviceView::selectLeds(QVector<int> target)
     }
 
     selectionFlags.clear();
-    selectionFlags.resize(controller->leds.size());
+    selectionFlags.resize((int)controller->leds.size());
 
     for(int item: target)
     {
@@ -932,13 +1006,13 @@ bool DeviceView::selectSegment(int zone, int segment, bool add)
     {
         selectedLeds.clear();
         selectionFlags.clear();
-        selectionFlags.resize(controller->leds.size());
+        selectionFlags.resize((int)controller->leds.size());
     }
 
     int zoneStart = controller->zones[zone].start_idx;
     int segStart = controller->zones[zone].segments[segment].start_idx;
 
-    for(std::size_t led_idx = 0; led_idx < controller->zones[zone].segments[segment].leds_count; ++led_idx)
+    for(int led_idx = 0; led_idx < (int)controller->zones[zone].segments[segment].leds_count; led_idx++)
     {
         if(!selectionFlags[zoneStart + segStart + led_idx])
         {
@@ -968,17 +1042,17 @@ bool DeviceView::selectZone(int zone, bool add)
     {
         selectedLeds.clear();
         selectionFlags.clear();
-        selectionFlags.resize(controller->leds.size());
+        selectionFlags.resize((int)controller->leds.size());
     }
 
     int zoneStart = controller->zones[zone].start_idx;
 
-    for(std::size_t led_idx = 0; led_idx < controller->zones[zone].leds_count; ++led_idx)
+    for(std::size_t led_idx = 0; led_idx < controller->GetLEDsInZone(zone); led_idx++)
     {
-        if(!selectionFlags[zoneStart + led_idx])
+        if(!selectionFlags[zoneStart + (int)led_idx])
         {
-            selectedLeds.push_back(zoneStart + led_idx);
-            selectionFlags[zoneStart + led_idx] = 1;
+            selectedLeds.push_back(zoneStart + (int)led_idx);
+            selectionFlags[zoneStart + (int)led_idx] = 1;
         }
     }
 
@@ -999,7 +1073,7 @@ void DeviceView::clearSelection()
     \*-----------------------------------------------------*/
     selectedLeds.clear();
     selectionFlags.clear();
-    selectionFlags.resize(controller->leds.size());
+    selectionFlags.resize((int)controller->leds.size());
 }
 
 void DeviceView::setSelectionColor(RGBColor color)

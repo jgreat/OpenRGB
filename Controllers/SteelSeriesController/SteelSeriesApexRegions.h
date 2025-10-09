@@ -1,21 +1,23 @@
-/*-----------------------------------------*\
-|  SteelSeriesApexRegions.h                 |
-|                                           |
-|  Region specific SKU settings for the     |
-|  Apex 5/7/Pro and TKL keyboards           |
-|                                           |
-|  Joseph East (dripsnek) 2021              |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| SteelSeriesApexRegions.h                                  |
+|                                                           |
+|   Region settings for SteelSeries Apex 5/7/Pro and TKL    |
+|                                                           |
+|   Joseph East (dripsnek)                             2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #pragma once
 
-#define NA  0xFFFFFFFF
-
-#include <string>
 #include <map>
+#include <string>
 #include <vector>
 #include "RGBController_SteelSeriesApex.h"
 #include "RGBControllerKeyNames.h"
+
+#define NA  0xFFFFFFFF
 
 /*----------------------------------------------------------------------*\
 | As of firmware 4.1.0 there are in total 111 possible standard keys     |
@@ -288,13 +290,13 @@ static const std::map<int, std::string> apex_uk_keyname_lookup =
 static const std::map<int, std::string> apex_nor_keyname_lookup =
 {
     {36, KEY_EN_ISO_ENTER},
-    {41, KEY_NORD_PLUS},
-    {42, KEY_NORD_BACKSLASH},
+    {41, KEY_NORD_PLUS_QUESTION},
+    {42, KEY_NORD_ACUTE_GRAVE},
     {43, KEY_NORD_AAL},
-    {44, KEY_NORD_CHEVRON},
+    {44, KEY_NORD_DOTS_CARET},
     {45, KEY_NORD_QUOTE},
-    {46, KEY_NORD_OE},
-    {47, KEY_NORD_AE},
+    {46, KEY_NORD_A_OE},
+    {47, KEY_NORD_O_AE},
     {48, KEY_NORD_HALF},
     {51, KEY_NORD_HYPHEN},
     {78, KEY_NORD_ANGLE_BRACKET},
@@ -313,6 +315,7 @@ static const std::map<std::string, sku_patch> patch_lookup =
     { "64739", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_uk_keyname_lookup }},
     { "64738", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_nor_keyname_lookup }},
     { "64737", { apex_tkl_us_region_patch, apex_jp_region_patch, apex_jp_keyname_lookup }},
+    { "64856", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_uk_keyname_lookup }},
     { "64734", { apex_tkl_us_region_patch, {}, {} }},
 
     { "64631", { {}, apex_iso_region_patch, apex_nor_keyname_lookup }},

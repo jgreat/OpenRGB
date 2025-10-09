@@ -1,21 +1,24 @@
-/*-----------------------------------------*\
-|  MSIRGBController.cpp                     |
-|                                           |
-|  Driver for MSI-RGB lighting controller   |
-|                                           |
-|  Logic adapted from:                      |
-|     https://github.com/nagisa/msi-rgb     |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 2/11/2020   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| MSIRGBController.cpp                                      |
+|                                                           |
+|   Driver for MSI-RGB motherboard                          |
+|                                                           |
+|   Logic adapted from https://github.com/nagisa/msi-rgb    |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                11 Feb 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "MSIRGBController.h"
-#include "dependencies/dmiinfo.h"
+#include "dmiinfo.h"
 #include "super_io.h"
 
-MSIRGBController::MSIRGBController(int sioaddr, bool invert)
+MSIRGBController::MSIRGBController(int sioaddr, bool invert, std::string dev_name)
 {
     msi_sioaddr = sioaddr;
+    name        = dev_name;
 
     /*-----------------------------------------------------*\
     | This setup step isn't well documented                 |
@@ -29,7 +32,6 @@ MSIRGBController::MSIRGBController(int sioaddr, bool invert)
     val_at_2c |= 0b00010000;
 
     superio_outb(msi_sioaddr, 0x2C, val_at_2c);
-    
 
     /*-----------------------------------------------------*\
     | Set logical device register to RGB controller         |
@@ -71,6 +73,18 @@ MSIRGBController::MSIRGBController(int sioaddr, bool invert)
 MSIRGBController::~MSIRGBController()
 {
 
+}
+
+std::string MSIRGBController::GetDeviceLocation()
+{
+    char hex[12];
+    snprintf(hex, sizeof(hex), "0x%X", msi_sioaddr);
+    return("SIO: " + std::string(hex));
+}
+
+std::string MSIRGBController::GetDeviceName()
+{
+    return(name);
 }
 
 void MSIRGBController::SetColor(unsigned char red, unsigned char green, unsigned char blue)

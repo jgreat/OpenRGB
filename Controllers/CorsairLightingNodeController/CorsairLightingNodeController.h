@@ -1,16 +1,25 @@
 /*---------------------------------------------------------*\
-|  Definitions for Corsair Lighting Node Pro                |
+| CorsairLightingNodeController.h                           |
 |                                                           |
-|  Adam Honse (calcprogrammer1@gmail.com), 1/12/2020        |
+|   Driver for Corsair Lighting Node devices                |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      12 Jan 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
-
-#include "RGBController.h"
-#include <chrono>
-#include <vector>
-#include <hidapi/hidapi.h>
 
 #pragma once
 
+#include <chrono>
+#include <vector>
+#include <hidapi.h>
+#include "DeviceGuardManager.h"
+#include "RGBController.h"
+
+#define CORSAIR_LIGHTING_NODE_WRITE_PACKET_SIZE      65          /* First byte is the report number      */
+#define CORSAIR_LIGHTING_NODE_READ_PACKET_SIZE       17          /* First byte is the report number      */
+#define CORSAIR_LIGHTING_NODE_READ_TIMEOUT           15          /* Timeout in milliseconds              */
 enum
 {
     CORSAIR_LIGHTING_NODE_PACKET_ID_FIRMWARE         = 0x02,     /* Get firmware version                 */
@@ -79,17 +88,18 @@ enum
 class CorsairLightingNodeController
 {
 public:
-    CorsairLightingNodeController(hid_device* dev_handle, const char* path);
+    CorsairLightingNodeController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~CorsairLightingNodeController();
 
     std::string     GetFirmwareString();
     std::string     GetLocationString();
+    std::string     GetNameString();
     std::string     GetSerialString();
 
     unsigned int    GetStripsOnChannel(unsigned int channel);
 
     void            SetBrightness(unsigned char brightness);
-    
+
     void            SetChannelEffect(unsigned char channel,
                                      unsigned char num_leds,
                                      unsigned char mode,
@@ -112,12 +122,14 @@ public:
     void            KeepaliveThread();
 
 private:
-    hid_device*             dev;
-    std::string             firmware_version;
-    std::string             location;
-    std::thread*            keepalive_thread;
-    std::atomic<bool>       keepalive_thread_run;
-    std::chrono::time_point<std::chrono::steady_clock> last_commit_time;
+    hid_device*                                         dev;
+    std::string                                         firmware_version;
+    std::string                                         location;
+    std::string                                         name;
+    std::thread*                                        keepalive_thread;
+    std::atomic<bool>                                   keepalive_thread_run;
+    std::chrono::time_point<std::chrono::steady_clock>  last_commit_time;
+    DeviceGuardManager*                                 guard_manager_ptr;
 
     void            SendFirmwareRequest();
 
@@ -182,4 +194,10 @@ private:
     void            SendLEDCount();
 
     void            SendProtocol();
+
+    int             WriteAndRead
+                        (
+                        unsigned char *buf,
+                        int read_timeout_ms = -1
+                        );
 };

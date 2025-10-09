@@ -1,19 +1,23 @@
-/*-----------------------------------------*\
-|  IonicoController.cpp                     |
-|                                           |
-|  Driver for the Ionico-II-17 lighting     |
-|  controller                               |
-|                                           |
-|  Lucas Strafe 31/12/2022                  |
-\*-----------------------------------------*/
-#include "IonicoController.h"
-#include <string.h>
+/*---------------------------------------------------------*\
+| IonicoController.cpp                                      |
+|                                                           |
+|   Driver for Ionico-II-17                                 |
+|                                                           |
+|   Lucas Strafe                                31 Dec 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-IonicoController::IonicoController(hid_device* dev_handle, const hid_device_info& info, const unsigned short pid)
+#include <string.h>
+#include "IonicoController.h"
+
+IonicoController::IonicoController(hid_device* dev_handle, const hid_device_info& info, const unsigned short pid, std::string dev_name)
 {
     dev                 = dev_handle;
     location            = info.path;
     usb_pid             = pid;
+    name                = dev_name;
 }
 
 IonicoController::~IonicoController()
@@ -24,6 +28,11 @@ IonicoController::~IonicoController()
 std::string IonicoController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string IonicoController::GetDeviceName()
+{
+    return(name);
 }
 
 uint16_t IonicoController::GetUSBPID()
@@ -73,10 +82,10 @@ void IonicoController::SetColors(int device, std::vector<RGBColor> array_colors,
     {
         uint8_t usb_buf[IONICO_REPORT_SIZE];
         memset(usb_buf, 0x00, IONICO_REPORT_SIZE);
-        for(int i = 0; i < array_colors.size(); i++)
+        for(size_t i = 0; i < array_colors.size(); i++)
         {
             usb_buf[1] = IONICO_DIRECT_CMD;
-            usb_buf[3] = i+1;
+            usb_buf[3] = (uint8_t)(i + 1);
             usb_buf[4] = RGBGetRValue(array_colors[i]);
             usb_buf[5] = RGBGetGValue(array_colors[i]);
             usb_buf[6] = RGBGetBValue(array_colors[i]);
@@ -96,7 +105,7 @@ void IonicoController::SetColors(int device, std::vector<RGBColor> array_colors,
         uint8_t usb_buf_led[IONICO_DIRECT_REPORT_SIZE];
         memset(usb_buf_led, 0x00, IONICO_DIRECT_REPORT_SIZE);
 
-        for(int i = 0; i < array_colors.size(); i++)
+        for(size_t i = 0; i < array_colors.size(); i++)
         {
            usb_buf_led[1 + 3 * i] = RGBGetRValue(array_colors[i]);
            usb_buf_led[2 + 3 * i] = RGBGetBValue(array_colors[i]);

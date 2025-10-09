@@ -1,17 +1,20 @@
-/*-----------------------------------------*\
-|  IntelArcA770LEController.cpp             |
-|                                           |
-|  Driver for Intel Arc A770 LE RGB lighting|
-|  controller                               |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 11/1/2022   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| IntelArcA770LEController.cpp                              |
+|                                                           |
+|   Driver for Intel Arc A770 LE                            |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                01 Nov 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-#include "IntelArcA770LEController.h"
 #include <algorithm>
 #include <cstring>
 #include <stdio.h>
 #include <stdlib.h>
+#include "IntelArcA770LEController.h"
+#include "StringUtils.h"
 
 IntelArcA770LEController::IntelArcA770LEController(hid_device* dev_handle, const char* path)
 {
@@ -39,10 +42,7 @@ std::string IntelArcA770LEController::GetSerialString()
         return("");
     }
 
-    std::wstring return_wstring = serial_string;
-    std::string return_string(return_wstring.begin(), return_wstring.end());
-
-    return(return_string);
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 std::string IntelArcA770LEController::GetFirmwareVersionString()

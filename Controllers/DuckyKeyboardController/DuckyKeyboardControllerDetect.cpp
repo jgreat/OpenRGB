@@ -1,8 +1,18 @@
+/*---------------------------------------------------------*\
+| DuckyKeyboardControllerDetect.cpp                         |
+|                                                           |
+|   Detector for Ducky keyboard                             |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                04 Jul 2020 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
 #include "Detector.h"
 #include "DuckyKeyboardController.h"
-#include "RGBController.h"
 #include "RGBController_DuckyKeyboard.h"
-#include <hidapi/hidapi.h>
+#include <hidapi.h>
 
 /******************************************************************************************\
 *                                                                                          *
@@ -18,9 +28,9 @@ void DetectDuckyKeyboardControllers(hid_device_info* info, const std::string& na
 
     if(dev)
     {
-        DuckyKeyboardController*     controller     = new DuckyKeyboardController(dev, info->path, info->product_id);
+        DuckyKeyboardController*     controller     = new DuckyKeyboardController(dev, info->path, info->product_id, name);
         RGBController_DuckyKeyboard* rgb_controller = new RGBController_DuckyKeyboard(controller);
-        rgb_controller->name = name;
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }   /* DetectDuckyKeyboardControllers() */

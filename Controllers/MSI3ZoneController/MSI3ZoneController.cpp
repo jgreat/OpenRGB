@@ -1,13 +1,16 @@
-/*-----------------------------------------*\
-|  MSI3ZoneController.cpp                   |
-|                                           |
-|  Driver for MSI/Steelseries 3-Zone        |
-|  Keyboard lighting controller             |
-|                                           |
-|  Adam Honse (CalcProgrammer1) 12/25/2019  |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| MSI3ZoneController.cpp                                    |
+|                                                           |
+|   Driver for MSI/SteelSeries 3-Zone keyboard              |
+|                                                           |
+|   Adam Honse (CalcProgrammer1)                25 Dec 2019 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include "MSI3ZoneController.h"
+#include "StringUtils.h"
 
 MSI3ZoneController::MSI3ZoneController(hid_device* dev_handle, const char* path)
 {
@@ -42,10 +45,7 @@ std::string MSI3ZoneController::GetSerialString()
         return("");
     }
 
-    std::wstring return_wstring = serial_string;
-    std::string return_string(return_wstring.begin(), return_wstring.end());
-
-    return(return_string);
+    return(StringUtils::wstring_to_string(serial_string));
 }
 
 void MSI3ZoneController::SetLEDs(std::vector<RGBColor> colors)

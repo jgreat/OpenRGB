@@ -1,17 +1,19 @@
-/*-----------------------------------------*\
-|  EVGAGPUv2Controller.h                    |
-|                                           |
-|  Definitions and types for EVGA GPU RGB   |
-|  V2 (Turing) lighting controller          |
-|                                           |
-|  TheRogueZeta                 4/15/2021   |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| EVGAGPUv2Controller.h                                     |
+|                                                           |
+|   Driver for EVGA V2 (Turing) GPU                         |
+|                                                           |
+|   TheRogueZeta                                15 Apr 2021 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
+
+#pragma once
 
 #include <string>
 #include "i2c_smbus.h"
 #include "RGBController.h"
-
-#pragma once
 
 typedef unsigned char	evga_dev_id;
 
@@ -26,8 +28,8 @@ union u16_to_u8
     uint16_t   u16;
     struct
     {
-        uint8_t LSB;
-        uint8_t MSB;
+        uint8_t lsb;
+        uint8_t msb;
     };
 };
 
@@ -66,7 +68,7 @@ enum
 enum
 {
     EVGA_GPU_V2_MODE_OFF                    = 0x00,
-    EVGA_GPU_V2_MODE_STATIC                 = 0x01, 
+    EVGA_GPU_V2_MODE_STATIC                 = 0x01,
     EVGA_GPU_V2_MODE_RAINBOW                = 0x0F,
     EVGA_GPU_V2_MODE_BREATHING              = 0x22,
 };
@@ -84,10 +86,11 @@ enum
 class EVGAGPUv2Controller
 {
 public:
-    EVGAGPUv2Controller(i2c_smbus_interface* bus, evga_dev_id dev);
+    EVGAGPUv2Controller(i2c_smbus_interface* bus, evga_dev_id dev, std::string dev_name);
     ~EVGAGPUv2Controller();
 
     std::string     GetDeviceLocation();
+    std::string     GetDeviceName();
 
     unsigned char   GetBrightnessA();
     RGBColor        GetColorA();
@@ -108,4 +111,5 @@ private:
 
     i2c_smbus_interface*    bus;
     evga_dev_id             dev;
+    std::string             name;
 };

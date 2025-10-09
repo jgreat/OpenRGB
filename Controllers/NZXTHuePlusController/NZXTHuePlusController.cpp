@@ -1,15 +1,19 @@
 /*---------------------------------------------------------*\
-|  Processing Code for NZXT Hue+                            |
+| NZXTHuePlusController.cpp                                 |
 |                                                           |
-|  Adam Honse (calcprogrammer1@gmail.com), 12/11/2016       |
+|   Driver for NZXT Hue Plus                                |
+|                                                           |
+|   Adam Honse (calcprogrammer1@gmail.com)      27 Aug 2019 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
-#include "NZXTHuePlusController.h"
-
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <string>
-#include <cstring>
+#include "NZXTHuePlusController.h"
 
 using namespace std::chrono_literals;
 
@@ -26,7 +30,7 @@ HuePlusController::~HuePlusController()
 void HuePlusController::Initialize(char* port)
 {
     port_name = port;
-    
+
     serialport = new serial_port(port_name.c_str(), HUE_PLUS_BAUD);
 
     channel_leds[HUE_PLUS_CHANNEL_1_IDX] = GetLEDsOnChannel(HUE_PLUS_CHANNEL_1);
@@ -109,7 +113,7 @@ void HuePlusController::SetChannelEffect
             \*-----------------------------------------------------*/
             for (std::size_t idx = 0; idx < 40; idx++)
             {
-                int pixel_idx = idx * 3;
+                int pixel_idx = (int)idx * 3;
                 RGBColor color = colors[color_idx];
                 color_data[pixel_idx + 0x00] = RGBGetGValue(color);
                 color_data[pixel_idx + 0x01] = RGBGetRValue(color);
@@ -119,7 +123,7 @@ void HuePlusController::SetChannelEffect
             /*-----------------------------------------------------*\
             | Send mode and color data                              |
             \*-----------------------------------------------------*/
-            SendPacket(channel, mode, direction, color_idx, speed, 40, &color_data[0]);
+            SendPacket(channel, mode, direction, (unsigned char)color_idx, speed, 40, &color_data[0]);
         }
     }
     /*-----------------------------------------------------*\
@@ -132,7 +136,7 @@ void HuePlusController::SetChannelEffect
         \*-----------------------------------------------------*/
         for (std::size_t idx = 0; idx < num_colors; idx++)
         {
-            int pixel_idx = idx * 3;
+            int pixel_idx = (int)idx * 3;
             RGBColor color = colors[idx];
             color_data[pixel_idx + 0x00] = RGBGetGValue(color);
             color_data[pixel_idx + 0x01] = RGBGetRValue(color);
@@ -160,7 +164,7 @@ void HuePlusController::SetChannelLEDs
     \*-----------------------------------------------------*/
     for (std::size_t idx = 0; idx < num_colors; idx++)
     {
-        int pixel_idx = idx * 3;
+        int pixel_idx = (int)idx * 3;
         RGBColor color = colors[idx];
         color_data[pixel_idx + 0x00] = RGBGetGValue(color);
         color_data[pixel_idx + 0x01] = RGBGetRValue(color);

@@ -1,12 +1,11 @@
-/*-----------------------------------------*\
-|  GigabyteRGBFusion2GPUController.cpp      |
-|                                           |
-|  Driver for Gigabyte Aorus RGB Fusion2 GPU|
-|  lighting controller                      |
-|                                           |
-|  based on original by                     |
-|  Adam Honse (CalcProgrammer1)             |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| GigabyteRGBFusion2GPUController.cpp                       |
+|                                                           |
+|   Driver for Gigabyte Aorus RGB Fusion 2 GPU              |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
 #include <chrono>
 #include <thread>
@@ -15,15 +14,11 @@
 
 using namespace std::chrono_literals;
 
-RGBFusion2GPUController::RGBFusion2GPUController(i2c_smbus_interface* bus, rgb_fusion_dev_id dev)
+RGBFusion2GPUController::RGBFusion2GPUController(i2c_smbus_interface* bus, rgb_fusion_dev_id dev, std::string dev_name)
 {
-    this->bus = bus;
-    this->dev = dev;
-
-    for(uint8_t i = 0; i < 4; i++)
-    {
-        zone_led_count[i] = 1;
-    }
+    this->bus   = bus;
+    this->dev   = dev;
+    this->name  = dev_name;
 }
 
 RGBFusion2GPUController::~RGBFusion2GPUController()
@@ -41,6 +36,11 @@ std::string RGBFusion2GPUController::GetDeviceLocation()
     return("I2C: " + return_string);
 }
 
+std::string RGBFusion2GPUController::GetDeviceName()
+{
+    return(name);
+}
+
 void RGBFusion2GPUController::SaveConfig()
 {
     uint8_t data_pkt[8] = { 0xAA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
@@ -49,10 +49,43 @@ void RGBFusion2GPUController::SaveConfig()
 
 void RGBFusion2GPUController::SetMode(uint8_t zone, uint8_t mode, fusion2_config zone_config, uint8_t mystery_flag)
 {
+    if(zone < 4)
+    {
+        this->zone_color[zone] = zone_config.colors[0];
+    }
+
     uint8_t zone_pkt[8] = { RGB_FUSION2_GPU_REG_MODE, mode, zone_config.speed, zone_config.brightness, mystery_flag, (uint8_t)(zone + 1), 0x00, 0x00 };
     bus->i2c_write_block(dev, sizeof(zone_pkt), zone_pkt);
 
-    uint8_t zone_pkt2[8] = { RGB_FUSION2_GPU_REG_COLOR, (uint8_t)RGBGetRValue(zone_config.colors[0]), (uint8_t)RGBGetGValue(zone_config.colors[0]), (uint8_t)RGBGetBValue(zone_config.colors[0]), (uint8_t)(zone + 1), 0x00, 0x00, 0x00 };
+    uint8_t zone_pkt2[8] = { 0 };
+    switch(zone)
+    {
+        case 0:
+        case 1:
+            zone_pkt2[0] = RGB_FUSION2_GPU_REG_COLOR_LEFT_MID;
+            zone_pkt2[1] = mode;
+            zone_pkt2[2] = (uint8_t)RGBGetRValue(this->zone_color[0]);
+            zone_pkt2[3] = (uint8_t)RGBGetGValue(this->zone_color[0]);
+            zone_pkt2[4] = (uint8_t)RGBGetBValue(this->zone_color[0]);
+            zone_pkt2[5] = (uint8_t)RGBGetRValue(this->zone_color[1]);
+            zone_pkt2[6] = (uint8_t)RGBGetGValue(this->zone_color[1]);
+            zone_pkt2[7] = (uint8_t)RGBGetBValue(this->zone_color[1]);
+            break;
+        case 2:
+            zone_pkt2[0] = RGB_FUSION2_GPU_REG_COLOR_RIGHT;
+            zone_pkt2[1] = mode;
+            zone_pkt2[2] = (uint8_t)RGBGetRValue(this->zone_color[2]);
+            zone_pkt2[3] = (uint8_t)RGBGetGValue(this->zone_color[2]);
+            zone_pkt2[4] = (uint8_t)RGBGetBValue(this->zone_color[2]);
+            break;
+        default:
+            zone_pkt2[0] = RGB_FUSION2_GPU_REG_COLOR;
+            zone_pkt2[1] = (uint8_t)RGBGetRValue(zone_config.colors[0]);
+            zone_pkt2[2] = (uint8_t)RGBGetGValue(zone_config.colors[0]);
+            zone_pkt2[3] = (uint8_t)RGBGetBValue(zone_config.colors[0]);
+            zone_pkt2[4] = (uint8_t)(zone + 1);
+            break;
+    }
     bus->i2c_write_block(dev, sizeof(zone_pkt2), zone_pkt2);
 }
 
@@ -71,6 +104,7 @@ void RGBFusion2GPUController::SetZone(uint8_t zone, uint8_t mode, fusion2_config
 
         case RGB_FUSION2_GPU_MODE_BREATHING:
             {
+                zone_config.brightness = RGB_FUSION2_GPU_BRIGHTNESS_MAX;
                 SetMode(zone, mode, zone_config, mystery_flag);
             }
             break;
@@ -79,7 +113,7 @@ void RGBFusion2GPUController::SetZone(uint8_t zone, uint8_t mode, fusion2_config
             {
                 uint8_t zone_pkt[8] = { RGB_FUSION2_GPU_REG_MODE, mode, zone_config.speed, zone_config.brightness, mystery_flag, (uint8_t)(zone + 1), 0x00, 0x00 };
                 bus->i2c_write_block(dev, sizeof(zone_pkt), zone_pkt);
-            } 
+            }
             break;
 
         case RGB_FUSION2_GPU_MODE_GRADIENT:
@@ -107,7 +141,7 @@ void RGBFusion2GPUController::SetZone(uint8_t zone, uint8_t mode, fusion2_config
             }
             break;
 
-        case RGB_FUSION2_GPU_MODE_COLOR_SHIFT: 
+        case RGB_FUSION2_GPU_MODE_COLOR_SHIFT:
             {
                 mystery_flag = zone_config.numberOfColors;
                 uint8_t zone_pkt[8] = { RGB_FUSION2_GPU_REG_MODE, mode, zone_config.speed, zone_config.brightness, mystery_flag, (uint8_t)(zone + 1), 0x00, 0x00 };
@@ -142,7 +176,7 @@ void RGBFusion2GPUController::SetZone(uint8_t zone, uint8_t mode, fusion2_config
                 bus->i2c_write_block(dev, sizeof(zone_pktD), zone_pktD);
             }
             break;
-        
+
         default:
             {
                 LOG_TRACE("[%s] Mode %02d not found", "fusion2 gpu", mode);

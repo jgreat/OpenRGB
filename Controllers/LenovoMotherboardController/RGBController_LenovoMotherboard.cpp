@@ -1,16 +1,17 @@
-/*-----------------------------------------*\
-|  RGBController_LenovoMotherboard.h        |
-|                                           |
-|  Generic RGB Interface for OpenRGB        |
-|  Lenovo motherboards RGB USB Driver       |
-|                                           |
-|  Guimard Morgan (morg) 12/26/2022         |
-\*-----------------------------------------*/
+/*---------------------------------------------------------*\
+| RGBController_LenovoMotherboard.cpp                       |
+|                                                           |
+|   RGBController for Lenovo motherboard                    |
+|                                                           |
+|   Morgan Guimard (morg)                       26 Dec 2022 |
+|                                                           |
+|   This file is part of the OpenRGB project                |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
+\*---------------------------------------------------------*/
 
-#include "RGBController_LenovoMotherboard.h"
-
-#include <thread>
 #include <chrono>
+#include <thread>
+#include "RGBController_LenovoMotherboard.h"
 
 /**------------------------------------------------------------------*\
     @name LenovoMotherboard mouse
@@ -26,13 +27,13 @@
 RGBController_LenovoMotherboard::RGBController_LenovoMotherboard(LenovoMotherboardController* controller_ptr)
 {
     controller                  = controller_ptr;
-    name                        = "Lenovo motherboard";
+
+    name                        = controller->GetNameString();
     vendor                      = "Lenovo";
     type                        = DEVICE_TYPE_MOTHERBOARD;
     description                 = name;
     location                    = controller->GetDeviceLocation();
     serial                      = controller->GetSerialString();
-    version                     = controller->GetFirmwareVersion();
 
     mode Static;
     Static.name                 = "Static";
@@ -198,6 +199,6 @@ void RGBController_LenovoMotherboard::UpdateSingleLED(int /*led*/)
 }
 
 void RGBController_LenovoMotherboard::DeviceUpdateMode()
-{    
+{
     DeviceUpdateLEDs();
 }
