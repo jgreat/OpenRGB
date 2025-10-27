@@ -32,5 +32,4 @@ private:
 
 private slots:
     void changeEvent(QEvent *event) override;
-    void on_HostIPChooserButton_clicked();
 };
