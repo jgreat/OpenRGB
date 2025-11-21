@@ -9,6 +9,7 @@
 
 #include <hidapi.h>
 #include "Detector.h"
+#include "dmiinfo.h"
 #include "SteelSeriesGeneric.h"
 #include "SteelSeriesAeroxWirelessController.h"
 #include "SteelSeriesAerox5Controller.h"
@@ -23,6 +24,7 @@
 #include "SteelSeriesRival3Controller.h"
 #include "SteelSeriesSenseiController.h"
 #include "SteelSeriesSiberiaController.h"
+#include "SteelSeriesApSController.h"
 #include "RGBController_SteelSeriesArctis5.h"
 #include "RGBController_SteelSeriesApex.h"
 #include "RGBController_SteelSeriesApex3.h"
@@ -32,6 +34,8 @@
 #include "RGBController_SteelSeriesRival3.h"
 #include "RGBController_SteelSeriesSensei.h"
 #include "RGBController_SteelSeriesSiberia.h"
+#include "RGBController_SteelSeriesApS.h"
+#include "SteelSeriesApSDevices.h"
 
 /*-----------------------------------------------------*\
 | Vendor ID                                             |
@@ -117,6 +121,7 @@
 #define STEELSERIES_APEX_OG_PID                     0x1202
 #define STEELSERIES_APEX_350_PID                    0x1206
 #define STEELSERIES_APEX_PRO3_PID                   0x1640
+
 
 void DetectSteelSeriesAerox3(hid_device_info* info, const std::string& name)
 {
@@ -404,6 +409,21 @@ void DetectSteelSeriesArctis5(hid_device_info* info, const std::string& name)
     }
 }
 
+void DetectSteelSeriesApS(hid_device_info* info, const std::string& name)
+{
+    hid_device* dev = hid_open_path(info->path);
+
+    DMIInfo dmi;
+
+    if(dev)
+    {
+        SteelSeriesApSController*     controller            = new SteelSeriesApSController(dev, *info);
+        RGBController_SteelSeriesApS* rgb_controller        = new RGBController_SteelSeriesApS(controller, info->product_id);
+        rgb_controller->name                                = name + " " + dmi.getManufacturer() +  " / " + dmi.getMainboard();
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
+}
+
 /*-------------------------------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Mice                                                                                                                                                                      |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
@@ -482,3 +502,23 @@ REGISTER_HID_DETECTOR_I  ("SteelSeries Apex M750",                          Dete
 REGISTER_HID_DETECTOR_I  ("SteelSeries Apex (OG)/Apex Fnatic",              DetectSteelSeriesApexOld,   STEELSERIES_VID, STEELSERIES_APEX_OG_PID,                   	0  );
 REGISTER_HID_DETECTOR_I  ("SteelSeries Apex 350",                           DetectSteelSeriesApexOld,   STEELSERIES_VID, STEELSERIES_APEX_350_PID,                  0  );
 REGISTER_HID_DETECTOR_I  ("SteelSeries Apex Pro 3",                         DetectSteelSeriesApex,      STEELSERIES_VID, STEELSERIES_APEX_PRO3_PID,                 1  );
+
+/*-------------------------------------------------------------------------------------------------------------------------------------------------------------------------*\
+| Laptop Keyboards                                                                                                                                                          |
+\*-------------------------------------------------------------------------------------------------------------------------------------------------------------------------*/
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS KLC 1122",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_KLC_1122_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS KLC 113A",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_KLC_113A_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS ALC 1124",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_ALC_1124_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS ALC 1134",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_ALC_1134_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS ALC 113C",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_ALC_113C_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS ALC 113E",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_ALC_113E_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS ALC 1153",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_ALC_1153_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS ALC 114B",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_ALC_114B_PID, 0, 0xFFC0, 1);
+REGISTER_HID_DETECTOR_IPU("SteelSeries ApS ALC 114D",   DetectSteelSeriesApS, STEELSERIES_VID, STEELSERIES_APS_ALC_114D_PID, 0, 0xFFC0, 1);
+
+// TODO: REMOVE
+#ifdef STEELSERIES_APS_KLC_DUMMY_VID
+REGISTER_HID_DETECTOR("SteelSeries ApS KLC Dummy", DetectSteelSeriesApS,   STEELSERIES_APS_KLC_DUMMY_VID, STEELSERIES_APS_KLC_DUMMY_PID);
+#endif
+// -- TODO
+
