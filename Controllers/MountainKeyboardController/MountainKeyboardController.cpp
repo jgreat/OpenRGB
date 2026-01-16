@@ -6,7 +6,7 @@
 |   Wojciech Lazarski                              Jan 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <chrono>
@@ -17,10 +17,11 @@
 
 using namespace std::chrono_literals;
 
-MountainKeyboardController::MountainKeyboardController(hid_device* dev_handle, const char* path)
+MountainKeyboardController::MountainKeyboardController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 MountainKeyboardController::~MountainKeyboardController()
@@ -31,6 +32,11 @@ MountainKeyboardController::~MountainKeyboardController()
 std::string MountainKeyboardController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string MountainKeyboardController::GetNameString()
+{
+    return(name);
 }
 
 std::string MountainKeyboardController::GetSerialString()

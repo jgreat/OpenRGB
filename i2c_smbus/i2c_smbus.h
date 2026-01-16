@@ -7,7 +7,7 @@
 |   Portions based on Linux source code                     |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #ifndef I2C_SMBUS_H
@@ -84,10 +84,10 @@ public:
     int pci_subsystem_device;
     int pci_subsystem_vendor;
 
+    int bus_id;
+
     i2c_smbus_interface();
     virtual ~i2c_smbus_interface();
-
-    void i2c_smbus_thread_function();
 
     //Functions derived from i2c-core.c
     s32 i2c_smbus_write_quick(u8 addr, u8 value);
@@ -114,28 +114,8 @@ public:
     virtual s32 i2c_xfer(u8 addr, char read_write, int* size, u8* data) = 0;
 
 private:
-    std::thread *           i2c_smbus_thread;
-    std::atomic<bool>       i2c_smbus_thread_running;
-
-    std::atomic<bool>       i2c_smbus_start;
-    std::condition_variable i2c_smbus_start_cv;
-    std::mutex              i2c_smbus_start_mutex;
-
-    std::atomic<bool>       i2c_smbus_done;
-    std::condition_variable i2c_smbus_done_cv;
-    std::mutex              i2c_smbus_done_mutex;
-
     std::mutex              i2c_smbus_xfer_mutex;
 
-    u8                  i2c_addr;
-    char                i2c_read_write;
-    u8                  i2c_command;
-    int                 i2c_size_smbus;
-    int*                i2c_size;
-    i2c_smbus_data*     i2c_data_smbus;
-    u8*                 i2c_data;
-    s32                 i2c_ret;
-    bool                smbus_xfer;
 };
 
 #endif /* I2C_SMBUS_H */

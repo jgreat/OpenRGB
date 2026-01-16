@@ -6,7 +6,7 @@
 |   Sebastian Kraus                             25 Dec 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -124,10 +124,11 @@ enum
 class CherryKeyboardController
 {
 public:
-    CherryKeyboardController(hid_device* dev_handle, const char* path);
+    CherryKeyboardController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~CherryKeyboardController();
 
     std::string GetDeviceLocation();
+    std::string GetDeviceName();
     std::string GetSerialString();
 
     void        SetKeyboardColors
@@ -167,6 +168,7 @@ public:
 private:
     hid_device*             dev;
     std::string             location;
+    std::string             name;
 
     void        ComputeChecksum
                     (

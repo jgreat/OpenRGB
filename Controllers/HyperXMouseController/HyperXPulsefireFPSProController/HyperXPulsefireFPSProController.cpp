@@ -6,17 +6,18 @@
 |   Adam Honse (CalcProgrammer1)                26 Dec 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "HyperXPulsefireFPSProController.h"
 #include "StringUtils.h"
 
-HyperXPulsefireFPSProController::HyperXPulsefireFPSProController(hid_device* dev_handle, const char* path)
+HyperXPulsefireFPSProController::HyperXPulsefireFPSProController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 HyperXPulsefireFPSProController::~HyperXPulsefireFPSProController()
@@ -27,6 +28,11 @@ HyperXPulsefireFPSProController::~HyperXPulsefireFPSProController()
 std::string HyperXPulsefireFPSProController::GetDeviceLocation()
 {
     return("HID " + location);
+}
+
+std::string HyperXPulsefireFPSProController::GetNameString()
+{
+    return(name);
 }
 
 std::string HyperXPulsefireFPSProController::GetSerialString()

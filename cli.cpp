@@ -4,7 +4,7 @@
 |   OpenRGB command line interface                          |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <vector>
@@ -29,7 +29,7 @@
 \*-------------------------------------------------------------*/
 #ifdef _WIN32
 #include <shellapi.h>
-    #define strcasecmp strcmpi
+    #define strcasecmp _strcmpi
 #endif
 
 using namespace std::chrono_literals;
@@ -345,7 +345,7 @@ unsigned int ParseMode(DeviceOptions& options, std::vector<RGBController *> &rgb
         }
     }
 
-    std::cout << "Error: Mode '" + options.mode + "' not available for device '" + rgb_controllers[options.device]->name + "'" << std::endl;
+    std::cout << "Error: Mode '" + options.mode + "' not available for device '" + rgb_controllers[options.device]->GetName() + "'" << std::endl;
     return false;
 }
 
@@ -467,7 +467,7 @@ void OptionListDevices(std::vector<RGBController *>& rgb_controllers)
         /*---------------------------------------------------------*\
         | Print device name                                         |
         \*---------------------------------------------------------*/
-        std::cout << controller_idx << ": " << controller->name << std::endl;
+        std::cout << controller_idx << ": " << controller->GetName() << std::endl;
 
         /*---------------------------------------------------------*\
         | Print device type                                         |
@@ -477,33 +477,33 @@ void OptionListDevices(std::vector<RGBController *>& rgb_controllers)
         /*---------------------------------------------------------*\
         | Print device description                                  |
         \*---------------------------------------------------------*/
-        if(!controller->description.empty())
+        if(!controller->GetDescription().empty())
         {
-            std::cout << "  Description:    " << controller->description << std::endl;
+            std::cout << "  Description:    " << controller->GetDescription() << std::endl;
         }
 
         /*---------------------------------------------------------*\
         | Print device version                                      |
         \*---------------------------------------------------------*/
-        if(!controller->version.empty())
+        if(!controller->GetVersion().empty())
         {
-            std::cout << "  Version:        " << controller->version << std::endl;
+            std::cout << "  Version:        " << controller->GetLocation() << std::endl;
         }
 
         /*---------------------------------------------------------*\
         | Print device location                                     |
         \*---------------------------------------------------------*/
-        if(!controller->location.empty())
+        if(!controller->GetLocation().empty())
         {
-            std::cout << "  Location:       " << controller->location << std::endl;
+            std::cout << "  Location:       " << controller->GetLocation() << std::endl;
         }
 
         /*---------------------------------------------------------*\
         | Print device serial                                       |
         \*---------------------------------------------------------*/
-        if(!controller->serial.empty())
+        if(!controller->GetSerial().empty())
         {
-            std::cout << "  Serial:         " << controller->serial << std::endl;
+            std::cout << "  Serial:         " << controller->GetSerial() << std::endl;
         }
 
         /*---------------------------------------------------------*\
@@ -568,6 +568,8 @@ bool OptionDevice(std::vector<DeviceOptions>* current_devices, std::string argum
     {
         int current_device = std::stoi(argument);
 
+        LOG_TRACE("[CLI] using device number %d for argument %s", current_device, argument.c_str());
+
         if((current_device >= static_cast<int>(rgb_controllers.size())) || (current_device < 0))
         {
             throw nullptr;
@@ -589,17 +591,22 @@ bool OptionDevice(std::vector<DeviceOptions>* current_devices, std::string argum
     {
         if(argument.length() > 1)
         {
+            std::string argument_lower = argument;
+            std::transform(argument_lower.begin(), argument_lower.end(), argument_lower.begin(), ::tolower);
+
+            LOG_TRACE("[CLI] Searching for %s", argument_lower.c_str());
+
             for(unsigned int i = 0; i < rgb_controllers.size(); i++)
             {
                 /*---------------------------------------------------------*\
                 | If the argument is not a number then check all the        |
                 |   controllers names for a match                           |
                 \*---------------------------------------------------------*/
-                std::string name            = rgb_controllers[i]->name;
+                std::string name            = rgb_controllers[i]->GetName();
                 std::transform(name.begin(), name.end(), name.begin(), ::tolower);
-                std::transform(argument.begin(), argument.end(), argument.begin(), ::tolower);
+                LOG_TRACE("[CLI] Comparing to %s", name.c_str());
 
-                if(name.find(argument) != std::string::npos)
+                if(name.find(argument_lower) != std::string::npos)
                 {
                     found                   = true;
 
@@ -617,9 +624,14 @@ bool OptionDevice(std::vector<DeviceOptions>* current_devices, std::string argum
         }
         else
         {
-            std::cout << "Error: Invalid device ID: " + argument << std::endl;
+            std::cout << "Error: Empty device ID" << std::endl;
             return false;
         }
+    }
+
+    if(!found)
+    {
+        std::cout << "Error: Cannot find device \"" << argument << "\"" << std::endl;
     }
 
     return found;
@@ -729,6 +741,10 @@ bool OptionMode(std::vector<DeviceOptions>* current_devices, std::string argumen
         }
     }
 
+    if(!found)
+    {
+        std::cout << "Error: No devices for mode \"" << argument << "\"" << std::endl;
+    }
     return found;
 }
 
@@ -765,6 +781,10 @@ bool OptionSpeed(std::vector<DeviceOptions>* current_devices, std::string argume
         }
     }
 
+    if(!found)
+    {
+        std::cout << "Error: No devices for speed \"" << argument << "\"" << std::endl;
+    }
     return found;
 }
 
@@ -801,6 +821,10 @@ bool OptionBrightness(std::vector<DeviceOptions>* current_devices, std::string a
         }
     }
 
+    if(!found)
+    {
+        std::cout << "Error: No devices for brightness \"" << argument << "\"" << std::endl;
+    }
     return found;
 }
 
@@ -864,7 +888,7 @@ bool OptionProfile(std::string argument, std::vector<RGBController *>& rgb_contr
             RGBController* device = rgb_controllers[controller_idx];
 
             device->DeviceUpdateMode();
-            LOG_DEBUG("[CLI] Updating mode for %s to %i", device->name.c_str(), device->active_mode);
+            LOG_DEBUG("[CLI] Updating mode for %s to %i", device->GetName().c_str(), device->active_mode);
 
             if(device->modes[device->active_mode].color_mode == MODE_COLORS_PER_LED)
             {
@@ -1384,7 +1408,7 @@ unsigned int cli_pre_detection(int argc, char* argv[])
                 std::this_thread::sleep_for(10ms);
             }
 
-            ResourceManager::get()->GetClients().push_back(client);
+            ResourceManager::get()->RegisterNetworkClient(client);
 
             cfg_args++;
             arg_index++;
@@ -1731,7 +1755,7 @@ unsigned int cli_post_detection()
             break;
 
         case RET_FLAG_PRINT_HELP:
-            OptionHelp();
+            std::cout << "Run `OpenRGB --help` for syntax" << std::endl;
             exit(-1);
             break;
 

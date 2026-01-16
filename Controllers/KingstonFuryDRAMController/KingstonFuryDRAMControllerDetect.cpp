@@ -7,7 +7,7 @@
 |   Milan Cermak (krysmanta)                                |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <vector>
@@ -36,6 +36,7 @@ bool TestDDR4Models(char code)
 bool TestDDR5Models(char code)
 {
     return (code == FURY_MODEL_BEAST_DDR5 ||
+            code == FURY_MODEL_BEAST2_DDR5 ||
             code == FURY_MODEL_RENEGADE_DDR5 ||
             code == FURY_MODEL_BEAST_RGB_WHITE_DDR5);
 }
@@ -163,7 +164,7 @@ void DetectKingstonFuryDRAMControllers(i2c_smbus_interface* bus, std::vector<SPD
 *                                                                                          *
 \******************************************************************************************/
 
-void DetectKingstonFuryDDR4Controllers(i2c_smbus_interface* bus, std::vector<SPDWrapper*> &slots)
+void DetectKingstonFuryDDR4Controllers(i2c_smbus_interface* bus, std::vector<SPDWrapper*> &slots, const std::string &name)
 {
     std::vector<int> fury_slots;
 
@@ -171,16 +172,14 @@ void DetectKingstonFuryDDR4Controllers(i2c_smbus_interface* bus, std::vector<SPD
 
     if(!fury_slots.empty())
     {
-        KingstonFuryDRAMController* controller =
-            new KingstonFuryDRAMController(bus, FURY_BASE_ADDR_DDR4, fury_slots);
-        RGBController_KingstonFuryDRAM* rgb_controller =
-            new RGBController_KingstonFuryDRAM(controller);
-        rgb_controller->name = "Kingston Fury DDR4 RGB";
+        KingstonFuryDRAMController*     controller     = new KingstonFuryDRAMController(bus, FURY_BASE_ADDR_DDR4, fury_slots, name);
+        RGBController_KingstonFuryDRAM* rgb_controller = new RGBController_KingstonFuryDRAM(controller);
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
 
-void DetectKingstonFuryDDR5Controllers(i2c_smbus_interface* bus, std::vector<SPDWrapper*> &slots)
+void DetectKingstonFuryDDR5Controllers(i2c_smbus_interface* bus, std::vector<SPDWrapper*> &slots, const std::string &name)
 {
     std::vector<int> fury_slots;
 
@@ -188,14 +187,15 @@ void DetectKingstonFuryDDR5Controllers(i2c_smbus_interface* bus, std::vector<SPD
 
     if(!fury_slots.empty())
     {
-        KingstonFuryDRAMController* controller =
-            new KingstonFuryDRAMController(bus, FURY_BASE_ADDR_DDR5, fury_slots);
-        RGBController_KingstonFuryDRAM* rgb_controller =
-            new RGBController_KingstonFuryDRAM(controller);
-        rgb_controller->name = "Kingston Fury DDR5 RGB";
+        KingstonFuryDRAMController*     controller     = new KingstonFuryDRAMController(bus, FURY_BASE_ADDR_DDR5, fury_slots, name);
+        RGBController_KingstonFuryDRAM* rgb_controller = new RGBController_KingstonFuryDRAM(controller);
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
 
-REGISTER_I2C_DIMM_DETECTOR("Kingston Fury DDR4 DRAM", DetectKingstonFuryDDR4Controllers, JEDEC_KINGSTON, SPD_DDR4_SDRAM);
-REGISTER_I2C_DIMM_DETECTOR("Kingston Fury DDR5 DRAM", DetectKingstonFuryDDR5Controllers, JEDEC_KINGSTON, SPD_DDR5_SDRAM);
+REGISTER_I2C_DIMM_DETECTOR("Kingston Fury DDR4 DRAM",   DetectKingstonFuryDDR4Controllers,  JEDEC_KINGSTON,     SPD_DDR4_SDRAM);
+REGISTER_I2C_DIMM_DETECTOR("Kingston Fury DDR4 DRAM",   DetectKingstonFuryDDR4Controllers,  JEDEC_KINGSTON_2,   SPD_DDR4_SDRAM);
+REGISTER_I2C_DIMM_DETECTOR("Kingston Fury DDR5 DRAM",   DetectKingstonFuryDDR5Controllers,  JEDEC_KINGSTON,     SPD_DDR5_SDRAM);
+REGISTER_I2C_DIMM_DETECTOR("Kingston Fury DDR5 DRAM",   DetectKingstonFuryDDR5Controllers,  JEDEC_KINGSTON_2,   SPD_DDR5_SDRAM);
+REGISTER_I2C_DIMM_DETECTOR("Kingston Fury DDR5 DRAM",   DetectKingstonFuryDDR5Controllers,  JEDEC_KINGSTON_3,   SPD_DDR5_SDRAM);

@@ -6,7 +6,7 @@
 |   Morgan Guimard (morg)                       24 Mar 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <chrono>
@@ -27,13 +27,13 @@
 RGBController_TrustGXT180::RGBController_TrustGXT180(TrustGXT180Controller* controller_ptr)
 {
     controller                          = controller_ptr;
-    name                                = "Trust GXT 180";
+
+    name                                = controller->GetNameString();
     vendor                              = "Trust";
     type                                = DEVICE_TYPE_MOUSE;
-    description                         = name;
+    description                         = "Trust GXT 180 Device";
     location                            = controller->GetDeviceLocation();
     serial                              = controller->GetSerialString();
-    version                             = controller->GetFirmwareVersion();
 
     mode Static;
     Static.name                         = "Static";

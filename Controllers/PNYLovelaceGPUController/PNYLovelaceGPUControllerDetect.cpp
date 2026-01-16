@@ -6,7 +6,7 @@
 |   yufan                                       01 Oct 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "Detector.h"
@@ -31,10 +31,8 @@ void DetectPNYLovelaceGPUControllers(i2c_smbus_interface* bus, uint8_t i2c_addr,
         return;
     }
 
-    PNYLovelaceGPUController*     controller        = new PNYLovelaceGPUController(bus, i2c_addr);
+    PNYLovelaceGPUController*     controller        = new PNYLovelaceGPUController(bus, i2c_addr, name);
     RGBController_PNYLovelaceGPU* rgb_controller    = new RGBController_PNYLovelaceGPU(controller);
-    rgb_controller->name                            = name;
-    rgb_controller->vendor                          = name.substr(0, name.find(' '));
 
     ResourceManager::get()->RegisterRGBController(rgb_controller);
 } /* DetectPNYLovelaceGPUControllers() */

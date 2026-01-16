@@ -6,17 +6,18 @@
 |   Adam Honse (CalcProgrammer1)                15 Apr 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "AOCMousematController.h"
 #include "StringUtils.h"
 
-AOCMousematController::AOCMousematController(hid_device* dev_handle, const char* path)
+AOCMousematController::AOCMousematController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 AOCMousematController::~AOCMousematController()
@@ -27,6 +28,11 @@ AOCMousematController::~AOCMousematController()
 std::string AOCMousematController::GetDeviceLocation()
 {
     return("HID " + location);
+}
+
+std::string AOCMousematController::GetDeviceName()
+{
+    return(name);
 }
 
 std::string AOCMousematController::GetSerialString()

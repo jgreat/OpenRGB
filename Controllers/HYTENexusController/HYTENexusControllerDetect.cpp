@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      19 Nov 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <vector>
@@ -50,9 +50,8 @@ void DetectHYTENexusControllers()
         {
             if(*ports[i] != "")
             {
-                HYTENexusController *     controller     = new HYTENexusController((char *)ports[i]->c_str(), hyte_nexus_devices[device_id].pid);
+                HYTENexusController *     controller     = new HYTENexusController((char *)ports[i]->c_str(), hyte_nexus_devices[device_id].pid, hyte_nexus_devices[device_id].name);
                 RGBController_HYTENexus * rgb_controller = new RGBController_HYTENexus(controller);
-                rgb_controller->name                     = hyte_nexus_devices[device_id].name;
 
                 ResourceManager::get()->RegisterRGBController(rgb_controller);
             }

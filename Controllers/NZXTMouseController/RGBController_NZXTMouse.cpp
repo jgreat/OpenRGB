@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      16 Dec 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_NZXTMouse.h"
@@ -26,7 +26,7 @@ RGBController_NZXTMouse::RGBController_NZXTMouse(NZXTMouseController* controller
 {
     controller          = controller_ptr;
 
-    name                = "NZXT Mouse";
+    name                = controller->GetName();
     vendor              = "NZXT";
     type                = DEVICE_TYPE_MOUSE;
     description         = "NZXT Mouse Device";

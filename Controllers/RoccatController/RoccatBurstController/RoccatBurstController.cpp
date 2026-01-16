@@ -6,18 +6,18 @@
 |   Morgan Guimard (morg)                       24 Feb 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "RoccatBurstController.h"
 #include "StringUtils.h"
 
-RoccatBurstController::RoccatBurstController(hid_device* dev_handle, const hid_device_info& info)
+RoccatBurstController::RoccatBurstController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
     dev                 = dev_handle;
-    version             = "";
     location            = info.path;
+    name                = dev_name;
 
     SetupDirectMode();
 }
@@ -27,9 +27,14 @@ RoccatBurstController::~RoccatBurstController()
     hid_close(dev);
 }
 
-std::string RoccatBurstController::GetFirmwareVersion()
+std::string RoccatBurstController::GetDeviceLocation()
 {
-    return version;
+    return("HID: " + location);
+}
+
+std::string RoccatBurstController::GetNameString()
+{
+    return(name);
 }
 
 std::string RoccatBurstController::GetSerialString()
@@ -43,11 +48,6 @@ std::string RoccatBurstController::GetSerialString()
     }
 
     return(StringUtils::wstring_to_string(serial_string));
-}
-
-std::string RoccatBurstController::GetDeviceLocation()
-{
-    return("HID: " + location);
 }
 
 void RoccatBurstController::SetupDirectMode()

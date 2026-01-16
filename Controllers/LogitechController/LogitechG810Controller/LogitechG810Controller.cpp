@@ -6,23 +6,29 @@
 |   Adam Honse (CalcProgrammer1)                11 Jun 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "LogitechG810Controller.h"
 #include "StringUtils.h"
 
-LogitechG810Controller::LogitechG810Controller(hid_device* dev_handle_0x11, hid_device* dev_handle_0x12)
+LogitechG810Controller::LogitechG810Controller(hid_device* dev_handle_0x11, hid_device* dev_handle_0x12, std::string dev_name)
 {
-    dev_pkt_0x11 = dev_handle_0x11;
-    dev_pkt_0x12 = dev_handle_0x12;
+    dev_pkt_0x11    = dev_handle_0x11;
+    dev_pkt_0x12    = dev_handle_0x12;
+    name            = dev_name;
 }
 
 LogitechG810Controller::~LogitechG810Controller()
 {
     hid_close(dev_pkt_0x11);
     hid_close(dev_pkt_0x12);
+}
+
+std::string LogitechG810Controller::GetNameString()
+{
+    return(name);
 }
 
 std::string LogitechG810Controller::GetSerialString()

@@ -4,7 +4,7 @@
 |   Detector for Cooler Master devices                      |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 /*-----------------------------------------------------*\
@@ -27,6 +27,7 @@
 #include "RGBController_CMRGBController.h"
 #include "RGBController_CMR6000Controller.h"
 #include "RGBController_CMMonitorController.h"
+#include "RGBController_CMGD160Controller.h"
 #include "RGBController_CMKeyboardController.h"
 
 /*-----------------------------------------------------*\
@@ -76,6 +77,11 @@
 \*-----------------------------------------------------*/
 #define COOLERMASTER_GM27_FQS_PID                   0x01BB
 
+/*-----------------------------------------------------*\
+| Coolermaster Desks                                    |
+\*-----------------------------------------------------*/
+#define COOLERMASTER_GD160_PID                      0x01A9
+
 /******************************************************************************************\
 *                                                                                          *
 *   DetectCoolerMasterControllers                                                          *
@@ -100,7 +106,7 @@ void DetectCoolerMasterARGB(hid_device_info* info, const std::string&)
         {
             CMARGBController*               controller     = new CMARGBController(dev, info->path, i, cm_mutex);
             RGBController_CMARGBController* rgb_controller = new RGBController_CMARGBController(controller);
-            // Constructor sets the name
+
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
     }
@@ -112,9 +118,9 @@ void DetectCoolerMasterARGBGen2A1(hid_device_info* info, const std::string& name
 
     if(dev)
     {
-        CMARGBGen2A1controller*               controller     = new CMARGBGen2A1controller(dev, *info);
+        CMARGBGen2A1controller*               controller     = new CMARGBGen2A1controller(dev, *info, name);
         RGBController_CMARGBGen2A1Controller* rgb_controller = new RGBController_CMARGBGen2A1Controller(controller);
-        rgb_controller->name                                 = name;
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
@@ -127,7 +133,7 @@ void DetectCoolerMasterGPU(hid_device_info* info, const std::string&)
     {
         CMR6000Controller*               controller     = new CMR6000Controller(dev, info->path, info->product_id);
         RGBController_CMR6000Controller* rgb_controller = new RGBController_CMR6000Controller(controller);
-        // Constructor sets the name
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
@@ -144,9 +150,9 @@ void DetectCoolerMasterV1Keyboards(hid_device_info* info, const std::string& nam
             case COOLERMASTER_KEYBOARD_PRO_L_WHITE_PID:
             case COOLERMASTER_KEYBOARD_PRO_S_PID:
             {
-                CMKeyboardV1Controller* controller                 = new CMKeyboardV1Controller(dev, info);
-                controller->SetDeviceName(name);
+                CMKeyboardV1Controller*             controller     = new CMKeyboardV1Controller(dev, info, name);
                 RGBController_CMKeyboardController* rgb_controller = new RGBController_CMKeyboardController(controller);
+
                 ResourceManager::get()->RegisterRGBController(rgb_controller);
             }
             break;
@@ -170,9 +176,9 @@ void DetectCoolerMasterV2Keyboards(hid_device_info* info, const std::string& nam
             case COOLERMASTER_KEYBOARD_PRO_L_WHITE_PID:
             case COOLERMASTER_KEYBOARD_PRO_S_PID:
             {
-                CMKeyboardV1Controller* controller                 = new CMKeyboardV1Controller(dev, info);
-                controller->SetDeviceName(name);
+                CMKeyboardV1Controller*             controller     = new CMKeyboardV1Controller(dev, info, name);
                 RGBController_CMKeyboardController* rgb_controller = new RGBController_CMKeyboardController(controller);
+
                 ResourceManager::get()->RegisterRGBController(rgb_controller);
             }
             break;
@@ -190,9 +196,9 @@ void DetectCoolerMasterV2Keyboards(hid_device_info* info, const std::string& nam
             case COOLERMASTER_KEYBOARD_MK730_PID:
             case COOLERMASTER_KEYBOARD_MK750_PID:
             {
-                CMKeyboardV2Controller* controller                 = new CMKeyboardV2Controller(dev, info);
-                controller->SetDeviceName(name);
+                CMKeyboardV2Controller*             controller     = new CMKeyboardV2Controller(dev, info, name);
                 RGBController_CMKeyboardController* rgb_controller = new RGBController_CMKeyboardController(controller);
+
                 ResourceManager::get()->RegisterRGBController(rgb_controller);
             }
             break;
@@ -210,45 +216,40 @@ void DetectCoolerMasterMouse(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        switch(info->product_id)
-        {
-            case COOLERMASTER_MM530_PID:
-            case COOLERMASTER_MM531_PID:
-            case COOLERMASTER_MM720_PID:
-            case COOLERMASTER_MM730_PID:
-                {
-                    CMMMController*               controller        = new CMMMController(dev, info->path, info->product_id);
-                    RGBController_CMMMController* rgb_controller    = new RGBController_CMMMController(controller);
-                    rgb_controller->name                            = name;
-                    ResourceManager::get()->RegisterRGBController(rgb_controller);
-                }
-                break;
+        CMMMController*               controller        = new CMMMController(dev, info->path, info->product_id, name);
+        RGBController_CMMMController* rgb_controller    = new RGBController_CMMMController(controller);
 
-            case COOLERMASTER_MM711_PID:
-                {
-                    CMMM711Controller*               controller     = new CMMM711Controller(dev, info->path);
-                    RGBController_CMMM711Controller* rgb_controller = new RGBController_CMMM711Controller(controller);
-                    // Constructor sets the name
-                    ResourceManager::get()->RegisterRGBController(rgb_controller);
-                }
-                break;
-
-            case COOLERMASTER_MM712_PID:
-                {
-                    CMMM712Controller*               controller     = new CMMM712Controller(dev, info->path);
-                    RGBController_CMMM712Controller* rgb_controller = new RGBController_CMMM712Controller(controller);
-                    // Constructor sets the name
-                    ResourceManager::get()->RegisterRGBController(rgb_controller);
-                }
-                break;
-
-            default:
-                LOG_DEBUG("[%s] Controller not created as the product ID %04X is missing from detector switch", name.c_str(), info->product_id);
-         }
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
 
-void DetectCoolerMasterMousemats(hid_device_info* info, const std::string&)
+void DetectCoolerMasterMouse711(hid_device_info* info, const std::string& /*name*/)
+{
+    hid_device* dev = hid_open_path(info->path);
+
+    if(dev)
+    {
+        CMMM711Controller*               controller     = new CMMM711Controller(dev, info->path);
+        RGBController_CMMM711Controller* rgb_controller = new RGBController_CMMM711Controller(controller);
+
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
+}
+
+void DetectCoolerMasterMouse712(hid_device_info* info, const std::string& /*name*/)
+{
+    hid_device* dev = hid_open_path(info->path);
+
+    if(dev)
+    {
+        CMMM712Controller*               controller     = new CMMM712Controller(dev, info->path);
+        RGBController_CMMM712Controller* rgb_controller = new RGBController_CMMM712Controller(controller);
+
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
+}
+
+void DetectCoolerMasterMousemats(hid_device_info* info, const std::string& /*name*/)
 {
     hid_device* dev = hid_open_path(info->path);
 
@@ -256,12 +257,12 @@ void DetectCoolerMasterMousemats(hid_device_info* info, const std::string&)
     {
         CMMP750Controller*               controller     = new CMMP750Controller(dev, info->path);
         RGBController_CMMP750Controller* rgb_controller = new RGBController_CMMP750Controller(controller);
-        // Constructor sets the name
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
 
-void DetectCoolerMasterRGB(hid_device_info* info, const std::string&)
+void DetectCoolerMasterRGB(hid_device_info* info, const std::string& /*name*/)
 {
     hid_device* dev = hid_open_path(info->path);
 
@@ -269,12 +270,12 @@ void DetectCoolerMasterRGB(hid_device_info* info, const std::string&)
     {
         CMRGBController*               controller     = new CMRGBController(dev, info->path);
         RGBController_CMRGBController* rgb_controller = new RGBController_CMRGBController(controller);
-        // Constructor sets the name
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
 
-void DetectCoolerMasterSmallARGB(hid_device_info* info, const std::string&)
+void DetectCoolerMasterSmallARGB(hid_device_info* info, const std::string& /*name*/)
 {
     hid_device* dev = hid_open_path(info->path);
 
@@ -282,7 +283,7 @@ void DetectCoolerMasterSmallARGB(hid_device_info* info, const std::string&)
     {
         CMSmallARGBController*               controller     = new CMSmallARGBController(dev, info->path, 0);
         RGBController_CMSmallARGBController* rgb_controller = new RGBController_CMSmallARGBController(controller);
-        // Constructor sets the name
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
@@ -293,12 +294,26 @@ void DetectCoolerMasterMonitor(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        CMMonitorController*               controller     = new CMMonitorController(dev, *info);
+        CMMonitorController*               controller     = new CMMonitorController(dev, *info, name);
         RGBController_CMMonitorController* rgb_controller = new RGBController_CMMonitorController(controller);
-        rgb_controller->name                                = name;
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
+
+void DetectCoolerMasterGD160(hid_device_info* info, const std::string& name)
+{
+    hid_device* dev = hid_open_path(info->path);
+
+    if(dev)
+    {
+        CMGD160Controller*               controller     = new CMGD160Controller(dev, *info, name);
+        RGBController_CMGD160Controller* rgb_controller = new RGBController_CMGD160Controller(controller);
+
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
+}
+
 
 /*-----------------------------------------------------*\
 | Coolermaster Keyboards                                |
@@ -338,8 +353,8 @@ REGISTER_HID_DETECTOR_IPU("Cooler Master Small ARGB",               DetectCooler
 \*-----------------------------------------------------*/
 REGISTER_HID_DETECTOR_IPU("Cooler Master MM530",                    DetectCoolerMasterMouse,        COOLERMASTER_VID,   COOLERMASTER_MM530_PID,                     1,      0xFF00, 1);
 //REGISTER_HID_DETECTOR_IPU("Cooler Master MM531",                  DetectCoolerMasterMouse,        COOLERMASTER_VID,   COOLERMASTER_MM531_PID,                     1,      0xFF00, 1);
-REGISTER_HID_DETECTOR_IPU("Cooler Master MM711",                    DetectCoolerMasterMouse,        COOLERMASTER_VID,   COOLERMASTER_MM711_PID,                     1,      0xFF00, 1);
-REGISTER_HID_DETECTOR_IPU("Cooler Master MM712",                    DetectCoolerMasterMouse,        COOLERMASTER_VID,   COOLERMASTER_MM712_PID,                     3,      0xFF0A, 2);
+REGISTER_HID_DETECTOR_IPU("Cooler Master MM711",                    DetectCoolerMasterMouse711,     COOLERMASTER_VID,   COOLERMASTER_MM711_PID,                     1,      0xFF00, 1);
+REGISTER_HID_DETECTOR_IPU("Cooler Master MM712",                    DetectCoolerMasterMouse712,     COOLERMASTER_VID,   COOLERMASTER_MM712_PID,                     3,      0xFF0A, 2);
 REGISTER_HID_DETECTOR_IPU("Cooler Master MM720",                    DetectCoolerMasterMouse,        COOLERMASTER_VID,   COOLERMASTER_MM720_PID,                     1,      0xFF00, 1);
 REGISTER_HID_DETECTOR_IPU("Cooler Master MM730",                    DetectCoolerMasterMouse,        COOLERMASTER_VID,   COOLERMASTER_MM730_PID,                     1,      0xFF00, 1);
 
@@ -361,3 +376,8 @@ REGISTER_HID_DETECTOR_I  ("Cooler Master Radeon RX 6900 GPU",        DetectCoole
 | Coolermaster Monitors                                 |
 \*-----------------------------------------------------*/
 REGISTER_HID_DETECTOR_IPU("Cooler Master GM27-FQS ARGB Monitor",    DetectCoolerMasterMonitor,      COOLERMASTER_VID,   COOLERMASTER_GM27_FQS_PID,                   0,      0xFF00, 1);
+
+/*-----------------------------------------------------*\
+| Coolermaster Desks                                    |
+\*-----------------------------------------------------*/
+REGISTER_HID_DETECTOR_IPU("Cooler Master GD160 ARGB Gaming Desk",   DetectCoolerMasterGD160,        COOLERMASTER_VID,   COOLERMASTER_GD160_PID,                   0,      0xFF00, 1);

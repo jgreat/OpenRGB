@@ -6,7 +6,7 @@
 |   Cooper Hall (geobot19)                      17 Apr 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <iomanip>
@@ -299,6 +299,9 @@ void RGBController_LenovoUSB::SetupZones()
             lenovo_zones.push_back(lenovo_legion_Y760_vent_back_left);
             lenovo_zones.push_back(lenovo_legion_Y760_neon);
             break;
+        case LEGION_S7GEN7:
+            lenovo_zones.push_back(legion7_gen7and8_kbd_ansi);
+            break;
         case LEGION_7GEN7:
             lenovo_zones.push_back(legion7_gen7and8_kbd_ansi);
             lenovo_zones.push_back(lenovo_legion_7gen7_logo);
@@ -307,8 +310,12 @@ void RGBController_LenovoUSB::SetupZones()
             break;
         case LEGION_7GEN8:
         case LEGION_7GEN9:
+        case LEGION_7GEN9_H:
             lenovo_zones.push_back(legion7_gen7and8_kbd_ansi);
             lenovo_zones.push_back(legion7_gen7and8_neon);
+            break;
+        case LEGION_S7GEN8:
+            lenovo_zones.push_back(legion7_gen7and8_kbd_ansi);
             break;
     }
 

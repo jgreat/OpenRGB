@@ -6,7 +6,7 @@
 |   Chris M (Dr_No)                             15 Feb 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_ThermaltakeRiingQuad.h"
@@ -87,7 +87,7 @@ void RGBController_ThermaltakeRiingQuad::SetupZones()
         | Riing Quad protocol is 54                         |
         \*-------------------------------------------------*/
         zones[channel_idx].leds_min   = 0;
-        zones[channel_idx].leds_max   = 54;
+        zones[channel_idx].leds_max   = 60;
 
         if(first_run)
         {

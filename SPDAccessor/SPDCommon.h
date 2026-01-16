@@ -4,7 +4,7 @@
 |   Common definitions for SPD                              |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -27,7 +27,9 @@ typedef enum
     JEDEC_GIGABYTE    = 0x09F2,
     JEDEC_LEXAR       = 0x0A76,
     JEDEC_THERMALTAKE = 0x0AC2,
-    JEDEC_FANXIANG    = 0x0CAE
+    JEDEC_FANXIANG    = 0x0CAE,
+    JEDEC_KINGSTON_2  = 0x3010,
+    JEDEC_KINGSTON_3  = 0x3012
 } JedecIdentifier;
 
 typedef enum

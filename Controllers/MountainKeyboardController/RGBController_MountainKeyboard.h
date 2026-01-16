@@ -6,7 +6,7 @@
 |   Wojciech Lazarski                              Jan 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -53,8 +53,9 @@ public:
 
 private:
     MountainKeyboardController* controller;
+    int                         prv_mode;
+    unsigned char               wheel_color[3];
+
     unsigned char ConvertDirection(unsigned int direction, bool rotation);
     void          DeviceUpdate(const mode& current_mode);
-
-    unsigned char wheel_color [3];
 };

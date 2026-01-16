@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                30 Jun 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_SRGBmodsLEDControllerV1.h"
@@ -26,7 +26,7 @@ RGBController_SRGBmodsLEDControllerV1::RGBController_SRGBmodsLEDControllerV1(SRG
 {
     controller                  = controller_ptr;
 
-    name                        = "SRGBmods Device";
+    name                        = controller->GetNameString();
     vendor                      = "SRGBmods.net";
     description                 = "SRGBmods LED Controller V1 Device";
     type                        = DEVICE_TYPE_LEDSTRIP;

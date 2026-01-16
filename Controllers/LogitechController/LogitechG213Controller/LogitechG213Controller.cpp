@@ -6,17 +6,18 @@
 |   Eric Samuelson (edbgon)                     06 Oct 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "LogitechG213Controller.h"
 #include "StringUtils.h"
 
-LogitechG213Controller::LogitechG213Controller(hid_device* dev_handle, const char* path)
+LogitechG213Controller::LogitechG213Controller(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 LogitechG213Controller::~LogitechG213Controller()
@@ -27,6 +28,11 @@ LogitechG213Controller::~LogitechG213Controller()
 std::string LogitechG213Controller::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string LogitechG213Controller::GetNameString()
+{
+    return(name);
 }
 
 std::string LogitechG213Controller::GetSerialString()

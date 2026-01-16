@@ -6,23 +6,29 @@
 |   sanchezzzs                                  20 Oct 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "LogitechGProKeyboardController.h"
 #include "StringUtils.h"
 
-LogitechGProKeyboardController::LogitechGProKeyboardController(hid_device* dev_handle_0x11, hid_device* dev_handle_0x12)
+LogitechGProKeyboardController::LogitechGProKeyboardController(hid_device* dev_handle_0x11, hid_device* dev_handle_0x12, std::string dev_name)
 {
-    dev_pkt_0x11 = dev_handle_0x11;
-    dev_pkt_0x12 = dev_handle_0x12;
+    dev_pkt_0x11    = dev_handle_0x11;
+    dev_pkt_0x12    = dev_handle_0x12;
+    name            = dev_name;
 }
 
 LogitechGProKeyboardController::~LogitechGProKeyboardController()
 {
     hid_close(dev_pkt_0x11);
     hid_close(dev_pkt_0x12);
+}
+
+std::string LogitechGProKeyboardController::GetNameString()
+{
+    return(name);
 }
 
 std::string LogitechGProKeyboardController::GetSerialString()

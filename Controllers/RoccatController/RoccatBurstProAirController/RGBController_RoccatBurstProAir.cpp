@@ -6,7 +6,7 @@
 |   Morgan Guimard (morg)                       16 Jun 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_RoccatBurstProAir.h"
@@ -26,10 +26,12 @@ RGBController_RoccatBurstProAir::RGBController_RoccatBurstProAir(RoccatBurstProA
 {
     controller                  = controller_ptr;
 
-    name                        = "Roccat Burst Pro Air";
+    name                        = controller->GetNameString();
     vendor                      = "Roccat";
     type                        = DEVICE_TYPE_MOUSE;
-    description                 = "Roccat Burst Pro Air Mouse";
+    description                 = "Roccat Burst Pro Air Mouse Device";
+    location                    = controller->GetDeviceLocation();
+    serial                      = controller->GetSerialString();
 
     mode Direct;
     Direct.name                 = "Direct";

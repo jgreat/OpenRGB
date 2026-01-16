@@ -6,7 +6,7 @@
 |   Edbgon                                      22 May 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -18,18 +18,17 @@
 class SteelSeriesQCKMatController
 {
 public:
-    SteelSeriesQCKMatController(hid_device* dev_handle, const char* path);
-
+    SteelSeriesQCKMatController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~SteelSeriesQCKMatController();
 
     std::string GetDeviceLocation();
-    char*       GetDeviceName();
+    std::string GetDeviceName();
     std::string GetSerialString();
 
-    void SetColors(std::vector<RGBColor> colors);
+    void        SetColors(std::vector<RGBColor> colors);
 
 private:
-    char                    device_name[32];
-    hid_device*             dev;
-    std::string             location;
+    hid_device* dev;
+    std::string location;
+    std::string name;
 };

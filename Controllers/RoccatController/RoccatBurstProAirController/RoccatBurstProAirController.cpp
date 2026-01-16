@@ -6,18 +6,18 @@
 |   Morgan Guimard (morg)                       16 Jun 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "RoccatBurstProAirController.h"
 #include "StringUtils.h"
 
-RoccatBurstProAirController::RoccatBurstProAirController(hid_device* dev_handle, const hid_device_info& info)
+RoccatBurstProAirController::RoccatBurstProAirController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
     dev                 = dev_handle;
-    version             = "";
     location            = info.path;
+    name                = dev_name;
 }
 
 RoccatBurstProAirController::~RoccatBurstProAirController()
@@ -25,9 +25,14 @@ RoccatBurstProAirController::~RoccatBurstProAirController()
     hid_close(dev);
 }
 
-std::string RoccatBurstProAirController::GetFirmwareVersion()
+std::string RoccatBurstProAirController::GetDeviceLocation()
 {
-    return version;
+    return("HID: " + location);
+}
+
+std::string RoccatBurstProAirController::GetNameString()
+{
+    return(name);
 }
 
 std::string RoccatBurstProAirController::GetSerialString()
@@ -41,11 +46,6 @@ std::string RoccatBurstProAirController::GetSerialString()
     }
 
     return(StringUtils::wstring_to_string(serial_string));
-}
-
-std::string RoccatBurstProAirController::GetDeviceLocation()
-{
-    return("HID: " + location);
 }
 
 void RoccatBurstProAirController::SetColors(std::vector<RGBColor> colors)

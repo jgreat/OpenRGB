@@ -6,19 +6,26 @@
 |   Carter Miller (GingerRunner)                05 Jan 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "NVIDIAIlluminationV1Controller_Windows_Linux.h"
 
-NVIDIAIlluminationV1Controller::NVIDIAIlluminationV1Controller(nvapi_accessor* nvapi_ptr, bool treats_rgbw_as_rgb)
+NVIDIAIlluminationV1Controller::NVIDIAIlluminationV1Controller(nvapi_accessor* nvapi_ptr, bool treats_rgbw_as_rgb, std::string dev_name)
 {
-    nvapi = nvapi_ptr;
+    nvapi               = nvapi_ptr;
     _treats_rgbw_as_rgb = treats_rgbw_as_rgb;
+    name                = dev_name;
 }
 
 NVIDIAIlluminationV1Controller::~NVIDIAIlluminationV1Controller()
 {
+
+}
+
+std::string NVIDIAIlluminationV1Controller::GetName()
+{
+    return(name);
 }
 
 void NVIDIAIlluminationV1Controller::checkNVAPIreturn()

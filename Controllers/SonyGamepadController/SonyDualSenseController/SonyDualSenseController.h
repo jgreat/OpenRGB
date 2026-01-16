@@ -6,7 +6,7 @@
 |   Flora Aubry                                 01 Jul 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -34,10 +34,11 @@ enum
 class SonyDualSenseController
 {
 public:
-    SonyDualSenseController(hid_device * device_handle, const char * device_path, bool is_bluetooth);
+    SonyDualSenseController(hid_device * device_handle, const char * device_path, bool is_bluetooth, std::string dev_name);
     ~SonyDualSenseController();
 
     std::string     GetLocation();
+    std::string     GetName();
     std::string     GetSerialString();
 
     void            SetColors(std::vector<RGBColor> colors, unsigned char brightness, unsigned char mode_value);
@@ -46,5 +47,6 @@ public:
 private:
     hid_device*     dev;
     std::string     location;
+    std::string     name;
     bool            is_bluetooth;
 };

@@ -38,11 +38,11 @@ This project interacts directly with hardware using reverse engineered protocols
     * MacOS
   * Released versions are available to download on [OpenRGB.org](https://openrgb.org/releases.html) or under [Releases](https://gitlab.com/CalcProgrammer1/OpenRGB/-/releases/permalink/latest).
   * Experimental (aka Pipeline) versions are available to download on [OpenRGB.org](https://openrgb.org/index.html#pl).
-  * On Windows, you will need the **Microsoft Visual 2019 C++ runtime** installed.  You can get it [here](https://support.microsoft.com/en-us/help/2977003/the-latest-supported-visual-c-downloads).
+  * On Windows, you will need the **Microsoft Visual 2019 C++ runtime** installed.  You can get it [here](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170#latest-supported-redistributable-version).
   * An unofficial Flatpak release is [available on Flathub](https://flathub.org/apps/details/org.openrgb.OpenRGB)
     * Note: If using the AppImage or Flatpak versions, ensure you [install the latest udev rules](Documentation/UdevRules.md).
   * Released versions are officially packaged for various distributions including Alpine, Fedora, and Arch.
-  * Arch users can also install from the AUR for both the [release](https://aur.archlinux.org/packages/openrgb/) and [pipeline](https://aur.archlinux.org/packages/openrgb-git/) versions.
+  * Arch users can also install from the [Extra repository](https://archlinux.org/packages/extra/x86_64/openrgb/) or from the AUR for the [pipeline](https://aur.archlinux.org/packages/openrgb-git/) version.
 
 ## Compile OpenRGB
 
@@ -55,6 +55,10 @@ This project interacts directly with hardware using reverse engineered protocols
 ## Join Our Discord
 
 * https://discord.gg/AQwjJPY
+
+## Follow Us On Mastodon
+
+* https://floss.social/@OpenRGB
 
 ## Visit Our Lemmy Community
 
@@ -94,7 +98,7 @@ This project interacts directly with hardware using reverse engineered protocols
   * [OpenRGB-Client - Java Client](https://gitlab.com/mguimard/openrgb-client) (by morg)
   * [OpenRGB-SDK - NodeJS client](https://www.npmjs.com/package/openrgb-sdk) (by Mola19)
   * [OpenRGB-cppSDK - C++ client](https://github.com/Youda008/OpenRGB-cppSDK) (by Youda008)
-  * [openrgb-rs - Rust client](https://github.com/nicoulaj/openrgb-rs) (by nicoulaj)
+  * [openrgb-rs2 - Rust client](https://github.com/Achtuur/openrgb-rs2) (by nicoulaj & Achtuur)
 
 ## Applications Supporting OpenRGB SDK
 
@@ -128,8 +132,7 @@ This project interacts directly with hardware using reverse engineered protocols
 ## Projects Used
 
 * OpenRGB directly relies upon these projects.
-
-  * WinRing0: https://openlibsys.org/
+  * PawnIO: https://pawnio.eu/
   * libusb: https://github.com/libusb/libusb
   * hidapi: https://github.com/libusb/hidapi
   * libe131: https://github.com/hhromic/libe131

@@ -6,18 +6,18 @@
 |   Morgan Guimard (morg)                       11 Oct 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <string.h>
 #include "LGMonitorController.h"
 #include "StringUtils.h"
 
-LGMonitorController::LGMonitorController(hid_device* dev_handle, const hid_device_info& info)
+LGMonitorController::LGMonitorController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
     dev                 = dev_handle;
     location            = info.path;
-    version             = "";
+    name                = dev_name;
 }
 
 LGMonitorController::~LGMonitorController()
@@ -28,6 +28,11 @@ LGMonitorController::~LGMonitorController()
 std::string LGMonitorController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string LGMonitorController::GetNameString()
+{
+    return(name);
 }
 
 std::string LGMonitorController::GetSerialString()
@@ -41,11 +46,6 @@ std::string LGMonitorController::GetSerialString()
     }
 
     return(StringUtils::wstring_to_string(serial_string));
-}
-
-std::string LGMonitorController::GetFirmwareVersion()
-{
-    return(version);
 }
 
 void LGMonitorController::SetDirect(const std::vector<RGBColor> colors)

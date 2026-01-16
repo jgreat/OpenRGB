@@ -6,7 +6,7 @@
 |   Eric Samuelson (edbgon)                     05 Jul 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBControllerKeyNames.h"
@@ -41,23 +41,23 @@ static const unsigned int zone_sizes[] =
 
 RGBController_SteelSeriesApex::RGBController_SteelSeriesApex(SteelSeriesApexBaseController* controller_ptr)
 {
-    controller  = controller_ptr;
+    controller          = controller_ptr;
 
-    name        = "SteelSeries Apex RGB Keyboard";
-    vendor      = "SteelSeries";
-    type        = DEVICE_TYPE_KEYBOARD;
-    description = "SteelSeries Apex RGB Device";
-    location    = controller->GetDeviceLocation();
-    serial      = controller->GetSerialString();
-    version     = controller->GetVersionString();
+    name                = controller->GetName();
+    vendor              = "SteelSeries";
+    type                = DEVICE_TYPE_KEYBOARD;
+    description         = "SteelSeries Apex RGB Device";
+    location            = controller->GetLocation();
+    serial              = controller->GetSerial();
+    version             = controller->GetVersion();
 
-    proto_type  = controller->proto_type;
+    proto_type          = controller->proto_type;
 
     mode Direct;
-    Direct.name       = "Direct";
-    Direct.value      = 0x00;
-    Direct.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
-    Direct.color_mode = MODE_COLORS_PER_LED;
+    Direct.name         = "Direct";
+    Direct.value        = 0x00;
+    Direct.flags        = MODE_FLAG_HAS_PER_LED_COLOR;
+    Direct.color_mode   = MODE_COLORS_PER_LED;
     modes.push_back(Direct);
 
     SetupZones();
@@ -106,7 +106,7 @@ void RGBController_SteelSeriesApex::SetupZones()
             new_zone.matrix_map         = new matrix_map_type;
             new_zone.matrix_map->map    = (unsigned int *) malloc(matrix_mapsize*sizeof(unsigned int));
 
-            if((proto_type == APEX) || (proto_type == APEX_M))
+            if((proto_type == APEX) || (proto_type == APEX_M) || (proto_type == APEX_9_TKL) || (proto_type == APEX_9_MINI))
             {
                 SetSkuRegion(*new_zone.matrix_map, sku);
             }
@@ -116,7 +116,7 @@ void RGBController_SteelSeriesApex::SetupZones()
             new_zone.matrix_map         = NULL;
         }
 
-        if((proto_type == APEX) || (proto_type == APEX_M))
+        if((proto_type == APEX) || (proto_type == APEX_M) || (proto_type == APEX_9_TKL) || (proto_type == APEX_9_MINI))
         {
             new_zone.leds_min   = zone_sizes[zone_idx];
             new_zone.leds_max   = zone_sizes[zone_idx];

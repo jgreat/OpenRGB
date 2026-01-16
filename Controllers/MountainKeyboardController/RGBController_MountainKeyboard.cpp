@@ -6,7 +6,7 @@
 |   Wojciech Lazarski                              Jan 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBControllerKeyNames.h"
@@ -379,7 +379,7 @@ static const mountain_zone_t zone_definitions[] =
     {
         "Wheel Selector",
         ZONE_TYPE_SINGLE,
-        nullptr,
+        NULL,
         (unsigned int *) &single_wheel_lut,
         1,
         1,
@@ -530,24 +530,25 @@ static const char *led_names[MOUNTAIN_KEYBOARD_MAX_TRANSFER_COLORS] =
 
 RGBController_MountainKeyboard::RGBController_MountainKeyboard(MountainKeyboardController* controller_ptr)
 {
-    controller  = controller_ptr;
+    controller                          = controller_ptr;
 
     memset(wheel_color, 0, 3);
 
-    wheel_config * wheel_conf = controller->GetWheelConfig();
+    wheel_config * wheel_conf           = controller->GetWheelConfig();
 
-    if (wheel_conf != nullptr) {
-        wheel_color[0] = wheel_conf->r;
-        wheel_color[1] = wheel_conf->g;
-        wheel_color[2] = wheel_conf->b;
+    if(wheel_conf != nullptr)
+    {
+        wheel_color[0]                  = wheel_conf->r;
+        wheel_color[1]                  = wheel_conf->g;
+        wheel_color[2]                  = wheel_conf->b;
     }
 
-    name        = "Mountain Everest Keyboard";
-    vendor      = "Mountain";
-    type        = DEVICE_TYPE_KEYBOARD;
-    description = "Mountain Everest Keyboard";
-    location    = controller->GetDeviceLocation();
-    serial      = controller->GetSerialString();
+    name                                = controller->GetNameString();
+    vendor                              = "Mountain";
+    type                                = DEVICE_TYPE_KEYBOARD;
+    description                         = "Mountain Everest Keyboard";
+    location                            = controller->GetDeviceLocation();
+    serial                              = controller->GetSerialString();
 
     mode Direct;
     Direct.name                         = "Direct";
@@ -679,8 +680,10 @@ RGBController_MountainKeyboard::RGBController_MountainKeyboard(MountainKeyboardC
     Matrix.colors.resize(2);
     modes.push_back(Matrix);
 
-    SetupZones();
+    prv_mode    = -1;
+    active_mode = 0;
 
+    SetupZones();
 }
 
 RGBController_MountainKeyboard::~RGBController_MountainKeyboard()
@@ -713,10 +716,14 @@ void RGBController_MountainKeyboard::SetupZones()
         new_zone.leds_min               = zone_definitions[zone_idx].size;
         new_zone.leds_max               = zone_definitions[zone_idx].size;
         new_zone.leds_count             = zone_definitions[zone_idx].size;
-        new_zone.matrix_map             = new matrix_map_type;
-        new_zone.matrix_map->height     = zone_definitions[zone_idx].height;
-        new_zone.matrix_map->width      = zone_definitions[zone_idx].width;
-        new_zone.matrix_map->map        = zone_definitions[zone_idx].ptr;
+        new_zone.matrix_map             = NULL;
+        if (zone_definitions[zone_idx].type == ZONE_TYPE_MATRIX)
+        {
+            new_zone.matrix_map             = new matrix_map_type;
+            new_zone.matrix_map->height     = zone_definitions[zone_idx].height;
+            new_zone.matrix_map->width      = zone_definitions[zone_idx].width;
+            new_zone.matrix_map->map        = zone_definitions[zone_idx].ptr;
+        }
         zones.push_back(new_zone);
     }
 
@@ -756,9 +763,8 @@ void RGBController_MountainKeyboard::SetupZones()
             }
         }
     }
-    SetupColors();
 
-    DeviceUpdateMode();
+    SetupColors();
 }
 
 void RGBController_MountainKeyboard::ResizeZone(int /*zone*/, int /*new_size*/)
@@ -1004,14 +1010,11 @@ void RGBController_MountainKeyboard::DeviceUpdate(const mode& current_mode)
     }
 }
 
-
 void RGBController_MountainKeyboard::DeviceUpdateLEDs()
 {
     mode current_mode = modes[active_mode];
     DeviceUpdate(current_mode);
 }
-
-
 
 void RGBController_MountainKeyboard::UpdateZoneLEDs(int /*zone*/)
 {
@@ -1025,9 +1028,8 @@ void RGBController_MountainKeyboard::UpdateSingleLED(int /*led*/)
 
 void RGBController_MountainKeyboard::DeviceUpdateMode()
 {
-    static int prv_mode =-1;
-
     mode current_mode = modes[active_mode];
+
     if(prv_mode != current_mode.value)
     {
         controller->SelectMode(current_mode.value);

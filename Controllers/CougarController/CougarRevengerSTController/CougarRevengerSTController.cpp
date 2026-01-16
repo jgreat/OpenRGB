@@ -6,17 +6,18 @@
 |   Morgan Guimard (morg)                       17 Mar 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <string.h>
 #include "CougarRevengerSTController.h"
 #include "StringUtils.h"
 
-CougarRevengerSTController::CougarRevengerSTController(hid_device* dev_handle, const hid_device_info& info)
+CougarRevengerSTController::CougarRevengerSTController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
     dev                 = dev_handle;
     location            = info.path;
+    name                = dev_name;
     version             = "";
 
     ActivateMode(0, DIRECT_MODE_VALUE);
@@ -32,6 +33,11 @@ CougarRevengerSTController::~CougarRevengerSTController()
 std::string CougarRevengerSTController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string CougarRevengerSTController::GetNameString()
+{
+    return(name);
 }
 
 std::string CougarRevengerSTController::GetSerialString()

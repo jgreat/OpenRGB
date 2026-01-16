@@ -6,7 +6,7 @@
 |   Gustash                                     01 Dec 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -65,12 +65,13 @@ enum
 class RoccatKovaController
 {
 public:
-    RoccatKovaController(hid_device* dev_handle, char *path);
+    RoccatKovaController(hid_device* dev_handle, char *path, std::string dev_name);
     ~RoccatKovaController();
 
     std::string GetLocation();
+    std::string GetName();
     std::string GetSerial();
-    std::string GetFirmwareVersion();
+    std::string GetVersion();
 
     void SetColor(RGBColor color_wheel,
                   RGBColor color_stripe,
@@ -81,7 +82,8 @@ public:
 private:
     hid_device* dev;
     std::string location;
-    std::string firmware_version;
+    std::string name;
+    std::string version;
 
     void SendInitialPacket();
     void FetchProfileData(uint8_t *buf);

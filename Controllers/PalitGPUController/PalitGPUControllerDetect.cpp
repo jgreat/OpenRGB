@@ -6,7 +6,7 @@
 |   Manatsawin Hanmongkolchai                   11 Apr 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <stdio.h>
@@ -36,20 +36,23 @@ void DetectPalitGPUControllers(i2c_smbus_interface* bus, uint8_t i2c_addr, const
         return;
     }
 
+    /*-----------------------------------------------------*\
+    | Check for PALIT string                                |
+    \*-----------------------------------------------------*/
     const uint8_t palit[] = {'P', 'A', 'L', 'I', 'T'};
-    for (size_t i = 0; i < sizeof(palit); i++)
+
+    for(size_t i = 0; i < sizeof(palit); i++)
     {
         int32_t letter = bus->i2c_smbus_read_byte_data(i2c_addr, 0x07 + (u8)i);
-        if (palit[i] != letter)
+
+        if(palit[i] != letter)
         {
             return;
         }
     }
 
-    PalitGPUController*   controller        = new PalitGPUController(bus, i2c_addr);
+    PalitGPUController*     controller      = new PalitGPUController(bus, i2c_addr, name);
     RGBController_PalitGPU* rgb_controller  = new RGBController_PalitGPU(controller);
-    rgb_controller->name                    = name;
-    rgb_controller->vendor                  = name.substr(0, name.find(' '));
 
     ResourceManager::get()->RegisterRGBController(rgb_controller);
 } /* DetectPalitGPUControllers() */

@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      06 Sep 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_DreamCheeky.h"
@@ -15,7 +15,7 @@ RGBController_DreamCheeky::RGBController_DreamCheeky(DreamCheekyController* cont
 {
     controller          = controller_ptr;
 
-    name                = "Dream Cheeky Device";
+    name                = controller->GetNameString();
     type                = DEVICE_TYPE_ACCESSORY;
     vendor              = "Dream Cheeky";
     description         = "Dream Cheeky Device";

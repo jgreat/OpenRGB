@@ -6,18 +6,18 @@
 |   Morgan Guimard (morg)                       21 Feb 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <string.h>
 #include "LexipMouseController.h"
 #include "StringUtils.h"
 
-LexipMouseController::LexipMouseController(hid_device* dev_handle, const hid_device_info& info)
+LexipMouseController::LexipMouseController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
     dev                 = dev_handle;
     location            = info.path;
-    version             = "";
+    name                = dev_name;
 }
 
 LexipMouseController::~LexipMouseController()
@@ -28,6 +28,11 @@ LexipMouseController::~LexipMouseController()
 std::string LexipMouseController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string LexipMouseController::GetNameString()
+{
+    return(name);
 }
 
 std::string LexipMouseController::GetSerialString()
@@ -41,11 +46,6 @@ std::string LexipMouseController::GetSerialString()
     }
 
     return(StringUtils::wstring_to_string(serial_string));
-}
-
-std::string LexipMouseController::GetFirmwareVersion()
-{
-    return(version);
 }
 
 void LexipMouseController::SetDirect(RGBColor color)

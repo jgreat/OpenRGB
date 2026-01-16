@@ -6,7 +6,7 @@
 |   Michael Losert                              27 Oct 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -29,8 +29,6 @@ public:
     void UpdateSingleLED(int led);
 
     void DeviceUpdateMode();
-
-    void SetCustomMode();
 
     LianLiGAIITrinityController::GAII_Direction OpenRGBDirection2GAIIDirection(unsigned int openrgb_direction)
     {

@@ -6,7 +6,7 @@
 |   Morgan Guimard                              04 Mar 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_SteelSeriesArctis5.h"
@@ -24,14 +24,14 @@
 
 RGBController_SteelSeriesArctis5::RGBController_SteelSeriesArctis5(SteelSeriesArctis5Controller* controller_ptr)
 {
-    controller  = controller_ptr;
-    name        = "SteelSeries Arctis 5 headset";
-    vendor      = "SteelSeries";
-    type        = DEVICE_TYPE_HEADSET;
-    description = name;
-    location    = controller->GetDeviceLocation();
-    serial      = controller->GetSerialString();
-    version     = controller->GetFirmwareVersion();
+    controller              = controller_ptr;
+
+    name                    = controller->GetNameString();
+    vendor                  = "SteelSeries";
+    type                    = DEVICE_TYPE_HEADSET;
+    description             = "SteelSeries Arctis 5 Headset Device";
+    location                = controller->GetDeviceLocation();
+    serial                  = controller->GetSerialString();
 
     mode Direct;
     Direct.name             = "Direct";

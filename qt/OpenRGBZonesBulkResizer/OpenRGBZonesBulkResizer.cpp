@@ -4,19 +4,20 @@
 |   User interface for bulk resizing zones                  |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
-#include <QDialog>
-#include <QFile>
 #include "OpenRGBZonesBulkResizer.h"
-#include "ui_OpenRGBZonesBulkResizer.h"
 #include "ResourceManager.h"
 #include "SettingsManager.h"
 #include "LogManager.h"
 #include "OpenRGBDialog.h"
 
-using namespace Ui;
+#include "ui_OpenRGBZonesBulkResizer.h"
+
+#include <QDialog>
+#include <QFile>
+#include <QSpinBox>
 
 void OpenRGBZonesBulkResizer::RunChecks(QWidget *parent)
 {
@@ -94,7 +95,7 @@ void OpenRGBZonesBulkResizer::RunChecks(QWidget *parent)
 
 OpenRGBZonesBulkResizer::OpenRGBZonesBulkResizer(QWidget *parent,  const std::vector<std::tuple<RGBController*, unsigned int>>& unconfigured_zones) :
     QWidget(parent),
-    ui(new Ui::OpenRGBZonesBulkResizerUi),
+    ui(new Ui::OpenRGBZonesBulkResizer),
     unconfigured_zones(unconfigured_zones)
 {
     ui->setupUi(this);
@@ -141,7 +142,7 @@ void OpenRGBZonesBulkResizer::CreateZoneWidget(RGBController* controller, unsign
     | Labels: controller name + zone name                       |
     \*---------------------------------------------------------*/
     QLabel* controller_label = new QLabel(this);
-    controller_label->setText(QString::fromStdString(controller->name));
+    controller_label->setText(QString::fromStdString(controller->GetName()));
 
     QLabel* zone_label = new QLabel(this);
     zone_label->setText(QString::fromStdString(controller->zones[zone_index].name));

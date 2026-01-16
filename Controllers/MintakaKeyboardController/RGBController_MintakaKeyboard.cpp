@@ -7,7 +7,7 @@
 |   Federico Scodelaro (pudymody)               08 Oct 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 #include <chrono>
 #include <thread>
@@ -79,13 +79,13 @@ typedef struct
 RGBController_MintakaKeyboard::RGBController_MintakaKeyboard(MintakaKeyboardController* controller_ptr)
 {
     controller                          = controller_ptr;
-    name                                = "Mintaka Keyboard";
+
+    name                                = controller->GetNameString();
     vendor                              = "VSG";
     type                                = DEVICE_TYPE_KEYBOARD;
     description                         = name;
     location                            = controller->GetDeviceLocation();
     serial                              = controller->GetSerialString();
-    version                             = controller->GetFirmwareVersion();
 
     mode Custom;
     Custom.name                         = "Custom";

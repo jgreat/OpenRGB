@@ -6,17 +6,18 @@
 |   Denis Nazarov (nenderus)                    10 Feb 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "GigabyteAorusPCCaseController.h"
 #include "StringUtils.h"
 
-GigabyteAorusPCCaseController::GigabyteAorusPCCaseController(hid_device *dev_handle, const char *path)
+GigabyteAorusPCCaseController::GigabyteAorusPCCaseController(hid_device *dev_handle, const char *path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 GigabyteAorusPCCaseController::~GigabyteAorusPCCaseController()
@@ -27,6 +28,11 @@ GigabyteAorusPCCaseController::~GigabyteAorusPCCaseController()
 std::string GigabyteAorusPCCaseController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string GigabyteAorusPCCaseController::GetNameString()
+{
+    return(name);
 }
 
 std::string GigabyteAorusPCCaseController::GetSerialString()

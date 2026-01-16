@@ -4,7 +4,7 @@
 |   Detector for Logitech devices                           |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <thread>
@@ -15,6 +15,7 @@
 #include "LogitechG203LController.h"
 #include "LogitechG213Controller.h"
 #include "LogitechG560Controller.h"
+#include "LogitechG600Controller.h"
 #include "LogitechG933Controller.h"
 #include "LogitechG810Controller.h"
 #include "LogitechGProKeyboardController.h"
@@ -27,6 +28,7 @@
 #include "RGBController_LogitechG203L.h"
 #include "RGBController_LogitechG213.h"
 #include "RGBController_LogitechG560.h"
+#include "RGBController_LogitechG600.h"
 #include "RGBController_LogitechG933.h"
 #include "RGBController_LogitechG810.h"
 #include "RGBController_LogitechGProKeyboard.h"
@@ -81,6 +83,8 @@ using namespace std::chrono_literals;
 #define LOGITECH_G502_PROTEUS_SPECTRUM_PID          0xC332
 #define LOGITECH_G502_HERO_PID                      0xC08B
 #define LOGITECH_G502_LIGHTSPEED_PID                0xC08D
+#define LOGITECH_G502_X_PLUS_PID                    0xC095
+#define LOGITECH_G600_PID                           0xC24A
 #define LOGITECH_G703_LIGHTSPEED_PID                0xC087
 #define LOGITECH_G703_HERO_LIGHTSPEED_PID           0xC090
 #define LOGITECH_G900_LIGHTSPEED_PID                0xC081
@@ -148,9 +152,9 @@ void DetectLogitechKeyboardG213(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        LogitechG213Controller*     controller     = new LogitechG213Controller(dev, info->path);
+        LogitechG213Controller*     controller     = new LogitechG213Controller(dev, info->path, name);
         RGBController_LogitechG213* rgb_controller = new RGBController_LogitechG213(controller);
-        rgb_controller->name = name;
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }
@@ -190,9 +194,8 @@ void DetectLogitechKeyboardG810(hid_device_info* info, const std::string& name)
     }
     if(dev_usage_0x0602 && dev_usage_0x0604)
     {
-        LogitechG810Controller*     controller     = new LogitechG810Controller(dev_usage_0x0602, dev_usage_0x0604);
+        LogitechG810Controller*     controller     = new LogitechG810Controller(dev_usage_0x0602, dev_usage_0x0604, name);
         RGBController_LogitechG810* rgb_controller = new RGBController_LogitechG810(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -207,9 +210,8 @@ void DetectLogitechKeyboardG810(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        LogitechG810Controller*     controller     = new LogitechG810Controller(dev, dev);
+        LogitechG810Controller*     controller     = new LogitechG810Controller(dev, dev, name);
         RGBController_LogitechG810* rgb_controller = new RGBController_LogitechG810(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -251,9 +253,8 @@ void DetectLogitechKeyboardG910(hid_device_info* info, const std::string& name)
     }
     if(dev_usage_0x0602 && dev_usage_0x0604)
     {
-        LogitechG910Controller*     controller     = new LogitechG910Controller(dev_usage_0x0602, dev_usage_0x0604);
+        LogitechG910Controller*     controller     = new LogitechG910Controller(dev_usage_0x0602, dev_usage_0x0604, name);
         RGBController_LogitechG910* rgb_controller = new RGBController_LogitechG910(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -268,9 +269,8 @@ void DetectLogitechKeyboardG910(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        LogitechG910Controller*     controller     = new LogitechG910Controller(dev, dev);
+        LogitechG910Controller*     controller     = new LogitechG910Controller(dev, dev, name);
         RGBController_LogitechG910* rgb_controller = new RGBController_LogitechG910(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -312,9 +312,8 @@ void DetectLogitechKeyboardG815(hid_device_info* info, const std::string& name)
     }
     if(dev_usage_0x0602 && dev_usage_0x0604)
     {
-        LogitechG815Controller*     controller     = new LogitechG815Controller(dev_usage_0x0602, dev_usage_0x0604);
+        LogitechG815Controller*     controller     = new LogitechG815Controller(dev_usage_0x0602, dev_usage_0x0604, name);
         RGBController_LogitechG815* rgb_controller = new RGBController_LogitechG815(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -337,9 +336,8 @@ void DetectLogitechKeyboardG815(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        LogitechG815Controller*     controller     = new LogitechG815Controller(dev, dev);
+        LogitechG815Controller*     controller     = new LogitechG815Controller(dev, dev, name);
         RGBController_LogitechG815* rgb_controller = new RGBController_LogitechG815(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -353,9 +351,8 @@ void DetectLogitechKeyboardG915(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        LogitechG915Controller*     controller     = new LogitechG915Controller(dev, false);
+        LogitechG915Controller*     controller     = new LogitechG915Controller(dev, false, name);
         RGBController_LogitechG915* rgb_controller = new RGBController_LogitechG915(controller, is_tkl);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -368,9 +365,8 @@ void DetectLogitechKeyboardG915Wired(hid_device_info* info, const std::string& n
 
     if(dev)
     {
-        LogitechG915Controller*     controller     = new LogitechG915Controller(dev, true);
+        LogitechG915Controller*     controller     = new LogitechG915Controller(dev, true, name);
         RGBController_LogitechG915* rgb_controller = new RGBController_LogitechG915(controller, is_tkl);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -411,9 +407,8 @@ void DetectLogitechKeyboardGPro(hid_device_info* info, const std::string& name)
     }
     if(dev_usage_0x0602 && dev_usage_0x0604)
     {
-        LogitechGProKeyboardController*     controller     = new LogitechGProKeyboardController(dev_usage_0x0602, dev_usage_0x0604);
+        LogitechGProKeyboardController*     controller     = new LogitechGProKeyboardController(dev_usage_0x0602, dev_usage_0x0604, name);
         RGBController_LogitechGProKeyboard* rgb_controller = new RGBController_LogitechGProKeyboard(controller);
-        rgb_controller->name                               = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -428,9 +423,8 @@ void DetectLogitechKeyboardGPro(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        LogitechGProKeyboardController*     controller     = new LogitechGProKeyboardController(dev, dev);
+        LogitechGProKeyboardController*     controller     = new LogitechGProKeyboardController(dev, dev, name);
         RGBController_LogitechGProKeyboard* rgb_controller = new RGBController_LogitechGProKeyboard(controller);
-        rgb_controller->name                               = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -472,9 +466,8 @@ static void addLogitechLightsyncMouse1zone(hid_device_info* info, const std::str
         }
         if(dev_usage_1 && dev_usage_2)
         {
-            LogitechGLightsyncController*          controller     = new LogitechGLightsyncController(dev_usage_1, dev_usage_2, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id);
+            LogitechGLightsyncController*          controller     = new LogitechGLightsyncController(dev_usage_1, dev_usage_2, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id, name);
             RGBController_LogitechGLightsync1zone* rgb_controller = new RGBController_LogitechGLightsync1zone (controller);
-            rgb_controller->name                                  = name;
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
@@ -492,9 +485,8 @@ static void addLogitechLightsyncMouse1zone(hid_device_info* info, const std::str
 
         if(dev)
         {
-            LogitechGLightsyncController*          controller     = new LogitechGLightsyncController(dev, dev, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id);
+            LogitechGLightsyncController*          controller     = new LogitechGLightsyncController(dev, dev, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id, name);
             RGBController_LogitechGLightsync1zone* rgb_controller = new RGBController_LogitechGLightsync1zone(controller);
-            rgb_controller->name                                  = name;
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
@@ -534,9 +526,8 @@ static void addLogitechLightsyncMouse2zone(hid_device_info* info, const std::str
         }
         if(dev_usage_1 && dev_usage_2)
         {
-            LogitechGLightsyncController*     controller     = new LogitechGLightsyncController(dev_usage_1, dev_usage_2, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id);
+            LogitechGLightsyncController*     controller     = new LogitechGLightsyncController(dev_usage_1, dev_usage_2, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id, name);
             RGBController_LogitechGLightsync* rgb_controller = new RGBController_LogitechGLightsync (controller);
-            rgb_controller->name                             = name;
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
@@ -553,9 +544,8 @@ static void addLogitechLightsyncMouse2zone(hid_device_info* info, const std::str
 
         if(dev)
         {
-            LogitechGLightsyncController*     controller     = new LogitechGLightsyncController(dev, dev, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id);
+            LogitechGLightsyncController*     controller     = new LogitechGLightsyncController(dev, dev, info->path, hid_dev_index, hid_feature_index, hid_fctn_ase_id, name);
             RGBController_LogitechGLightsync* rgb_controller = new RGBController_LogitechGLightsync(controller);
-            rgb_controller->name                             = name;
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
@@ -574,9 +564,8 @@ void DetectLogitechMouseG203L(hid_device_info* info, const std::string& name)
 
     if(dev)
     {
-        LogitechG203LController*     controller     = new LogitechG203LController(dev, info->path);
+        LogitechG203LController*     controller     = new LogitechG203LController(dev, info->path, name);
         RGBController_LogitechG203L* rgb_controller = new RGBController_LogitechG203L(controller);
-        rgb_controller->name                        = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -590,6 +579,19 @@ void DetectLogitechMouseG303(hid_device_info* info, const std::string& name)
 void DetectLogitechMouseG403(hid_device_info* info, const std::string& name)
 {
     addLogitechLightsyncMouse2zone(info, name, 0xFF, 0x0E, 0x3A);
+}
+
+void DetectLogitechMouseG600(hid_device_info* info, const std::string& name)
+{
+    hid_device* dev = hid_open_path(info->path);
+
+    if(dev)
+    {
+        LogitechG600Controller*     controller     = new LogitechG600Controller(dev, info->path, name);
+        RGBController_LogitechG600* rgb_controller = new RGBController_LogitechG600(controller);
+
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
 }
 
 void DetectLogitechMouseGPRO(hid_device_info* info, const std::string& name)
@@ -609,9 +611,8 @@ void DetectLogitechG560(hid_device_info* info, const std::string& name)
         /*---------------------------------------------*\
         | Add G560 Speaker                              |
         \*---------------------------------------------*/
-        LogitechG560Controller*     controller     = new LogitechG560Controller(dev, info->path);
+        LogitechG560Controller*     controller     = new LogitechG560Controller(dev, info->path, name);
         RGBController_LogitechG560* rgb_controller = new RGBController_LogitechG560(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -626,9 +627,8 @@ void DetectLogitechG933(hid_device_info* info, const std::string& name)
         /*---------------------------------------------*\
         | Add G933 Headset                              |
         \*---------------------------------------------*/
-        LogitechG933Controller*     controller     = new LogitechG933Controller(dev, info->path);
+        LogitechG933Controller*     controller     = new LogitechG933Controller(dev, info->path, name);
         RGBController_LogitechG933* rgb_controller = new RGBController_LogitechG933(controller);
-        rgb_controller->name                       = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -643,9 +643,8 @@ void DetectLogitechX56(hid_device_info* info, const std::string& name)
         /*---------------------------------------------*\
         | Add X56 Devices                               |
         \*---------------------------------------------*/
-        LogitechX56Controller*     controller     = new LogitechX56Controller(dev, info->path);
+        LogitechX56Controller*     controller     = new LogitechX56Controller(dev, info->path, name);
         RGBController_LogitechX56* rgb_controller = new RGBController_LogitechX56(controller);
-        rgb_controller->name                      = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -680,8 +679,9 @@ REGISTER_HID_DETECTOR_IPU("Logitech G203 Lightsync",                        Dete
 REGISTER_HID_DETECTOR_IPU("Logitech G203 Lightsync",                        DetectLogitechMouseG203L,   LOGITECH_VID, LOGITECH_G203_LIGHTSYNC_PID_2,        1, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IP ("Logitech G303 Daedalus Apex",                    DetectLogitechMouseG303,    LOGITECH_VID, LOGITECH_G303_PID,                    1, 0xFF00);
 REGISTER_HID_DETECTOR_IP ("Logitech G403 HERO",                             DetectLogitechMouseG403,    LOGITECH_VID, LOGITECH_G403_HERO_PID,               1, 0xFF00);
+REGISTER_HID_DETECTOR_IP ("Logitech G600 Gaming Mouse",                     DetectLogitechMouseG600,    LOGITECH_VID, LOGITECH_G600_PID,                    1, 0xFF80);
 REGISTER_HID_DETECTOR_IP ("Logitech G Pro Gaming Mouse",                    DetectLogitechMouseGPRO,    LOGITECH_VID, LOGITECH_G_PRO_PID,                   1, 0xFF00);
-REGISTER_HID_DETECTOR_IP ("Logitech G Pro HERO Gaming Mouse",             DetectLogitechMouseGPRO,    LOGITECH_VID, LOGITECH_G_PRO_HERO_PID,              1, 0xFF00);
+REGISTER_HID_DETECTOR_IP ("Logitech G Pro HERO Gaming Mouse",               DetectLogitechMouseGPRO,    LOGITECH_VID, LOGITECH_G_PRO_HERO_PID,              1, 0xFF00);
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Speakers                                                                                                                                         |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
@@ -909,16 +909,17 @@ REGISTER_HID_DETECTOR_IPU("Logitech Powerplay Mat",                             
 #endif
 
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
-| Lightspeed Wireless Devices (Common Wired)                                                                                                          |
+| Lightspeed Wireless Devices (Common Wired)                                                                                                        |
+|   G502 changed to PU to accomodate old and new firmware. Other devices may require similar update #4627                                           |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
+REGISTER_HID_DETECTOR_PU("Logitech G502 Wireless Gaming Mouse (wired)",         DetectLogitechWired,        LOGITECH_VID, LOGITECH_G502_LIGHTSPEED_PID,                    0xFF00, 2);
+REGISTER_HID_DETECTOR_IPU("Logitech G502 X Plus (wired)",                       DetectLogitechWired,        LOGITECH_VID, LOGITECH_G502_X_PLUS_PID,                     2, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G502 Proteus Spectrum Gaming Mouse",        DetectLogitechWired,        LOGITECH_VID, LOGITECH_G502_PROTEUS_SPECTRUM_PID,           1, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G502 HERO Gaming Mouse",                    DetectLogitechWired,        LOGITECH_VID, LOGITECH_G502_HERO_PID,                       1, 0xFF00, 2);
-
 REGISTER_HID_DETECTOR_IPU("Logitech G403 Prodigy Gaming Mouse",                 DetectLogitechWired,        LOGITECH_VID, LOGITECH_G403_PID,                            1, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G403 Wireless Gaming Mouse (wired)",        DetectLogitechWired,        LOGITECH_VID, LOGITECH_G403_LIGHTSPEED_PID,                 1, 0xFF00, 2);
-REGISTER_HID_DETECTOR_IPU("Logitech G502 Wireless Gaming Mouse (wired)",        DetectLogitechWired,        LOGITECH_VID, LOGITECH_G502_LIGHTSPEED_PID,                 1, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G703 Wireless Gaming Mouse (wired)",        DetectLogitechWired,        LOGITECH_VID, LOGITECH_G703_LIGHTSPEED_PID,                 1, 0xFF00, 2);
-REGISTER_HID_DETECTOR_IPU("Logitech G703 HERO Wireless Gaming Mouse (wired)",   DetectLogitechWired,        LOGITECH_VID, LOGITECH_G703_HERO_LIGHTSPEED_PID,            1, 0xFF00, 2);
+REGISTER_HID_DETECTOR_PU("Logitech G703 HERO Wireless Gaming Mouse (wired)",    DetectLogitechWired,        LOGITECH_VID, LOGITECH_G703_HERO_LIGHTSPEED_PID,               0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G900 Wireless Gaming Mouse (wired)",        DetectLogitechWired,        LOGITECH_VID, LOGITECH_G900_LIGHTSPEED_PID,                 1, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G903 Wireless Gaming Mouse (wired)",        DetectLogitechWired,        LOGITECH_VID, LOGITECH_G903_LIGHTSPEED_PID,                 1, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G903 HERO Wireless Gaming Mouse (wired)",   DetectLogitechWired,        LOGITECH_VID, LOGITECH_G903_LIGHTSPEED_HERO_PID,            2, 0xFF00, 2);

@@ -6,7 +6,7 @@
 |   Chris M (Dr_No)                             25 Nov 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <time.h>
@@ -205,10 +205,10 @@ RGBController_EVGAKeyboard::RGBController_EVGAKeyboard(EVGAKeyboardController* c
 
     controller                      = controller_ptr;
 
-    name                            = "EVGA USB Keyboard";
+    name                            = controller->GetName();
     vendor                          = "EVGA";
     type                            = DEVICE_TYPE_KEYBOARD;
-    description                     = controller->GetDeviceName();
+    description                     = "EVGA Keyboard Device";
     serial                          = controller->GetSerial();
     location                        = controller->GetLocation();
 

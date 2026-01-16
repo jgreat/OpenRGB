@@ -7,7 +7,7 @@
 |   Adam Honse                                  06 Mar 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_MSIMysticLight185.h"
@@ -69,7 +69,7 @@ RGBController_MSIMysticLight185::RGBController_MSIMysticLight185
     MSIMysticLight185Controller* controller_ptr
     )
 {
-    controller = controller_ptr;
+    controller  = controller_ptr;
 
     name        = controller->GetDeviceName();
     vendor      = "MSI";

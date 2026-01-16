@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      15 Apr 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
@@ -17,10 +17,11 @@
 #include "LogManager.h"
 #include "StringUtils.h"
 
-CryorigH7QuadLumiController::CryorigH7QuadLumiController(hid_device* dev_handle, const char* path)
+CryorigH7QuadLumiController::CryorigH7QuadLumiController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     SendFirmwareRequest();
 }
@@ -33,6 +34,11 @@ CryorigH7QuadLumiController::~CryorigH7QuadLumiController()
 std::string CryorigH7QuadLumiController::GetLocation()
 {
     return("HID: " + location);
+}
+
+std::string CryorigH7QuadLumiController::GetName()
+{
+    return(name);
 }
 
 std::string CryorigH7QuadLumiController::GetFirmwareVersion()

@@ -6,7 +6,7 @@
 |   Name (cnn1236661)                           25 Jun 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -21,6 +21,8 @@
 #define NOLLIE_1_CH_LED_NUM        630
 #define NOLLIE_HS_CH_LED_NUM       256
 #define NOLLIE_FS_CH_LED_NUM       525
+
+#define NOLLIERGBOS_2_VID          0x16D5
 
 #define NOLLIE32_CHANNELS_NUM      32
 #define NOLLIE32_PID               0x4714
@@ -52,18 +54,26 @@
 class NollieController
 {
 public:
-    NollieController(hid_device* dev_handle, const char* path,  unsigned short pid);
+    NollieController(hid_device* dev_handle, const char* path, unsigned short vid, unsigned short pid, std::string dev_name);
+
     std::string     GetLocationString();
+    std::string     GetNameString();
     std::string     GetSerialString();
+    unsigned short  GetUSBVID();
     unsigned short  GetUSBPID();
+
     void            SetMos(bool mos);
     void            InitChLEDs(int *led_num_list,int ch_num);
     void            SendUpdate();
     void            SetChannelLEDs(unsigned char channel, RGBColor * colors, unsigned int num_colors);
+
 private:
     hid_device*     dev;
     std::string     location;
+    std::string     name;
+    unsigned short  usb_vid;
     unsigned short  usb_pid;
+
     void            SendPacket(unsigned char   channel,RGBColor * colors,unsigned int num_colors);
     void            SendPacketFS(unsigned char   channel,unsigned char packet_id,RGBColor * colors,unsigned int num_colors);
 };

@@ -4,7 +4,7 @@
 |   Driver for Corsair K65 Mini keyboard                    |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -19,11 +19,10 @@
 class CorsairK65MiniController
 {
 public:
-    CorsairK65MiniController(hid_device* dev_handle, const char* path);
+    CorsairK65MiniController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~CorsairK65MiniController();
 
     std::string             GetDeviceLocation();
-    std::string             GetFirmwareString();
     std::string             GetName();
     std::string             GetSerialString();
     void                    SetLEDs(std::vector<RGBColor> colors, std::vector<unsigned int> positions);
@@ -31,8 +30,8 @@ public:
 private:
     hid_device*             dev;
 
-    std::string             firmware_version;
     std::string             location;
+    std::string             name;
 
     void                    LightingControl();
 };

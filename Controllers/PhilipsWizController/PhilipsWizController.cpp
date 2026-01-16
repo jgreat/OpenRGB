@@ -6,11 +6,11 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      03 Nov 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "PhilipsWizController.h"
-#include "json.hpp"
+#include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
 using namespace std::chrono_literals;
@@ -130,7 +130,7 @@ void PhilipsWizController::SetColor(unsigned char red, unsigned char green, unsi
         command["params"]["w"] = 0;
     }
 
-    
+
     /*-----------------------------------------------------------------*\
     | Fill in the setPilot command with RGB and brightness information. |
     | The bulb will not respond to 0, 0, 0, so if all channels are zero,|
@@ -175,12 +175,14 @@ void PhilipsWizController::ReceiveThreadFunction()
 {
     char recv_buf[1025];
 
+    port.set_receive_timeout(1, 0);
+
     while(ReceiveThreadRun.load())
     {
         /*-----------------------------------------------------------------*\
         | Receive up to 1024 bytes from the device with a 1s timeout        |
         \*-----------------------------------------------------------------*/
-        int size = port.udp_listen_timeout(recv_buf, 1024, 1, 0);
+        int size = port.udp_listen(recv_buf, 1024);
 
         if(size > 0)
         {

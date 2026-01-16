@@ -7,7 +7,7 @@
 |   Fabian R (kderazorback)                     11 Aug 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <chrono>
@@ -35,13 +35,13 @@
 RGBController_CMARGBGen2A1Controller::RGBController_CMARGBGen2A1Controller(CMARGBGen2A1controller* controller_ptr)
 {
     controller                  = controller_ptr;
-    name                        = "CoolerMaster LED Controller A1";
+
+    name                        = controller->GetNameString();
     vendor                      = "CoolerMaster";
     type                        = DEVICE_TYPE_LEDSTRIP;
-    description                 = name;
+    description                 = "CoolerMaster LED Controller A1 Device";
     location                    = controller->GetDeviceLocation();
     serial                      = controller->GetSerialString();
-    version                     = "";
 
     mode Direct;
     Direct.name                 = "Direct";
@@ -155,16 +155,16 @@ RGBController_CMARGBGen2A1Controller::RGBController_CMARGBGen2A1Controller(CMARG
     modes.push_back(FillFlow);
 
     mode Rainbow;
-    Rainbow.name               = "Rainbow";
-    Rainbow.value              = CM_ARGB_GEN2_A1_RAINBOW_MODE;
-    Rainbow.flags              = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;;
-    Rainbow.color_mode         = MODE_COLORS_NONE;
-    Rainbow.brightness         = CM_ARGB_GEN2_A1_BRIGHTNESS_MAX;
-    Rainbow.brightness_min     = CM_ARGB_GEN2_A1_BRIGHTNESS_MIN;
-    Rainbow.brightness_max     = CM_ARGB_GEN2_A1_BRIGHTNESS_MAX;
-    Rainbow.speed              = CM_ARGB_GEN2_A1_SPEED_MAX/2;
-    Rainbow.speed_min          = CM_ARGB_GEN2_A1_SPEED_MIN;
-    Rainbow.speed_max          = CM_ARGB_GEN2_A1_SPEED_MAX;
+    Rainbow.name                = "Rainbow";
+    Rainbow.value               = CM_ARGB_GEN2_A1_RAINBOW_MODE;
+    Rainbow.flags               = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_MANUAL_SAVE;;
+    Rainbow.color_mode          = MODE_COLORS_NONE;
+    Rainbow.brightness          = CM_ARGB_GEN2_A1_BRIGHTNESS_MAX;
+    Rainbow.brightness_min      = CM_ARGB_GEN2_A1_BRIGHTNESS_MIN;
+    Rainbow.brightness_max      = CM_ARGB_GEN2_A1_BRIGHTNESS_MAX;
+    Rainbow.speed               = CM_ARGB_GEN2_A1_SPEED_MAX/2;
+    Rainbow.speed_min           = CM_ARGB_GEN2_A1_SPEED_MIN;
+    Rainbow.speed_max           = CM_ARGB_GEN2_A1_SPEED_MAX;
     modes.push_back(Rainbow);
 
     mode Custom;
@@ -307,11 +307,6 @@ void RGBController_CMARGBGen2A1Controller::UpdateSegmentLEDs(int zone, int subch
 void RGBController_CMARGBGen2A1Controller::UpdateSingleLED(int /*led*/)
 {
     DeviceUpdateLEDs();
-}
-
-void RGBController_CMARGBGen2A1Controller::SetCustomMode()
-{
-    active_mode = 0;
 }
 
 void RGBController_CMARGBGen2A1Controller::DeviceUpdateMode()

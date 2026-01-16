@@ -6,17 +6,18 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      13 Dec 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "NZXTMouseController.h"
 #include "StringUtils.h"
 
-NZXTMouseController::NZXTMouseController(hid_device* dev_handle, const char* path)
+NZXTMouseController::NZXTMouseController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     /*-----------------------------------------------------*\
     | Request firmware version                              |
@@ -37,6 +38,11 @@ std::string NZXTMouseController::GetFirmwareVersion()
 std::string NZXTMouseController::GetLocation()
 {
     return("HID: " + location);
+}
+
+std::string NZXTMouseController::GetName()
+{
+    return(name);
 }
 
 std::string NZXTMouseController::GetSerialString()

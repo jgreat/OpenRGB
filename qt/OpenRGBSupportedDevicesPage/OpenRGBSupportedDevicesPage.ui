@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>OpenRGBSupportedDevicesPageUi</class>
- <widget class="QWidget" name="OpenRGBSupportedDevicesPageUi">
+ <class>OpenRGBSupportedDevicesPage</class>
+ <widget class="QWidget" name="OpenRGBSupportedDevicesPage">
   <property name="geometry">
    <rect>
     <x>0</x>
@@ -43,14 +43,14 @@
      <item>
       <widget class="QPushButton" name="SaveButton">
        <property name="text">
-        <string>Apply changes</string>
+        <string>Apply Changes</string>
        </property>
       </widget>
      </item>
      <item>
       <widget class="QPushButton" name="GetHardwareIDsButton">
        <property name="text">
-        <string>Get hardware IDs</string>
+        <string>Get Hardware IDs</string>
        </property>
       </widget>
      </item>

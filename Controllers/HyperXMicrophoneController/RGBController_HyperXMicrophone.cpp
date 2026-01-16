@@ -6,7 +6,7 @@
 |   Matt Silva (thesilvanator)                              |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 /**------------------------------------------------------------------*\
@@ -57,6 +57,7 @@ RGBController_HyperXMicrophone::RGBController_HyperXMicrophone(HyperXMicrophoneC
 {
     controller              = controller_ptr;
 
+    name                    = controller->GetNameString();
     vendor                  = "HyperX";
     type                    = DEVICE_TYPE_MICROPHONE;
     description             = "HyperX Microphone Device";

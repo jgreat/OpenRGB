@@ -6,7 +6,7 @@
 |   Daniel Gibson                               03 Dec 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <algorithm>
@@ -73,6 +73,15 @@ void WinbondGamingKeyboardController::SetNameVendorDescription(const hid_device_
             kb_size = KEYBOARD_SIZE_SIXTY;
         }
 
+    }
+    else if((name.find("Rockfall") != std::string::npos) || (name.find("Skyfall") != std::string::npos))
+    {
+        vendor      = "Hator";
+        layout      = KEYBOARD_LAYOUT_ANSI_QWERTY;
+        if(name.find("TKL") != std::string::npos)
+        {
+            kb_size = KEYBOARD_SIZE_TKL;
+        }
     }
     else
     {

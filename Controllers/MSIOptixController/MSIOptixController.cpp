@@ -6,18 +6,18 @@
 |   Morgan Guimard (morg)                       10 Jan 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <string.h>
 #include "MSIOptixController.h"
 #include "StringUtils.h"
 
-MSIOptixController::MSIOptixController(hid_device* dev_handle, const hid_device_info& info)
+MSIOptixController::MSIOptixController(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
 {
-    dev                 = dev_handle;
-    location            = info.path;
-    version             = "";
+    dev         = dev_handle;
+    location    = info.path;
+    name        = dev_name;
 }
 
 MSIOptixController::~MSIOptixController()
@@ -28,6 +28,11 @@ MSIOptixController::~MSIOptixController()
 std::string MSIOptixController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string MSIOptixController::GetNameString()
+{
+    return(name);
 }
 
 std::string MSIOptixController::GetSerialString()
@@ -41,11 +46,6 @@ std::string MSIOptixController::GetSerialString()
     }
 
     return(StringUtils::wstring_to_string(serial_string));
-}
-
-std::string MSIOptixController::GetFirmwareVersion()
-{
-    return(version);
 }
 
 unsigned char MSIOptixController::GetMysteriousFlag(unsigned char mode_value)

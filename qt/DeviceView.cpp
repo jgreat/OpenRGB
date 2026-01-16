@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)                  |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <QPainter>
@@ -228,6 +228,7 @@ static const std::map<std::string, led_label> led_label_lookup =
     { KEY_ES_OPEN_QUESTION_MARK,{ "¿"     , "¡"                 }},
     { KEY_ES_TILDE,             { "´"     , "¨"                 }},
     { KEY_ES_ENIE,              { "ñ"     , "Ñ"                 }},
+    { KEY_BR_TILDE,             { "~"     , "~"                 }}
 };
 
 void DeviceView::setController(RGBController * controller_ptr)
@@ -305,7 +306,7 @@ void DeviceView::InitDeviceView()
         }
         else
         {
-            unsigned int count          = controller->GetLEDsInZone(zone_idx);
+            unsigned int count          = controller->GetLEDsInZone((unsigned int)zone_idx);
             zone_pos[zone_idx].matrix_w = std::min(count, (unsigned int)MAX_COLS);
             totalHeight                += (count / MAX_COLS) + ((count % MAX_COLS) > 0);
         }
@@ -473,7 +474,7 @@ void DeviceView::InitDeviceView()
             /*-----------------------------------------------------*\
             | Calculate LED box positions for single/linear zones   |
             \*-----------------------------------------------------*/
-            unsigned int leds_count = controller->GetLEDsInZone(zone_idx);
+            unsigned int leds_count = controller->GetLEDsInZone((unsigned int)zone_idx);
 
             for(unsigned int led_idx = 0; led_idx < leds_count; led_idx++)
             {
@@ -498,7 +499,7 @@ void DeviceView::InitDeviceView()
     \*-----------------------------------------------------*/
     for(std::size_t led_idx = 0; led_idx < controller->leds.size(); led_idx++)
     {
-        std::map<std::string, led_label>::const_iterator it = led_label_lookup.find(controller->GetLEDName(led_idx));
+        std::map<std::string, led_label>::const_iterator it = led_label_lookup.find(controller->GetLEDName((unsigned int)led_idx));
 
         if(it != led_label_lookup.end())
         {
@@ -596,10 +597,17 @@ void DeviceView::mousePressEvent(QMouseEvent *event)
         /*-----------------------------------------------------*\
         | It's okay if the size becomes negative                |
         \*-----------------------------------------------------*/
-        selectionRect.setLeft(event->x());
-        selectionRect.setTop(event->y());
-        selectionRect.setRight(event->x());
-        selectionRect.setBottom(event->y());
+        #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            selectionRect.setLeft(event->position().x());
+            selectionRect.setTop(event->position().y());
+            selectionRect.setRight(event->position().x());
+            selectionRect.setBottom(event->position().y());
+        #else
+            selectionRect.setLeft(event->x());
+            selectionRect.setTop(event->y());
+            selectionRect.setRight(event->x());
+            selectionRect.setBottom(event->y());
+        #endif
 
         updateSelection();
         update();
@@ -611,8 +619,14 @@ void DeviceView::mouseMoveEvent(QMouseEvent *event)
     if(per_led)
     {
         lastMousePos = event->pos();
-        selectionRect.setRight(event->x());
-        selectionRect.setBottom(event->y());
+
+        #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            selectionRect.setRight(event->position().x());
+            selectionRect.setBottom(event->position().y());
+        #else
+            selectionRect.setRight(event->x());
+            selectionRect.setBottom(event->y());
+        #endif
 
         if(mouseDown)
         {
@@ -783,7 +797,7 @@ void DeviceView::paintEvent(QPaintEvent* /* event */)
         | Label                                                 |
         | Set the font color so that the text is visible        |
         \*-----------------------------------------------------*/
-        font.setPixelSize(posh / 2);
+        font.setPixelSize(std::max<int>(1, posh / 2));
         painter.setFont(font);
 
         unsigned int luma = (unsigned int)(0.2126f * currentColor.red() + 0.7152f * currentColor.green() + 0.0722f * currentColor.blue());
@@ -824,7 +838,7 @@ void DeviceView::paintEvent(QPaintEvent* /* event */)
         {
             painter.setPen(palette().windowText().color());
         }
-        painter.drawText(posx, posy + posh, QString(controller->GetZoneName(zone_idx).c_str()));
+        painter.drawText(posx, posy + posh, QString(controller->GetZoneName((unsigned int)zone_idx).c_str()));
 
         for(std::size_t segment_idx = 0; segment_idx < controller->zones[zone_idx].segments.size(); segment_idx++)
         {
@@ -1033,12 +1047,12 @@ bool DeviceView::selectZone(int zone, bool add)
 
     int zoneStart = controller->zones[zone].start_idx;
 
-    for(int led_idx = 0; led_idx < controller->GetLEDsInZone(zone); led_idx++)
+    for(std::size_t led_idx = 0; led_idx < controller->GetLEDsInZone(zone); led_idx++)
     {
-        if(!selectionFlags[zoneStart + led_idx])
+        if(!selectionFlags[zoneStart + (int)led_idx])
         {
-            selectedLeds.push_back(zoneStart + led_idx);
-            selectionFlags[zoneStart + led_idx] = 1;
+            selectedLeds.push_back(zoneStart + (int)led_idx);
+            selectionFlags[zoneStart + (int)led_idx] = 1;
         }
     }
 

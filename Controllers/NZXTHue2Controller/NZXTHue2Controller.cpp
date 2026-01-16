@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      29 Dec 2019 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
@@ -17,10 +17,11 @@
 #include "NZXTHue2Controller.h"
 #include "StringUtils.h"
 
-NZXTHue2Controller::NZXTHue2Controller(hid_device* dev_handle, unsigned int rgb_channels, unsigned int fan_channels, const char* path)
+NZXTHue2Controller::NZXTHue2Controller(hid_device* dev_handle, unsigned int rgb_channels, unsigned int fan_channels, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     num_fan_channels = fan_channels;
     num_rgb_channels = rgb_channels;
@@ -57,6 +58,11 @@ unsigned short NZXTHue2Controller::GetFanRPM
 std::string NZXTHue2Controller::GetLocation()
 {
     return("HID: " + location);
+}
+
+std::string NZXTHue2Controller::GetName()
+{
+    return(name);
 }
 
 unsigned int NZXTHue2Controller::GetNumFanChannels()
@@ -216,6 +222,10 @@ void NZXTHue2Controller::UpdateDeviceList()
                 num_leds_in_device = 20;
                 break;
 
+            case 0x16: //F140 RGB Duo fan (140mm)
+                num_leds_in_device = 20;
+                break;
+
             case 0x17: //F120 RGB Core fan (120mm)
                 num_leds_in_device = 8;
                 break;
@@ -233,6 +243,10 @@ void NZXTHue2Controller::UpdateDeviceList()
                 break;
 
             case 0x1E: //Kraken Elite Ring
+                num_leds_in_device = 24;
+                break;
+
+            case 0x1F: //F420 RGB
                 num_leds_in_device = 24;
                 break;
 

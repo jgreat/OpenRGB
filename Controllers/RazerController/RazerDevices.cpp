@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                04 Sep 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RazerDevices.h"
@@ -342,6 +342,46 @@ keyboard_keymap_overlay_values razer_blackwidow_v4_pro_layout
         {   0,      4,      1,          0,          "Key: M2",                  KEY_EN_UNUSED,              KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },  // Insert M2 macro key (Shifts row)
         {   0,      5,      0,          0,          KEY_EN_UNUSED,              KEY_EN_UNUSED,              KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },  // Move LFT_CTRL 1 right (Shifts row)
         {   0,      5,      1,          0,          "Key: M1",                  KEY_EN_UNUSED,              KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },  // Insert M1 macro key (Shifts row)
+    }
+};
+
+keyboard_keymap_overlay_values razer_blackwidow_v4_pro_75_wired_layout
+{
+    KEYBOARD_SIZE::KEYBOARD_SIZE_SEVENTY_FIVE,
+    {
+        {   /* ANSI Value set not used */   },
+        {
+            /* Add more regional layout fixes here */
+        }
+    },
+    {
+        /*-------------------------------------------------------------------------------------------------------------------------------------*\
+        | Edit Keys                                                                                                                             |
+        |   Zone,   Row,    Column,     Value,      Name,                       Alternate Name,             OpCode,                             |
+        \*-------------------------------------------------------------------------------------------------------------------------------------*/
+        {   0,      0,      0,          0,          "Left Underglow 0",     KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      0,      2,          0,          KEY_EN_UNUSED,          KEY_EN_UNUSED,                  KEYBOARD_OPCODE_REMOVE_SHIFT_LEFT,  },  // Delete gap between ESC and F1
+        {   0,      0,     17,          0,          "Right Underglow 0",    KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      1,      0,          0,          "Left Underglow 1",     KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      1,     14,          0,          KEY_EN_UNUSED,          KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },  // Add gap between = and Backspace
+        {   0,      1,     16,          0,          KEY_EN_DELETE,          KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      1,     17,          0,          "Right Underglow 1",    KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      2,      0,          0,          "Left Underglow 2",     KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      2,     16,          0,          KEY_EN_PAGE_UP,         KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      2,     17,          0,          "Right Underglow 2",    KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      3,      0,          0,          "Left Underglow 3",     KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      3,     16,          0,          KEY_EN_PAGE_DOWN,       KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      3,     17,          0,          "Right Underglow 3",    KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      4,      0,          0,          "Left Underglow 4",     KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      4,     15,          0,          KEY_EN_UP_ARROW,        KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      4,     16,          0,          KEY_EN_INSERT,          KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      4,     17,          0,          "Right Underglow 4",    KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      5,      0,          0,          "Left Underglow 5",     KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      5,     13,          0,          KEY_EN_UNUSED,          KEY_EN_UNUSED,                  KEYBOARD_OPCODE_REMOVE_SHIFT_LEFT,  },  // Remove Menu key between Fn and RCtrl
+        {   0,      5,     14,          0,          KEY_EN_LEFT_ARROW,      KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      5,     15,          0,          KEY_EN_DOWN_ARROW,      KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      5,     16,          0,          KEY_EN_RIGHT_ARROW,     KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
+        {   0,      5,     17,          0,          "Right Underglow 5",    KEY_EN_UNUSED,                  KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT, },
     }
 };
 
@@ -1777,6 +1817,76 @@ static const razer_device blackwidow_v4_pro_device =
 };
 
 /*-------------------------------------------------------------*\
+|  Razer Blackwidow V4 Pro 75% 1532:02B3                        |
+|                                                               |
+|  Zone "Keyboard"                                              |
+|       Matrix                                                  |
+|       6 Rows, 18 Columns                                      |
+\*-------------------------------------------------------------*/
+static const razer_zone blackwidow_v4_pro_75_wired_zone =
+{
+    ZONE_EN_KEYBOARD,
+    ZONE_TYPE_MATRIX,
+    6,
+    18
+};
+
+static const razer_device blackwidow_v4_pro_75_wired_device =
+{
+    "Razer Blackwidow V4 Pro 75% (Wired)",
+    RAZER_BLACKWIDOW_V4_PRO_75_WIRED_PID,
+    DEVICE_TYPE_KEYBOARD,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x1F,
+    6,
+    18,
+    {
+        &blackwidow_v4_pro_75_wired_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    &razer_blackwidow_v4_pro_75_wired_layout
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Blackwidow V4 75% (Wired) 1532:02A5                    |
+|                                                               |
+|  Zone "Keyboard"                                              |
+|       Matrix                                                  |
+|       6 Rows, 18 Columns                                      |
+\*-------------------------------------------------------------*/
+static const razer_zone blackwidow_v4_75_wired_zone =
+{
+    ZONE_EN_KEYBOARD,
+    ZONE_TYPE_MATRIX,
+    6,
+    18
+};
+
+static const razer_device blackwidow_v4_75_wired_device =
+{
+    "Razer Blackwidow V4 75% (Wired)",
+    RAZER_BLACKWIDOW_V4_75_WIRED_PID,
+    DEVICE_TYPE_KEYBOARD,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x1F,
+    6,
+    18,
+    {
+        &blackwidow_v4_75_wired_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    &razer_blackwidow_v4_pro_75_wired_layout
+};
+
+/*-------------------------------------------------------------*\
 |  Razer Blackwidow V4 X 1532:0293                              |
 |                                                               |
 |  Zone "Keyboard"                                              |
@@ -2825,7 +2935,7 @@ static const razer_device blade_2016_device =
 {
     "Razer Blade (2016)",
     RAZER_BLADE_2016_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -2860,7 +2970,7 @@ static const razer_device blade_late_2016_device =
 {
     "Razer Blade (Late 2016)",
     RAZER_BLADE_LATE_2016_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -2895,7 +3005,7 @@ static const razer_device blade_15_2018_advanced_device =
 {
     "Razer Blade 15 (2018 Advanced)",
     RAZER_BLADE_2018_ADVANCED_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -2930,7 +3040,7 @@ static const razer_device blade_15_2018_base_device =
 {
     "Razer Blade 15 (2018 Base)",
     RAZER_BLADE_2018_BASE_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -2965,7 +3075,7 @@ static const razer_device blade_15_2018_mercury_device =
 {
     "Razer Blade 15 (2018 Mercury)",
     RAZER_BLADE_2018_MERCURY_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3000,7 +3110,7 @@ static const razer_device blade_15_2019_advanced_device =
 {
     "Razer Blade 15 (2019 Advanced)",
     RAZER_BLADE_2019_ADVANCED_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3035,7 +3145,7 @@ static const razer_device blade_15_2019_base_device =
 {
     "Razer Blade 15 (2019 Base)",
     RAZER_BLADE_2019_BASE_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     1,
@@ -3070,7 +3180,7 @@ static const razer_device blade_15_2019_mercury_device =
 {
     "Razer Blade 15 (2019 Mercury)",
     RAZER_BLADE_2019_MERCURY_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3105,7 +3215,7 @@ static const razer_device blade_15_2019_studio_device =
 {
     "Razer Blade 15 (2019 Studio)",
     RAZER_BLADE_2019_STUDIO_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3140,7 +3250,7 @@ static const razer_device blade_15_2020_advanced_device =
 {
     "Razer Blade 15 (2020 Advanced)",
     RAZER_BLADE_2020_ADVANCED_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3175,7 +3285,7 @@ static const razer_device blade_15_2020_base_device =
 {
     "Razer Blade 15 (2020 Base)",
     RAZER_BLADE_2020_BASE_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     1,
@@ -3210,7 +3320,7 @@ static const razer_device blade_late_2020_device =
 {
     "Razer Blade (Late 2020)",
     RAZER_BLADE_LATE_2020_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3245,7 +3355,7 @@ static const razer_device blade_15_2021_advanced_device =
 {
     "Razer Blade 15 (2021 Advanced)",
     RAZER_BLADE_2021_ADVANCED_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3280,7 +3390,7 @@ static const razer_device blade_15_2021_base_device =
 {
     "Razer Blade 15 (2021 Base)",
     RAZER_BLADE_2021_BASE_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     1,
@@ -3315,7 +3425,7 @@ static const razer_device blade_15_2021_base_v2_device =
 {
     "Razer Blade 15 (2021 Base)",
     RAZER_BLADE_2021_BASE_V2_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x1F,
     1,
@@ -3350,7 +3460,7 @@ static const razer_device blade_15_late_2021_advanced_device =
 {
     "Razer Blade 15 (Late 2021 Advanced)",
     RAZER_BLADE_LATE_2021_ADVANCED_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3385,7 +3495,7 @@ static const razer_device blade_14_2021_device =
 {
     "Razer Blade 14 (2021)",
     RAZER_BLADE_14_2021_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3420,7 +3530,7 @@ static const razer_device blade_14_2022_device =
 {
     "Razer Blade 14 (2022)",
     RAZER_BLADE_14_2022_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x1F,
     6,
@@ -3455,7 +3565,7 @@ static const razer_device blade_14_2023_device =
 {
     "Razer Blade 14 (2023)",
     RAZER_BLADE_14_2023_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x1F,
     6,
@@ -3490,7 +3600,7 @@ static const razer_device blade_15_2022_device =
 {
     "Razer Blade 15 (2022)",
     RAZER_BLADE_15_2022_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x1F,
     6,
@@ -3525,7 +3635,7 @@ static const razer_device book_13_2020_device =
 {
     "Razer Book 13 (2020)",
     RAZER_BOOK_13_2020_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3560,7 +3670,7 @@ static const razer_device blade_pro_2016_device =
 {
     "Razer Blade Pro (2016)",
     RAZER_BLADE_PRO_2016_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3595,7 +3705,7 @@ static const razer_device blade_pro_2017_device =
 {
     "Razer Blade Pro (2017)",
     RAZER_BLADE_PRO_2017_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3630,7 +3740,7 @@ static const razer_device blade_pro_2017_fullhd_device =
 {
     "Razer Blade Pro (2017 FullHD)",
     RAZER_BLADE_PRO_2017_FULLHD_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3664,7 +3774,7 @@ static const razer_device blade_pro_2019_device =
 {
     "Razer Blade Pro (2019)",
     RAZER_BLADE_PRO_2019_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3699,7 +3809,7 @@ static const razer_device blade_pro_late_2019_device =
 {
     "Razer Blade Pro (Late 2019)",
     RAZER_BLADE_PRO_LATE_2019_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3734,7 +3844,7 @@ static const razer_device blade_pro_17_2020_device =
 {
     "Razer Blade Pro 17 (2020)",
     RAZER_BLADE_PRO_17_2020_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3769,7 +3879,7 @@ static const razer_device blade_pro_17_2021_device =
 {
     "Razer Blade Pro 17 (2021)",
     RAZER_BLADE_PRO_17_2021_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3804,7 +3914,7 @@ static const razer_device blade_stealth_2016_device =
 {
     "Razer Blade Stealth (2016)",
     RAZER_BLADE_STEALTH_2016_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3839,7 +3949,7 @@ static const razer_device blade_stealth_late_2016_device =
 {
     "Razer Blade Stealth (Late 2016)",
     RAZER_BLADE_STEALTH_LATE_2016_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3874,7 +3984,7 @@ static const razer_device blade_stealth_2017_device =
 {
     "Razer Blade Stealth (2017)",
     RAZER_BLADE_STEALTH_2017_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3909,7 +4019,7 @@ static const razer_device blade_stealth_late_2017_device =
 {
     "Razer Blade Stealth (Late 2017)",
     RAZER_BLADE_STEALTH_LATE_2017_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3944,7 +4054,7 @@ static const razer_device blade_stealth_2019_device =
 {
     "Razer Blade Stealth (2019)",
     RAZER_BLADE_STEALTH_2019_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     6,
@@ -3979,7 +4089,7 @@ static const razer_device blade_stealth_late_2019_device =
 {
     "Razer Blade Stealth (Late 2019)",
     RAZER_BLADE_STEALTH_LATE_2019_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     1,
@@ -4014,7 +4124,7 @@ static const razer_device blade_stealth_2020_device =
 {
     "Razer Blade Stealth (2020)",
     RAZER_BLADE_STEALTH_2020_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     1,
@@ -4049,7 +4159,7 @@ static const razer_device blade_stealth_late_2020_device =
 {
     "Razer Blade Stealth (Late 2020)",
     RAZER_BLADE_STEALTH_LATE_2020_PID,
-    DEVICE_TYPE_KEYBOARD,
+    DEVICE_TYPE_LAPTOP,
     RAZER_MATRIX_TYPE_STANDARD,
     0x3F,
     1,
@@ -7627,6 +7737,275 @@ static const razer_device kraken_kitty_black_v2_device =
 };
 
 /*-------------------------------------------------------------*\
+|  Razer Kraken V3 HyperSense 1532:0533                         |
+|                                                               |
+|  Zone "Headset"                                               |
+|       Single                                                  |
+|       1 LED                                                   |
+\*-------------------------------------------------------------*/
+static const razer_zone kraken_v3_hs_zone =
+{
+    "Headset",
+    ZONE_TYPE_SINGLE,
+    1,
+    1
+};
+
+static const razer_device kraken_v3_hs_device =
+{
+    "Razer Kraken V3 HyperSense",
+    RAZER_KRAKEN_V3_HYPERSENSE_PID,
+    DEVICE_TYPE_HEADSET,
+    RAZER_MATRIX_TYPE_NONE,
+    0,
+    1,
+    1,
+    {
+        &kraken_v3_hs_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Kraken V3 X 1532:0537                                  |
+|                                                               |
+|  Zone "Headset"                                               |
+|       Single                                                  |
+|       1 LED                                                   |
+\*-------------------------------------------------------------*/
+static const razer_zone kraken_v3_x_zone =
+{
+    "Headset",
+    ZONE_TYPE_SINGLE,
+    1,
+    1
+};
+
+static const razer_device kraken_v3_x_device =
+{
+    "Razer Kraken V3 X",
+    RAZER_KRAKEN_V3_X_PID,
+    DEVICE_TYPE_HEADSET,
+    RAZER_MATRIX_TYPE_NONE,
+    0,
+    1,
+    1,
+    {
+        &kraken_v3_x_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Kraken V3 1532:0549                                    |
+|                                                               |
+|  Zone "Headset"                                               |
+|       Single                                                  |
+|       1 LED                                                   |
+\*-------------------------------------------------------------*/
+static const razer_zone kraken_v3_zone =
+{
+    "Headset",
+    ZONE_TYPE_SINGLE,
+    1,
+    1
+};
+
+static const razer_device kraken_v3_device =
+{
+    "Razer Kraken V3",
+    RAZER_KRAKEN_V3_PID,
+    DEVICE_TYPE_HEADSET,
+    RAZER_MATRIX_TYPE_NONE,
+    0,
+    1,
+    1,
+    {
+        &kraken_v3_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Kraken V4 Wired 1532:056B                              |
+|                                                               |
+|  Zone "Headset"                                               |
+|       Matrix                                                  |
+|       9 LED                                                   |
+\*-------------------------------------------------------------*/
+static const razer_zone kraken_v4_wired_zone =
+{
+    "Headset",
+    ZONE_TYPE_LINEAR,
+    1,
+    9
+};
+
+static const razer_device kraken_v4_wired_device =
+{
+    "Razer Kraken V4 (Wired)",
+    RAZER_KRAKEN_V4_WIRED_PID,
+    DEVICE_TYPE_HEADSET,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x60,
+    1,
+    9,
+    {
+        &kraken_v4_wired_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Kraken V4 Wireless 1532:056C                           |
+|                                                               |
+|  Zone "Headset"                                               |
+|       Matrix                                                  |
+|       9 LED                                                   |
+\*-------------------------------------------------------------*/
+static const razer_zone kraken_v4_wireless_zone =
+{
+    "Headset",
+    ZONE_TYPE_LINEAR,
+    1,
+    9
+};
+
+static const razer_device kraken_v4_wireless_device =
+{
+    "Razer Kraken V4 (Wireless)",
+    RAZER_KRAKEN_V4_WIRELESS_PID,
+    DEVICE_TYPE_HEADSET,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x60,
+    1,
+    9,
+    {
+        &kraken_v4_wireless_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Kraken Kitty V3 Pro Wired 1532:0587                    |
+|                                                               |
+|  Zone "Headset"                                               |
+|       Linear                                                  |
+|       9 LED                                                   |
+|                                                               |
+|  Zone "Ears"                                                  |
+|       Single                                                  |
+|       1 LED                                                   |
+\*-------------------------------------------------------------*/
+static const razer_zone kraken_kitty_v3_pro_wired_headset_zone =
+{
+    "Headset",
+    ZONE_TYPE_LINEAR,
+    1,
+    9
+};
+
+static const razer_zone kraken_kitty_v3_pro_wired_ears_zone =
+{
+    "Ears",
+    ZONE_TYPE_SINGLE,
+    1,
+    1
+};
+
+static const razer_device kraken_kitty_v3_pro_wired_device =
+{
+    "Razer Kraken Kitty V3 Pro (Wired)",
+    RAZER_KRAKEN_KITTY_V3_PRO_WIRED_PID,
+    DEVICE_TYPE_HEADSET,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x60,
+    1,
+    10,
+    {
+        &kraken_kitty_v3_pro_wired_headset_zone,
+        &kraken_kitty_v3_pro_wired_ears_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Kraken Kitty V3 Pro Wireless 1532:0588                 |
+|                                                               |
+|  Zone "Headset"                                               |
+|       Linear                                                  |
+|       9 LED                                                   |
+|                                                               |
+|  Zone "Ears"                                                  |
+|       Single                                                  |
+|       1 LED                                                   |
+\*-------------------------------------------------------------*/
+static const razer_zone kraken_kitty_v3_pro_wireless_headset_zone =
+{
+    "Headset",
+    ZONE_TYPE_LINEAR,
+    1,
+    9
+};
+
+static const razer_zone kraken_kitty_v3_pro_wireless_ears_zone =
+{
+    "Ears",
+    ZONE_TYPE_SINGLE,
+    1,
+    1
+};
+
+static const razer_device kraken_kitty_v3_pro_wireless_device =
+{
+    "Razer Kraken Kitty V3 Pro (Wireless)",
+    RAZER_KRAKEN_KITTY_V3_PRO_WIRELESS_PID,
+    DEVICE_TYPE_HEADSET,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x60,
+    1,
+    10,
+    {
+        &kraken_kitty_v3_pro_wireless_headset_zone,
+        &kraken_kitty_v3_pro_wireless_ears_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
 |  Razer Tiamat 7.1 V2                                          |
 |                                                               |
 |  Zone "Controller"                                            |
@@ -8516,6 +8895,114 @@ static const razer_device thunderbolt_4_dock_chroma_device =
     NULL
 };
 
+/*-------------------------------------------------------------*\
+|  Razer Thunderbolt 5 Dock Chroma                              |
+|                                                               |
+|  Zone "LED Strip"                                             |
+|       Linear                                                  |
+|       12 LEDs                                                 |
+|                                                               |
+\*-------------------------------------------------------------*/
+static const razer_zone thunderbolt_5_dock_chroma_zone =
+{
+    "LED Strip",
+    ZONE_TYPE_LINEAR,
+    1,
+    12
+};
+
+static const razer_device thunderbolt_5_dock_chroma_device =
+{
+    "Razer Thunderbolt 5 Dock Chroma",
+    RAZER_THUNDERBOLT_5_DOCK_CHROMA_PID,
+    DEVICE_TYPE_ACCESSORY,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x3F,
+    1,
+    12,
+    {
+        &thunderbolt_5_dock_chroma_zone,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
+/*-------------------------------------------------------------*\
+|  Razer Hanbo Chroma                                           |
+|                                                               |
+|  Zone "Pump"                                                  |
+|       Linear                                                  |
+|       16 LEDs                                                 |
+|                                                               |
+|  Zone "Fan 1"                                                 |
+|       Linear                                                  |
+|       18 LEDs                                                 |
+|                                                               |
+|  Zone "Fan 2"                                                 |
+|       Linear                                                  |
+|       18 LEDs                                                 |
+|                                                               |
+|  Zone "Fan 3"                                                 |
+|       Linear                                                  |
+|       18 LEDs                                                 |
+|                                                               |
+\*-------------------------------------------------------------*/
+static const razer_zone hanbo_chroma_pump_zone =
+{
+    "Pump",
+    ZONE_TYPE_LINEAR,
+    1,
+    16
+};
+
+static const razer_zone hanbo_chroma_fan_one_zone =
+{
+    "Fan 1",
+    ZONE_TYPE_LINEAR,
+    1,
+    18
+};
+
+static const razer_zone hanbo_chroma_fan_two_zone =
+{
+    "Fan 2",
+    ZONE_TYPE_LINEAR,
+    1,
+    18
+};
+
+static const razer_zone hanbo_chroma_fan_three_zone =
+{
+    "Fan 3",
+    ZONE_TYPE_LINEAR,
+    1,
+    18
+};
+
+static const razer_device hanbo_chroma_device =
+{
+    "Razer Hanbo Chroma",
+    RAZER_HANBO_CHROMA_PID,
+    DEVICE_TYPE_COOLER,
+    RAZER_MATRIX_TYPE_EXTENDED,
+    0x3F,
+    1,
+    70,
+    {
+        &hanbo_chroma_pump_zone,
+        &hanbo_chroma_fan_one_zone,
+        &hanbo_chroma_fan_two_zone,
+        &hanbo_chroma_fan_three_zone,
+        NULL,
+        NULL
+    },
+    NULL
+};
+
 /*-------------------------------------------------------------------------*\
 |  DEVICE MASTER LIST                                                       |
 \*-------------------------------------------------------------------------*/
@@ -8539,6 +9026,8 @@ const razer_device* razer_device_list[] =
     &blackwidow_v3_mini_wireless_device,
     &blackwidow_v4_device,
     &blackwidow_v4_pro_device,
+    &blackwidow_v4_pro_75_wired_device,
+    &blackwidow_v4_75_wired_device,
     &blackwidow_v4_x_device,
     &blackwidow_x_chroma_device,
     &blackwidow_x_chroma_te_device,
@@ -8599,7 +9088,6 @@ const razer_device* razer_device_list[] =
     &blade_pro_late_2019_device,
     &blade_pro_17_2020_device,
     &blade_pro_17_2021_device,
-    &blade_stealth_2019_device,
     &blade_stealth_2016_device,
     &blade_stealth_late_2016_device,
     &blade_stealth_2017_device,
@@ -8694,6 +9182,13 @@ const razer_device* razer_device_list[] =
     &kraken_ultimate_device,
     &kraken_kitty_device,
     &kraken_kitty_black_v2_device,
+    &kraken_v3_hs_device,
+    &kraken_v3_x_device,
+    &kraken_v3_device,
+    &kraken_v4_wired_device,
+    &kraken_v4_wireless_device,
+    &kraken_kitty_v3_pro_wired_device,
+    &kraken_kitty_v3_pro_wireless_device,
     &tiamat_71_v2_device,
 /*-----------------------------------------------------------------*\
 |  OTHER                                                            |
@@ -8719,6 +9214,8 @@ const razer_device* razer_device_list[] =
     &o11_dynamic_device,
     &seiren_emote_device,
     &thunderbolt_4_dock_chroma_device,
+    &thunderbolt_5_dock_chroma_device,
+    &hanbo_chroma_device
 };
 
 const unsigned int RAZER_NUM_DEVICES = (sizeof(razer_device_list) / sizeof(razer_device_list[ 0 ]));

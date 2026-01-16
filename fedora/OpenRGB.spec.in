@@ -43,6 +43,8 @@ fi
 %{_datadir}/applications/org.%{name}.%{_name}.desktop
 %{_metainfodir}/org.%{name}.%{_name}.metainfo.xml
 %{_udevrulesdir}/60-%{name}.rules
+%{_unitdir}/openrgb.service
+%{_tmpfilesdir}/openrgb.conf
 %license LICENSE
 %doc README.md
 

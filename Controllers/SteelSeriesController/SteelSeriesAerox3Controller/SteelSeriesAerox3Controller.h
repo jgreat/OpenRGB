@@ -6,7 +6,7 @@
 |   Chris M (Dr_No)                             09 Jun 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -35,7 +35,7 @@ static const steelseries_mouse aerox_3 =
 class SteelSeriesAerox3Controller: public SteelSeriesMouseController
 {
 public:
-    SteelSeriesAerox3Controller(hid_device* dev_handle, steelseries_type proto_type, const char* path);
+    SteelSeriesAerox3Controller(hid_device* dev_handle, steelseries_type proto_type, const char* path, std::string dev_name);
     ~SteelSeriesAerox3Controller();
 
     std::string         GetFirmwareVersion() override;

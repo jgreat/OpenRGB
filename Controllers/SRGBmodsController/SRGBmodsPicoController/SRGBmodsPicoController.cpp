@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                21 Jul 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
@@ -15,10 +15,11 @@
 
 using namespace std::chrono_literals;
 
-SRGBmodsPicoController::SRGBmodsPicoController(hid_device* dev_handle, const char* path)
+SRGBmodsPicoController::SRGBmodsPicoController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     /*-----------------------------------------------------*\
     | The SRGBmods Pico controller requires a packet within |
@@ -54,6 +55,11 @@ void SRGBmodsPicoController::KeepaliveThread()
 std::string SRGBmodsPicoController::GetLocationString()
 {
     return("HID: " + location);
+}
+
+std::string SRGBmodsPicoController::GetNameString()
+{
+    return(name);
 }
 
 std::string SRGBmodsPicoController::GetSerialString()

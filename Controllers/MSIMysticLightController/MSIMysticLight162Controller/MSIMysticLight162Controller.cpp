@@ -7,7 +7,7 @@
 |   Adam Honse                                  06 Mar 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <algorithm>
@@ -57,7 +57,6 @@ const std::vector<MSI_ZONE> zones_set3 =
     MSI_ZONE_ON_BOARD_LED_0
 };
 
-
 /*-----------------------------------------------------------------------------------------------------------------------------*\
 | Definition of the board sepcific configurations (number of onboard LEDs and supported zones).                                 |
 |                                                                                                                               |
@@ -76,6 +75,7 @@ static const mystic_light_162_config board_configs[] =
     { 0x7B18, 6,  &zones_set1 },        // MAG Z390 TOMAHAWK
     { 0x7B50, 6,  &zones_set2 },        // MPG Z390M GAMING EDGE AC
     { 0x7B85, 7,  &zones_set0 },        // B450 GAMING PRO CARBON
+    { 0x7B92, 10, &zones_set0 },        // MEG X399 CREATION
     { 0xB926, 3,  &zones_set3 },        // MPG B460 TRIDENT AS
 };
 
@@ -83,17 +83,17 @@ static const mystic_light_162_config board_configs[] =
 MSIMysticLight162Controller::MSIMysticLight162Controller
     (
     hid_device*     handle,
-    const char      *path,
-    unsigned short  pid
+    const char*     path,
+    unsigned short  pid,
+    std::string     dev_name
     )
 {
-    dev = handle;
+    dev         = handle;
+    location    = path;
+    name        = dev_name;
 
     if(dev)
     {
-        location = path;
-
-        ReadName();
         ReadFwVersion();
         ReadSettings();
     }
@@ -406,31 +406,6 @@ bool MSIMysticLight162Controller::ReadFwVersion()
     | failed                                                |
     \*-----------------------------------------------------*/
     return(ret_val > 0);
-}
-
-void MSIMysticLight162Controller::ReadName()
-{
-    wchar_t tname[256];
-
-    /*-----------------------------------------------------*\
-    | Get the manufacturer string from HID                  |
-    \*-----------------------------------------------------*/
-    hid_get_manufacturer_string(dev, tname, 256);
-
-    /*-----------------------------------------------------*\
-    | Convert to std::string                                |
-    \*-----------------------------------------------------*/
-    name = StringUtils::wstring_to_string(tname);
-
-    /*-----------------------------------------------------*\
-    | Get the product string from HID                       |
-    \*-----------------------------------------------------*/
-    hid_get_product_string(dev, tname, 256);
-
-    /*-----------------------------------------------------*\
-    | Append the product string to the manufacturer string  |
-    \*-----------------------------------------------------*/
-    name.append(" ").append(StringUtils::wstring_to_string(tname));
 }
 
 MSI_MODE MSIMysticLight162Controller::GetMode()

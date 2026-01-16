@@ -4,7 +4,7 @@
 |   Driver for Lenovo 4-Zone devices                        |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -30,7 +30,7 @@ class Lenovo4ZoneUSBController
     /*--------------*\
     |ctor(s) and dtor|
     \*--------------*/
-    Lenovo4ZoneUSBController(hid_device* dev_handle, const char* path, uint16_t in_pid);
+    Lenovo4ZoneUSBController(hid_device* dev_handle, const char* path, uint16_t in_pid, std::string dev_name);
     ~Lenovo4ZoneUSBController();
 
     void setMode(const KeyboardState &in_mode);

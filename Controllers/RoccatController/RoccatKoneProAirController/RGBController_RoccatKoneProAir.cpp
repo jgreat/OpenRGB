@@ -6,7 +6,7 @@
 |   Plunti                                      10 Jun 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_RoccatKoneProAir.h"
@@ -26,13 +26,12 @@ RGBController_RoccatKoneProAir::RGBController_RoccatKoneProAir(RoccatKoneProAirC
 {
     controller                  = controller_ptr;
 
-    name                        = "Roccat Kone Pro Air";
+    name                        = controller->GetNameString();
     vendor                      = "Roccat";
     type                        = DEVICE_TYPE_MOUSE;
-    description                 = "Roccat Kone Pro Air Mouse";
+    description                 = "Roccat Kone Pro Air Mouse Device";
     serial                      = controller->GetSerialString();
     location                    = controller->GetDeviceLocation();
-    version                     = controller->GetFirmwareVersion();
 
     mode Direct;
     Direct.name                 = "Direct";

@@ -4,7 +4,7 @@
 |   Driver for Corsair peripherals                          |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 /*-----------------------------------------------------*\
@@ -21,7 +21,6 @@
 #include "RGBController_CorsairPeripheral.h"
 #include "RGBController_CorsairK55RGBPROXT.h"
 #include "RGBController_CorsairK65Mini.h"
-#include "RGBController_CorsairK95PlatinumXT.h"
 
 #define CORSAIR_PERIPHERAL_CONTROLLER_NAME "Corsair peripheral"
 
@@ -52,6 +51,7 @@
 
 #define CORSAIR_K95_RGB_PID             0x1B11
 #define CORSAIR_K95_PLATINUM_PID        0x1B2D
+#define CORSAIR_K95_PLATINUM_SE_PID     0x1B82
 
 #define CORSAIR_STRAFE_PID              0x1B20
 #define CORSAIR_STRAFE_RED_PID          0x1B44
@@ -62,6 +62,7 @@
 \*-----------------------------------------------------*/
 #define CORSAIR_K70_LUX_PID             0x1B36
 #define CORSAIR_K68_RED_PID             0x1B3F
+#define CORSAIR_K68_RED_SHADOW_PID      0x1BA5
 
 /*-----------------------------------------------------*\
 | Mouse product IDs                                     |
@@ -105,21 +106,15 @@
 \*-----------------------------------------------------*/
 #define CORSAIR_K65_MINI_PID            0x1BAF
 
-/*-----------------------------------------------------*\
-| Corsair K95 Platinum XT Keyboard product ID           |
-| This keyboard uses a separate driver                  |
-\*-----------------------------------------------------*/
-#define CORSAIR_K95_PLATINUM_XT_PID     0x1B89
-
 void DetectCorsairK55RGBPROXTControllers(hid_device_info* info, const std::string& name)
 {
     hid_device* dev = hid_open_path(info->path);
 
     if(dev)
     {
-        CorsairK55RGBPROXTController*   controller       = new CorsairK55RGBPROXTController(dev, info->path);
+        CorsairK55RGBPROXTController*   controller       = new CorsairK55RGBPROXTController(dev, info->path, name);
         RGBController_CorsairK55RGBPROXT* rgb_controller = new RGBController_CorsairK55RGBPROXT(controller);
-        rgb_controller->name                             = name;
+
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }   /* DetectCorsairK55RGBPROXTControllers() */
@@ -130,22 +125,9 @@ void DetectCorsairK65MiniControllers(hid_device_info* info, const std::string& n
 
     if(dev)
     {
-        CorsairK65MiniController*     controller        = new CorsairK65MiniController(dev, info->path);
+        CorsairK65MiniController*     controller        = new CorsairK65MiniController(dev, info->path, name);
         RGBController_CorsairK65Mini* rgb_controller    = new RGBController_CorsairK65Mini(controller);
-        rgb_controller->name                            = name;
-        ResourceManager::get()->RegisterRGBController(rgb_controller);
-    }
-}   /* DetectCorsairK65MiniControllers() */
 
-void DetectCorsairK95PlatinumXTControllers(hid_device_info* info, const std::string& name)
-{
-    hid_device* dev = hid_open_path(info->path);
-
-    if(dev)
-    {
-        CorsairK95PlatinumXTController*     controller      = new CorsairK95PlatinumXTController(dev, info->path);
-        RGBController_CorsairK95PlatinumXT* rgb_controller  = new RGBController_CorsairK95PlatinumXT(controller);
-        rgb_controller->name                                = name;
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
 }   /* DetectCorsairK65MiniControllers() */
@@ -165,8 +147,7 @@ void DetectCorsairPeripheralControllers(hid_device_info* info, const std::string
     {
         LOG_DEBUG("[%s] Device opened. VID/PID %02X:%02X", CORSAIR_PERIPHERAL_CONTROLLER_NAME, info->vendor_id , info->product_id);
 
-        CorsairPeripheralController* controller = new CorsairPeripheralController(dev, info->path);
-        controller->SetName(name);
+        CorsairPeripheralController* controller = new CorsairPeripheralController(dev, info->path, name);
 
         if(controller->GetDeviceType() != DEVICE_TYPE_UNKNOWN)
         {
@@ -194,6 +175,7 @@ REGISTER_HID_DETECTOR_IP("Corsair K65 LUX RGB",             DetectCorsairPeriphe
 REGISTER_HID_DETECTOR_IP("Corsair K65 RGB RAPIDFIRE",       DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K65_RGB_RAPIDFIRE_PID,  1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair K68 RGB",                 DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K68_RGB_PID,            1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair K68 RED",                 DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K68_RED_PID,            1, 0xFFC2);
+REGISTER_HID_DETECTOR_IP("Corsair K68 RED SHADOW",          DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K68_RED_SHADOW_PID,     1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair K70 RGB",                 DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K70_RGB_PID,            1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair K70 LUX",                 DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K70_LUX_PID,            1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair K70 LUX RGB",             DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K70_LUX_RGB_PID,        1, 0xFFC2);
@@ -203,6 +185,7 @@ REGISTER_HID_DETECTOR_IP("Corsair K70 RGB MK.2 SE",         DetectCorsairPeriphe
 REGISTER_HID_DETECTOR_IP("Corsair K70 RGB MK.2 Low Profile",DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K70_RGB_MK2_LP_PID,     1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair K95 RGB",                 DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K95_RGB_PID,            1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair K95 RGB PLATINUM",        DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K95_PLATINUM_PID,       1, 0xFFC2);
+REGISTER_HID_DETECTOR_IP("Corsair K95 RGB PLATINUM SE",     DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_K95_PLATINUM_SE_PID,    1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair Strafe",                  DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_STRAFE_PID,             1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair Strafe Red",              DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_STRAFE_RED_PID,         1, 0xFFC2);
 REGISTER_HID_DETECTOR_IP("Corsair Strafe MK.2",             DetectCorsairPeripheralControllers, CORSAIR_VID, CORSAIR_STRAFE_MK2_PID,         1, 0xFFC2);
@@ -249,9 +232,3 @@ REGISTER_HID_DETECTOR_I("Corsair K65 Mini",                 DetectCorsairK65Mini
 | Corsair K55 RGB PRO XT Keyboard                                                                       |
 \*-----------------------------------------------------------------------------------------------------*/
 REGISTER_HID_DETECTOR_IP("Corsair K55 RGB PRO XT",          DetectCorsairK55RGBPROXTControllers, CORSAIR_VID, CORSAIR_K55_RGB_PRO_XT_PID,    1, 0xFF42);
-
-
-/*-----------------------------------------------------------------------------------------------------*\
-| Corsair K95 Platinum XT Keyboard                                                                      |
-\*-----------------------------------------------------------------------------------------------------*/
-REGISTER_HID_DETECTOR_IP("Corsair K95 RGB PLATINUM XT",     DetectCorsairK95PlatinumXTControllers, CORSAIR_VID, CORSAIR_K95_PLATINUM_XT_PID, 1, 0xFF42);

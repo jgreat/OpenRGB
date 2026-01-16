@@ -4,7 +4,7 @@
 |   PCI Vendor and Device ID constants                      |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 /*---------------------------------------------------------*\
@@ -42,6 +42,9 @@
 #define AMD_NAVI31_DEV                                  0x744C
 #define AMD_NAVI32_DEV                                  0x747E
 #define AMD_NAVI33_DEV                                  0x7480
+#define AMD_NAVI44_DEV                                  0x7590
+#define AMD_NAVI48_DEV                                  0x7550
+#define AMD_NAVI48_DEV1                                 0x7590
 
 /*-----------------------------------------------------*\
 | Intel Device IDs                                      |
@@ -86,11 +89,13 @@
 #define NVIDIA_RTX2080S_DEV                             0x1E81
 #define NVIDIA_RTX2080TI_DEV                            0x1E04
 #define NVIDIA_RTX2080TI_A_DEV                          0x1E07
+#define NVIDIA_TITANRTX_DEV                             0x1E02
 #define NVIDIA_RTX3050_DEV                              0x2507
 #define NVIDIA_RTX3060_DEV                              0x2503
 #define NVIDIA_RTX3060_GA104_DEV                        0x2487
 #define NVIDIA_RTX3060_GA106_DEV                        0x2503
 #define NVIDIA_RTX3060_LHR_DEV                          0x2504
+#define NVIDIA_RTX3060_8G_DEV                           0x2544
 #define NVIDIA_RTX3060TI_DEV                            0x2486
 #define NVIDIA_RTX3060TI_GDDR6X_DEV                     0x24C9
 #define NVIDIA_RTX3060TI_LHR_DEV                        0x2489
@@ -116,6 +121,12 @@
 #define NVIDIA_RTX4080_DEV                              0x2704
 #define NVIDIA_RTX4080S_DEV                             0x2702
 #define NVIDIA_RTX4090_DEV                              0x2684
+#define NVIDIA_RTX5060TI_DEV                            0x2D04
+#define NVIDIA_RTX5070_DEV                              0x2F04
+#define NVIDIA_RTX5070TI_DEV                            0x2C05
+#define NVIDIA_RTX5080_DEV                              0x2C02
+#define NVIDIA_RTX5090_DEV                              0x2B85
+#define NVIDIA_RTX5090D_DEV                             0x2B87
 
 /*-----------------------------------------------------*\
 | Nvidia Sub-Device IDs                                 |
@@ -127,6 +138,7 @@
 #define NVIDIA_RTX2080_FE_SUB_DEV                       0x12A6
 #define NVIDIA_RTX2080S_FE_SUB_DEV                      0x13A0
 #define NVIDIA_RTX2080TI_FE_SUB_DEV                     0x12A4
+#define NVIDIA_TITANRTX_FE_SUB_DEV                      0x12A3
 #define NVIDIA_RTX3080_FE_SUB_DEV                       0x1467
 #define NVIDIA_RTX3080TI_FE_SUB_DEV                     0x1535
 #define NVIDIA_RTX3090_FE_SUB_DEV                       0x147D
@@ -136,6 +148,8 @@
 #define NVIDIA_RTX4080S_FE_SUB_DEV                      0x18CB
 #define NVIDIA_RTX4090_FE_SUB_DEV                       0x165B
 #define NVIDIA_RTX4090_FE_SUB_DEV2                      0x16F4
+#define NVIDIA_RTX5080_FE_SUB_DEV                       0x2095
+#define NVIDIA_RTX5090_FE_SUB_DEV                       0x2057
 
 /*---------------------------------------------------------*\
 | PCI Sub-Vendor IDs                                        |
@@ -151,6 +165,7 @@
 #define NVIDIA_SUB_VEN                                  0x10DE
 #define PNY_SUB_VEN                                     0x196E
 #define PALIT_SUB_VEN                                   0x1569
+#define POWERCOLOR_SUB_VEN                              0x148C
 #define SAPPHIRE_SUB_VEN                                0x1DA2
 #define SAPPHIRE_LEGACY_SUB_VEN                         0x174B
 #define ZOTAC_SUB_VEN                                   0x19DA
@@ -162,10 +177,12 @@
 #define ASUS_ROG_STRIX_GTX1050TI_4G_GAMING              0x8611
 #define ASUS_ROG_STRIX_GTX1050TI_O4G_GAMING             0x85CD
 #define ASUS_ROG_STRIX_GTX1050TI_O4G_GAMING_2           0x85D1
-#define ASUS_GTX1060_STRIX                              0x85AC
-#define ASUS_GTX1060_STRIX_6G_GAMING                    0x85A4
-#define ASUS_GTX1070_STRIX_GAMING                       0x8598
-#define ASUS_GTX1070_STRIX_OC                           0x8599
+#define ASUS_ROG_STRIX_GTX1060                          0x85AC
+#define ASUS_ROG_STRIX_GTX1060_6G_GAMING                0x85A4
+#define ASUS_ROG_STRIX_GTX1060_865B                     0x865B
+#define ASUS_ROG_STRIX_GTX1070_8G_GAMING                0x8598
+#define ASUS_ROG_STRIX_GTX1070_O8G_GAMING               0x8599
+#define ASUS_ROG_STRIX_GTX1070_OC                       0x85A2
 #define ASUS_ROG_STRIX_GTX1070TI_8G_GAMING              0x861D
 #define ASUS_ROG_STRIX_GTX1070TI_A8G_GAMING             0x861E
 #define ASUS_GTX1080_STRIX                              0x8592
@@ -187,11 +204,13 @@
 #define ASUS_ROG_STRIX_RTX2060_O6G_GAMING_86D2          0x86D2
 #define ASUS_ROG_STRIX_RTX2060_EVO_GAMING               0x86D3
 #define ASUS_ROG_STRIX_RTX2060_O6G_EVO_GAMING           0x8775
+#define ASUS_ROG_STRIX_RTX2060_06G_EVO_V2_GAMING        0x880B
 #define ASUS_ROG_STRIX_RTX2060S_A8G_EVO_GAMING          0x8703
 #define ASUS_ROG_STRIX_RTX2060S_8G_GAMING               0x8730
 #define ASUS_ROG_STRIX_RTX2060S_O8G_GAMING              0x86FB
 #define ASUS_ROG_STRIX_RTX2060S_8G_GAMING_8702          0x8702
 #define ASUS_ROG_STRIX_RTX2060S_A8G_GAMING              0x86FC
+#define ASUS_ROG_STRIX_RTX2060S_A8G_GAMING_86FD         0x86FD
 #define ASUS_ROG_STRIX_RTX2070_A8G_GAMING               0x8671
 #define ASUS_ROG_STRIX_RTX2070_O8G_GAMING               0x8670
 #define ASUS_ROG_STRIX_RTX2070S_A8G_GAMING              0x8728
@@ -224,12 +243,13 @@
 #define ASUS_KO_RTX3060TI_O8G_V2_GAMING                 0x883E
 #define ASUS_TUF_RTX_3060TI_O8G                         0x88AC
 #define ASUS_TUF_RTX_3060TI_O8G_OC                      0x87C6
-#define ASUS_ROG_STRIX_3060TI_O8G_OC                    0x87BA
+#define ASUS_ROG_STRIX_RTX_3060TI_O8G_OC                0x87BA
 #define ASUS_ROG_STRIX_RTX_3060TI_O8G_V2_GAMING         0x8834
 #define ASUS_TUF_RTX_3060TI_O8G_OC_V2                   0x8827
 #define ASUS_ROG_STRIX_RTX_3070_OC                      0x87B8
 #define ASUS_ROG_STRIX_RTX_3070_O8G_GAMING              0x87B9
 #define ASUS_ROG_STRIX_RTX_3070_O8G_WHITE               0x87E0
+#define ASUS_ROG_STRIX_RTX_3070_8G_V2_GAMING            0x882D
 #define ASUS_ROG_STRIX_RTX_3070_O8G_V2_GAMING           0x882C
 #define ASUS_ROG_STRIX_RTX_3070_O8G_V2_WHITE            0x8832
 #define ASUS_KO_RTX_3070_O8G_GAMING                     0x8842
@@ -266,6 +286,7 @@
 #define ASUS_ROG_STRIX_RTX_3080TI_O12G_GAMING           0x8807
 #define ASUS_ROG_STRIX_RTX_3080TI_O12G_GAMING_LC        0x8809
 #define ASUS_ROG_STRIX_RTX_3090_24G_GAMING              0x87AD
+#define ASUS_ROG_STRIX_RTX_3090_24G_GAMING_V2           0x87C5
 #define ASUS_ROG_STRIX_RTX_3090_O24G_GAMING             0x87AF
 #define ASUS_ROG_STRIX_RTX_3090_O24G_GAMING_WHITE       0x87D9
 #define ASUS_ROG_STRIX_RTX_3090_O24G_EVA                0x8886
@@ -303,32 +324,49 @@
 #define ASUS_TUF_RTX_4080_16G_GAMING_2                  0x88CB
 #define ASUS_TUF_RTX_4080_O16G_GAMING                   0x88CA
 #define ASUS_TUF_RTX_4080_O16G_OC_GAMING                0x88A1
-#define ASUS_TUF_RTX_4080S_16G_GAMING                   0x8963
-#define ASUS_TUF_RTX_4080S_O16G_OC_GAMING               0x8962
-#define ASUS_TUF_RTX_4090_O24G_OC_GAMING                0x889A
-#define ASUS_TUF_RTX_4090_O24G_GAMING                   0x889B
-#define ASUS_TUF_RTX_4090_O24G_GAMING_2                 0x88E2
-#define ASUS_TUF_RTX_4090_O24G_GAMING_3                 0x88E3
-#define ASUS_TUF_RTX_4090_O24G_OG_OC_GAMING             0x88E6
 #define ASUS_ROG_STRIX_RTX_4080_16G_GAMING              0x88C0
 #define ASUS_ROG_STRIX_RTX_4080_16G_GAMING_WHITE        0x88C9
 #define ASUS_ROG_STRIX_RTX_4080_O16G_GAMING_WHITE       0x88C8
 #define ASUS_ROG_STRIX_RTX_4080_O16G_GAMING             0x88BF
 #define ASUS_ROG_STRIX_RTX_4080_O16G_GAMING_2           0x889F
+#define ASUS_TUF_RTX_4080S_16G_GAMING                   0x8963
+#define ASUS_TUF_RTX_4080S_O16G_OC_GAMING               0x8962
+#define ASUS_TUF_RTX_4080S_O16G_OC_GAMING_2             0x89C9
 #define ASUS_ROG_STRIX_RTX_4080S_016G_GAMING            0x8964
 #define ASUS_ROG_STRIX_RTX_4080S_16G_GAMING_WHITE       0x8969
 #define ASUS_ROG_STRIX_RTX_4080S_016G_GAMING_WHITE      0x8968
+#define ASUS_TUF_RTX_4090_O24G_OC_GAMING                0x889A
+#define ASUS_TUF_RTX_4090_O24G_GAMING                   0x889B
+#define ASUS_TUF_RTX_4090_O24G_GAMING_2                 0x88E2
+#define ASUS_TUF_RTX_4090_O24G_GAMING_3                 0x88E3
+#define ASUS_TUF_RTX_4090_O24G_OG_OC_GAMING             0x88E6
 #define ASUS_ROG_STRIX_LC_RTX_4090_O24G_GAMING          0x88E8
 #define ASUS_ROG_STRIX_RTX_4090_24G_GAMING              0x889D
 #define ASUS_ROG_STRIX_RTX_4090_O24G_GAMING             0x889C
 #define ASUS_ROG_STRIX_RTX_4090_O24G_GAMING_213S        0x88EF
 #define ASUS_ROG_STRIX_RTX_4090_24G_GAMING_88F0         0x88F0
 #define ASUS_ROG_STRIX_RTX_4090_024G_EVA_02             0x890C
-#define ASUS_ROG_STRIX_RTX_4090_O24G_GAMING_8932        0x8932
+#define ASUS_ROG_STRIX_RTX_4090_24G_GAMING_8932         0x8932
+#define ASUS_ROG_STRIX_RTX_4090_24G_GAMING_8933         0x8933
 #define ASUS_ROG_STRIX_RTX_4090_24G_GAMING_WHITE        0x88C4
+#define ASUS_ROG_STRIX_RTX_4090_24G_GAMING_WHITE_2      0x88F2
 #define ASUS_ROG_STRIX_RTX_4090_O24G_GAMING_WHITE       0x88C3
 #define ASUS_ROG_STRIX_RTX_4090_O24G_GAMING_WHITE_2     0x88F1
 #define ASUS_ROG_MATRIX_PLATINUM_RTX_4090_24G           0x8934
+#define ASUS_TUF_RTX_5070_O12G_GAMING                   0x89F2
+#define ASUS_TUF_RTX_5070TI_O16G_GAMING                 0x89F4
+#define ASUS_ROG_STRIX_RTX_5070TI_O16G_GAMING_OC        0x8A0D
+#define ASUS_TUF_RTX_5080_O16G_GAMING                   0x89D7
+#define ASUS_ROG_ASTRAL_RTX_5080_O16G_GAMING            0x89DE
+#define ASUS_ROG_ASTRAL_RTX_5080_O16G_GAMING_WHITE      0x8A2B
+#define ASUS_ROG_ASTRAL_RTX_5080_16G_GAMING             0x89DF
+#define ASUS_ROG_ASTRAL_RTX_5090_O32G_GAMING            0x89E3
+#define ASUS_ROG_ASTRAL_RTX_5090_O32G_GAMING_BTF        0x8A3C
+#define ASUS_ROG_ASTRAL_RTX_5090_O32G_GAMING_WHITE      0x8A2E
+#define ASUS_ROG_ASTRAL_LC_RTX_5090_O32G_GAMING         0x89EC
+#define ASUS_ROG_MATRIX_PLATINUM_RTX_5090_P32G          0x8A61
+#define ASUS_TUF_RTX_5090_O32G_GAMING                   0x89EE
+#define ASUS_TUF_RTX_5090_32G_GAMING                    0x89EF
 #define ASUS_AREZ_STRIX_VEGA56_08G_GAMING               0x0555
 #define ASUS_VEGA64_STRIX                               0x04C4
 #define ASUS_RX470_STRIX_O4G_GAMING                     0x04B0
@@ -368,6 +406,8 @@
 #define ASUS_TUF_RX_7800XT_O16G_WHITE_GAMING            0x0601
 #define ASUS_TUF_RX_7900XT_020G_GAMING                  0x05ED
 #define ASUS_TUF_RX_7900XTX_O24G_GAMING                 0x0506
+#define ASUS_TUF_RX_9070_016G_GAMING                    0x0614
+#define ASUS_TUF_RX_9070XT_016G_GAMING                  0x0613
 
 /*-----------------------------------------------------*\
 | Colorful Sub-Device IDs                               |
@@ -377,21 +417,22 @@
 #define COLORFUL_IGAME_RTX_3060_ADVANCED_OC_12G_LV      0x140A
 #define COLORFUL_IGAME_RTX_3060_ULTRAW_OC_12G           0x150A
 #define COLORFUL_IGAME_RTX_3060_ULTRAW_OC_12G_2         0x1501
-#define COLORFUL_IGAME_RTX_3060_TI_ADVANCED_OC          0x1401
+#define COLORFUL_IGAME_RTX_3060TI_ADVANCED_OC           0x1401
 #define COLORFUL_IGAME_RTX_3070_ADVANCED_OCV            0x140A
 #define COLORFUL_IGAME_RTX_3070_ADVANCED_OCV2           0x1401
 #define COLORFUL_IGAME_RTX_3070_ULTRAW_OC               0x150A
-#define COLORFUL_IGAME_RTX_3070_TI_ULTRAW_OC            0x1581
-#define COLORFUL_IGAME_RTX_3070_TI_ADVANCED_OCV2        0x1400
+#define COLORFUL_IGAME_RTX_3070TI_ULTRAW_OC             0x1581
+#define COLORFUL_IGAME_RTX_3070TI_ADVANCED_OCV2         0x1400
 #define COLORFUL_IGAME_RTX_3080_ADVANCED_OC_10G         0x1401
-#define COLORFUL_IGAME_RTX_3080_TI_ADVANCED_OCV2        0x1401
+#define COLORFUL_IGAME_RTX_3080TI_ADVANCED_OCV2         0x1401
 #define COLORFUL_IGAME_RTX_3080_ULTRAW_OC_10G           0x1501
 #define COLORFUL_IGAME_RTX_3080_ULTRAW_OC_10G_2         0x150A
 #define COLORFUL_IGAME_RTX_4070_VULCAN_OCV              0x1200
-#define COLORFUL_IGAME_RTX_4070_SUPER_ULTRA_W_OC_12GB   0x1500
+#define COLORFUL_IGAME_RTX_4070_SUPER_ULTRA_W_OC        0x1500
 #define COLORFUL_IGAME_RTX_4070S_ULTRAW_OCV             0x1500
-#define COLORFUL_IGAME_RTX_4070_TI_ADVANCED_OCV         0x1400
-#define COLORFUL_IGAME_RTX_4070_TI_SUPER_ADVANCED_OCV2  0x1400
+#define COLORFUL_IGAME_RTX_4070TI_ADVANCED_OCV          0x1400
+#define COLORFUL_IGAME_RTX_4070TI_SUPER_ADVANCED_OCV2   0x1400
+#define COLORFUL_IGAME_RTX_4070TI_SUPER_ULTRA_W         0x1500
 #define COLORFUL_IGAME_RTX_4080_ULTRAW_OCV              0x1500
 #define COLORFUL_IGAME_RTX_4080_ULTRAW_OCV2             0x1501
 #define COLORFUL_IGAME_RTX_4090_ADVANCED_OCV            0x1400
@@ -416,6 +457,7 @@
 #define EVGA_RTX2070_XC_BLACK_SUB_DEV                   0x2071
 #define EVGA_RTX2070_XC_GAMING_SUB_DEV                  0x2172
 #define EVGA_RTX2070_XC_OC_SUB_DEV                      0x2173
+#define EVGA_RTX2070_FTW3_ULTRA_OC_SUB_DEV              0x2277
 #define EVGA_RTX2070S_BLACK_SUB_DEV                     0x3071
 #define EVGA_RTX2070S_XC_GAMING_SUB_DEV                 0x3172
 #define EVGA_RTX2070S_XC_ULTRA_SUB_DEV                  0x3173
@@ -429,6 +471,7 @@
 #define EVGA_RTX2080_XC_HYBRID_GAMING_SUB_DEV           0x2184
 #define EVGA_RTX2080S_XC_GAMING_SUB_DEV                 0x3182
 #define EVGA_RTX2080S_XC_ULTRA_SUB_DEV                  0x3183
+#define EVGA_RTX2080S_XC_HYBRID_SUB_DEV                 0x3188
 #define EVGA_RTX2080S_FTW3_ULTRA_SUB_DEV                0x3287
 #define EVGA_RTX2080S_FTW3_HYBRID_OC_SUB_DEV            0x3288
 #define EVGA_RTX2080S_FTW3_ULTRA_HC_SUB_DEV             0x3289
@@ -437,6 +480,7 @@
 #define EVGA_RTX2080TI_XC_HYBRID_GAMING_SUB_DEV         0x2384
 #define EVGA_RTX2080TI_XC_HYDRO_COPPER_SUB_DEV          0x2389
 #define EVGA_RTX2080TI_FTW3_ULTRA_SUB_DEV               0x2487
+#define EVGA_RTX2080TI_FTW3_ULTRA_HYDRO_COPPER_SUB_DEV  0x2489
 #define EVGA_RTX3060TI_FTW3_GAMING_SUB_DEV              0x3665
 #define EVGA_RTX3060TI_FTW3_ULTRA_SUB_DEV               0x3667
 #define EVGA_RTX3060TI_FTW3_ULTRA_KL_SUB_DEV            0x4667
@@ -448,6 +492,7 @@
 #define EVGA_RTX3070_XC3_ULTRA_GAMING_LHR_SUB_DEV       0x4455
 #define EVGA_RTX3070_FTW3_ULTRA_SUB_DEV                 0x3767
 #define EVGA_RTX3070_FTW3_ULTRA_LHR_SUB_DEV             0x4767
+#define EVGA_RTX3070_FTW3_ULTRA_LHR_ALT_SUB_DEV         0x4467
 #define EVGA_RTX3070TI_XC3_GAMING_SUB_DEV               0x3783
 #define EVGA_RTX3070TI_XC3_ULTRA_SUB_DEV                0x3785
 #define EVGA_RTX3070TI_XC3_ULTRA_V2_SUB_DEV             0x3485
@@ -496,14 +541,16 @@
 #define EVGA_RTX3090TI_FTW3_BLACK_SUB_DEV               0x4981
 #define EVGA_RTX3090TI_FTW3_GAMING_SUB_DEV              0x4983
 #define EVGA_RTX3090TI_FTW3_ULTRA_GAMING_SUB_DEV        0x4985
+#define EVGA_RTX3090TI_FTW3_ULTRA_HYBRID_GAMING_SUB_DEV 0x4988
 
 /*-----------------------------------------------------*\
 | Gainward Sub-Device IDs                               |
 \*-----------------------------------------------------*/
 #define GAINWARD_GTX_1080_PHOENIX                       0x1B80
-#define GAINWARD_GTX_1080_TI_PHOENIX                    0x1B06
+#define GAINWARD_GTX_1080TI_PHOENIX                     0x1B06
 #define GAINWARD_RTX3050_SUB_DEV                        0x2507
 #define GAINWARD_RTX_3070_PHANTOM                       0xF279
+#define GAINWARD_RTX_3090TI_PHANTOM                     0xF295
 #define GAINWARD_RTX_4070_GHOST_SUB_DEV                 0xF303
 
 /*-----------------------------------------------------*\
@@ -514,7 +561,9 @@
 #define GALAX_RTX_2070S_EX_GAMER_BLACK_SUB_DEV          0x139F
 #define KFA2_RTX_2080_EX_OC_SUB_DEV                     0x12B0
 #define KFA2_RTX_2080_SUPER_EX_OC_SUB_DEV               0x13A1
-#define KFA2_RTX_2080_TI_EX_OC_SUB_DEV                  0x1323
+#define KFA2_RTX_2080TI_EX_OC_SUB_DEV                   0x1323
+#define GALAX_RTX_3080_SG_SUB_DEV                       0x1455
+#define GALAX_RTX_5070TI_EX_OC_SUB_DEV                  0x205C
 
 /*-----------------------------------------------------*\
 | Gigabyte (Aorus) Sub-Device IDs                       |
@@ -566,7 +615,7 @@
 #define GIGABYTE_RTX2070S_GAMING_OC_3X_SUB_DEV          0x4008
 #define GIGABYTE_RTX2070S_GAMING_OC_3X_WHITE_SUB_DEV    0x400D
 #define GIGABYTE_RTX2080_A_GAMING_OC_SUB_DEV            0x37A7
-#define GIGABYTE_RTX2080_TI_GAMING_OC_SUB_DEV           0x37A9
+#define GIGABYTE_RTX2080TI_GAMING_OC_SUB_DEV            0x37A9
 #define GIGABYTE_RTX2080_GAMING_OC_SUB_DEV              0x37D6
 #define GIGABYTE_AORUS_RTX2080_SUB_DEV_H                0x37B2
 #define GIGABYTE_AORUS_RTX2080_SUB_DEV_P                0x37B3
@@ -624,15 +673,19 @@
 #define GIGABYTE_RTX4060TI_GAMING_OC_16G_SUB_DEV        0x4112
 #define GIGABYTE_RTX4070_GAMING_OC_12G                  0x40C6
 #define GIGABYTE_RTX4070_GAMING_OC_12G_V2               0x412B
+#define GIGABYTE_RTX4070_AERO_OC_12G_SUB_DEV            0x40E6
 #define GIGABYTE_RTX4070S_GAMING_OC_12G                 0x4138
 #define GIGABYTE_RTX4070S_AERO_OC_12G                   0x4139
 #define GIGABYTE_RTX4070S_EAGLE_OC_ICE_12G              0x4148
 #define GIGABYTE_RTX4070TI_GAMING_12G                   0x40DF
 #define GIGABYTE_RTX4070TI_GAMING_OC_12G                0x40C6
+#define GIGABYTE_RTX4070TI_EAGLE_SUB_DEV                0x40D2
 #define GIGABYTE_RTX4070TI_EAGLE_OC_SUB_DEV             0x40CA
+#define GIGABYTE_RTX4070_EAGLE_OC_SUB_DEV               0x40ED
 #define GIGABYTE_RTX4070TI_EAGLE_OC_V2_SUB_DEV          0x40EC
 #define GIGABYTE_RTX4070TI_GAMING_OC_12G_SUB_DEV2       0x4100
 #define GIGABYTE_RTX4070TI_MASTER_12G                   0x40BB
+#define GIGABYTE_RTX4070TI_ELITE_12G                    0x40C9
 #define GIGABYTE_RTX4070TIS_EAGLE_OC_16G_SUB_DEV        0x413E
 #define GIGABYTE_RTX4070TIS_GAMING_OC_16G_SUB_DEV       0x413C
 #define GIGABYTE_RTX4080_AERO_OC_SUB_DEV                0x40C5
@@ -644,7 +697,41 @@
 #define GIGABYTE_RTX4090_AERO_OC_24G_SUB_DEV            0x40E4
 #define GIGABYTE_RTX4090_GAMING_OC_24G_SUB_DEV          0x40BF
 #define GIGABYTE_AORUS_RTX4090_MASTER_24G_SUB_DEV       0x40C0
+#define GIGABYTE_RX7600XT_GAMING_OC_16G_SUB_DEV         0x2418
+#define GIGABYTE_RX7700XT_GAMING_OC_SUB_DEV             0x2414
 #define GIGABYTE_RX7800XT_GAMING_OC_16G_SUB_DEV         0x2413
+#define GIGABYTE_RTX5060TI_GAMING_OC_16G_SUB_DEV        0x4191
+#define GIGABYTE_RTX5070_AERO_OC_12G_SUB_DEV            0x4184
+#define GIGABYTE_RTX5070_EAGLE_OC_12G_SUB_DEV           0x417D
+#define GIGABYTE_RTX5070_GAMING_OC_12G_SUB_DEV          0x4174
+#define GIGABYTE_RTX5070TI_EAGLE_OC_16G_SUB_DEV         0x4180
+#define GIGABYTE_RTX5070TI_EAGLE_OC_ICE_16G_SUB_DEV     0x4182
+#define GIGABYTE_RTX5070TI_AERO_OC_16G_SUB_DEV          0x417F
+#define GIGABYTE_RTX5070TI_GAMING_OC_16G_SUB_DEV        0x4181
+#define GIGABYTE_RTX5080_AERO_OC_16G_SUB_DEV            0x4179
+#define GIGABYTE_RTX5080_GAMING_OC_16G_SUB_DEV          0x4176
+#define GIGABYTE_AORUS_RTX5080_XTREME_WATERFORCE_16G_SUB_DEV 0x418A
+#define GIGABYTE_RTX5080_XTREME_WATERFORCE_16G_SUB_DEV  0x418B
+#define GIGABYTE_RTX5090_GAMING_OC_32G_SUB_DEV          0x416F
+#define GIGABYTE_AORUS_RTX5090_MASTER_32G_SUB_DEV       0x416E
+#define GIGABYTE_AORUS_RTX5090_MASTER_ICE_32G_SUB_DEV   0x4199
+#define GIGABYTE_AORUS_RTX5090D_MASTER_32G_SUB_DEV      0x4188
+#define GIGABYTE_RTX5090_XTREME_WATERFORCE_32G_SUB_DEV1 0x4171
+#define GIGABYTE_RTX5090_XTREME_WATERFORCE_32G_SUB_DEV2 0x4172
+#define GIGABYTE_RX6700XT_GAMING_OC_12G_SUB_DEV         0x232D
+#define GIGABYTE_AORUS_RX_6750_XT_ELITE_12G_SUB_DEV     0x2407
+#define GIGABYTE_RX6900XT_XTREME_WATERFORCE_WB_SUB_DEV  0x2333
+#define GIGABYTE_RX6900XT_GAMING_OC_SUB_DEV             0x232C
+#define GIGABYTE_RX9060XT_GAMING_16G_SUB_DEV            0x2434
+#define GIGABYTE_RX9060XT_GAMING_OC_16G_SUB_DEV         0x2429
+#define GIGABYTE_AORUS_RX9070XT_ELITE_16G_SUB_DEV       0x2426
+#define GIGABYTE_RX9070XT_GAMING_OC_16G_SUB_DEV         0x2424
+#define GIGABYTE_RX9070_GAMING_OC_16G_SUB_DEV           0x2425
+#define GIGABYTE_RX9070XT_GAMING_16G_SUB_DEV            0x2431
+#define GIGABYTE_RX7900GRE_GAMING_OC_16G_SUB_DEV        0x2410
+#define GIGABYTE_RX7900XT_GAMING_OC_20G_SUB_DEV         0x240C
+#define GIGABYTE_RX7600_GAMING_OC_8G_SUB_DEV            0x240B
+#define GIGABYTE_RX7600_GAMING_OC_8G_SUB_DEV2           0x242B
 
 /*-----------------------------------------------------*\
 | MSI Sub-Device IDs                                    |
@@ -725,6 +812,15 @@
 #define MSI_RTX4090_GAMING_X_TRIO_SUB_DEV               0x5103
 #define MSI_RTX4090_SUPRIM_LIQUID_X_SUB_DEV             0x5104
 #define MSI_RTX4090_SUPRIM_X_SUB_DEV                    0x5102
+#define MSI_RTX5070TI_GAMING_TRIO_SUB_DEV               0x5315
+#define MSI_RTX5080_GAMING_TRIO_OC_SUB_DEV              0x5315
+#define MSI_RTX5080_VANGUARD_SOC_SUB_DEV                0x5314
+#define MSI_RTX5080_SUPRIM_SOC_SUB_DEV                  0x5313
+#define MSI_RTX5090_GAMING_TRIO_SUB_DEV                 0x5303
+#define MSI_RTX5090_VANGUARD_SOC_SUB_DEV                0x5302
+#define MSI_RTX5090_SUPRIM_SOC_SUB_DEV                  0x5301
+#define MSI_RTX5090_SUPRIM_LIQUID_SOC_SUB_DEV           0x5300
+#define MSI_RX5600XT_GAMING_X_SUB_DEV                   0xC810
 #define MSI_RX6600XT_GAMING_X_SUB_DEV                   0x5020
 #define MSI_RX6650XT_GAMING_X_SUB_DEV                   0x5026
 #define MSI_RX6700XT_GAMING_X_SUB_DEV                   0x3981
@@ -735,6 +831,8 @@
 #define MSI_RX6800XT_GAMING_Z_TRIO_SUB_DEV              0x3953
 #define MSI_RX6900XT_GAMING_X_TRIO_SUB_DEV              0x3952
 #define MSI_RX6950XT_GAMING_X_TRIO_SUB_DEV              0x3955
+#define MSI_RX7900XTX_GAMING_X_TRIO_SUB_DEV             0x5200
+#define MSI_RX7900XT_GAMING_TRIO_CLASSIC_SUB_DEV        0x5201
 
 /*-----------------------------------------------------*\
 | PNY Sub-Device IDs                                    |
@@ -757,9 +855,13 @@
 #define PNY_RTX_4080_XLR8_VERTO_SUB_DEV                 0x13BB
 #define PNY_RTX_4080_XLR8_VERTO_EPIC_X_SUB_DEV          0x13BC
 #define PNY_RTX_4080S_XLR8_VERTO_SUB_DEV                0x1418
+#define PNY_RTX_4090_XLR8_VERTO_EPIC_X_SUB_DEV          0x13AD
 #define PNY_RTX_4090_XLR8_VERTO_SUB_DEV                 0x13AE
 #define PNY_RTX_4090_VERTO_EPIC_X_SUB_DEV               0x13D8
 #define PNY_RTX_4090_VERTO_EPIC_X_OC_SUB_DEV            0x13D9
+#define PNY_RTX_5070TI_ARGB_EPIC_X_OC_SUB_DEV           0x143A
+#define PNY_RTX_5080_ARGB_EPIC_X_OC_SUB_DEV             0x1435
+#define PNY_RTX_5090_ARGB_EPIC_X_OC_SUB_DEV             0x1446
 
 /*-----------------------------------------------------*\
 | Palit Sub-Device IDs                                  |
@@ -769,6 +871,7 @@
 #define PALIT_RTX3060TI_SUB_DEV                         0x2486
 #define PALIT_RTX3070_SUB_DEV                           0x2484
 #define PALIT_RTX3070_LHR_SUB_DEV                       0x2488
+#define PALIT_RTX3070_GAMEROCK_SUB_DEV                  0xF278
 #define PALIT_RTX3070TI_GAMING_PRO_SUB_DEV              0x2482
 #define PALIT_RTX3070TI_SUB_DEV                         0xF278
 #define PALIT_RTX3080_SUB_DEV                           0x2206
@@ -786,6 +889,32 @@
 #define PALIT_RTX4070TI_GAMEROCK_SUB_DEV                0xF294
 #define PALIT_RTX4080_GAMINGPRO_SUB_DEV                 0xF298
 #define PALIT_RTX4090_GAMEROCK_SUB_DEV                  0xF296
+#define PALIT_RTX5060TI_WHITE_OC_16G_SUB_DEV            0xF330
+#define PALIT_RTX5070_GAMINGPRO_SUB_DEV                 0xF324
+#define PALIT_RTX5070TI_GAMEROCK_SUB_DEV                0xF320
+#define PALIT_RTX5070TI_GAMINGPRO_SUB_DEV               0xF322
+#define PALIT_RTX5080_GAMEROCK_SUB_DEV                  0xF320
+#define PALIT_RTX5080_GAMINGPRO_SUB_DEV                 0xF322
+#define PALIT_RTX5090_GAMEROCK_SUB_DEV                  0xF318
+
+/*-----------------------------------------------------*\
+| PowerColor Sub-Device IDs                             |
+\*-----------------------------------------------------*/
+#define POWERCOLOR_RED_DEVIL_RX5700XT_SUB_DEV           0x2398
+#define POWERCOLOR_RED_DEVIL_RX5700_SUB_DEV             0x2399
+
+#define POWERCOLOR_RED_DEVIL_RX6600XT_SUB_DEV           0x2412
+#define POWERCOLOR_RED_DEVIL_RX6700XT_SUB_DEV           0x2409
+#define POWERCOLOR_RED_DEVIL_RX6800_SUB_DEV             0x2407
+#define POWERCOLOR_RED_DEVIL_RX6800XT_SUB_DEV           0x2406
+#define POWERCOLOR_RED_DEVIL_RX6900XT_SUB_DEV           0x2408
+#define POWERCOLOR_RED_DEVIL_RX6900XT_ULTIMATE_SUB_DEV  0x2414
+
+#define POWERCOLOR_RED_DEVIL_RX6650XT_SUB_DEV           0x2418
+#define POWERCOLOR_RED_DEVIL_RX6750XT_SUB_DEV           0x2419
+#define POWERCOLOR_RED_DEVIL_RX6950XT_SUB_DEV           0x2420
+
+#define POWERCOLOR_RED_DEVIL_RX9070XT_SUB_DEV           0x2435
 
 /*-----------------------------------------------------*\
 | Sapphire Sub-Device IDs                               |
@@ -808,11 +937,17 @@
 #define SAPPHIRE_NAVI21_6900XT_TOXIC_AC_SUB_DEV         0x440F
 #define SAPPHIRE_NAVI21_6950XT_TOXIC_AC_SUB_DEV         0xD440
 #define SAPPHIRE_NAVI21_6950XT_NITRO_PLUS_SUB_DEV       0x441D
+#define SAPPHIRE_NAVI21_6950XT_NITRO_PLUS_PURE_SUB_DEV  0x440D
 #define SAPPHIRE_NAVI21_TOXIC_SUB_DEV                   0xF440
 #define SAPPHIRE_NAVI21_TOXIC_SUB_DEV1                  0xF441
 #define SAPPHIRE_NAVI31_NITRO_PLUS_SUB_DEV              0xE471
+#define SAPPHIRE_NAVI48_NITRO_PLUS_SUB_DEV              0xE489
+#define SAPPHIRE_NAVI48_NITRO_PLUS_SUB_DEV1             0xE493
+#define SAPPHIRE_NAVI48_PURE_SUB_DEV                    0x4499
+#define SAPPHIRE_NAVI48_PURE_XT_SUB_DEV                 0x3490
 #define SAPPHIRE_NAVI31_GRE_NITRO_PLUS_SUB_DEV          0xE475
-#define SAPPHIRE_NAVI32_NITRO_PLUS_SUB_DEV              0xD475
+#define SAPPHIRE_NAVI32_7800XT_NITRO_PLUS_SUB_DEV       0xD475
+#define SAPPHIRE_NAVI32_7700XT_NITRO_PLUS_SUB_DEV       0xF475
 
 /*-----------------------------------------------------*\
 | Zotac Sub-Device IDs                                  |
@@ -820,6 +955,7 @@
 #define ZOTAC_RTX2060S_AMP_SUB_DEV                      0x5511
 #define ZOTAC_RTX2070S_GAMING_SUB_DEV                   0x7500
 #define ZOTAC_RTX2080_AMP_SUB_DEV                       0x3500
+#define ZOTAC_RTX2080_AMP_TI_SUB_DEV                    0x1503
 #define ZOTAC_RTX2080S_SUB_DEV                          0x9500
 #define ZOTAC_RTX3070TI_SUB_DEV                         0xC612
 #define ZOTAC_RTX3070TI_TRINITY_SUB_DEV                 0x1653
@@ -860,6 +996,7 @@
 
 #define IF_MOBO_SMBUS(ven, dev)                             \
     if((ven == 0) ||                                        \
+    ((ven == 0xFFFF) && (dev == 0xFFFF)) ||                 \
     ((ven == AMD_VEN) && (dev == AMD_FCH_SMBUS_DEV)) ||     \
     ((ven == INTEL_VEN) && (dev == INTEL_ICH10_SMBUS_DEV)) || \
     ((ven == INTEL_VEN) && (dev == INTEL_SUNRISE_POINT_H_SMBUS_DEV)) || \

@@ -6,7 +6,7 @@
 |   Cheerpipe                                   20 Mar 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -30,7 +30,8 @@ enum
 enum
 {
     LOGITECH_G915_ZONE_FRAME_TYPE_LITTLE    = 0x1F,
-    LOGITECH_G915_ZONE_FRAME_TYPE_BIG       = 0x6F
+    LOGITECH_G915_ZONE_FRAME_TYPE_BIG       = 0x6F,
+    LOGITECH_G915_ZONE_FRAME_TYPE_MODE      = 0x1E
 };
 
 enum
@@ -82,10 +83,12 @@ enum
 class LogitechG915Controller
 {
 public:
-    LogitechG915Controller(hid_device* dev_handle, bool wired);
+    LogitechG915Controller(hid_device* dev_handle, bool wired, std::string dev_name);
     ~LogitechG915Controller();
 
+    std::string GetNameString();
     std::string GetSerialString();
+
     void        Commit();
     void        InitializeDirect();
     void        InitializeModeSet();
@@ -93,7 +96,8 @@ public:
     void        SetDirect
                     (
                     unsigned char       frame_type,
-                    unsigned char *     frame_data
+                    unsigned char *     frame_data,
+                    size_t              length
                     );
     void        SendSingleLed
                     (
@@ -113,17 +117,19 @@ public:
                     );
 
 private:
-    hid_device*   dev_handle;
-    unsigned char feature_4522_idx;
-    unsigned char device_index;
-    unsigned char feature_8040_idx;
-    unsigned char feature_8071_idx;
-    unsigned char feature_8081_idx;
+    hid_device*     dev_handle;
+    unsigned char   feature_4522_idx;
+    unsigned char   device_index;
+    unsigned char   feature_8040_idx;
+    unsigned char   feature_8071_idx;
+    unsigned char   feature_8081_idx;
+    std::string     name;
 
     void        SendDirectFrame
                     (
                     unsigned char       frame_type,
-                    unsigned char *     frame_data
+                    unsigned char *     frame_data,
+                    size_t              length
                     );
 
     void        SendMode

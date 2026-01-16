@@ -7,7 +7,7 @@
 |   Fabian R (kderazorback)                     11 Aug 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -28,7 +28,6 @@ public:
     void UpdateZoneLEDs(int zone);
     void UpdateSegmentLEDs(int zone, int subchannel);
     void UpdateSingleLED(int led);
-    void SetCustomMode();
     void DeviceUpdateMode();
     void DeviceSaveMode();
 

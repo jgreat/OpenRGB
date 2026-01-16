@@ -6,7 +6,7 @@
 |   Martin Hartl (inlart)                       04 Apr 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
@@ -32,10 +32,11 @@ static RGBColor ToLogoColor(RGBColor rgb)
     return ToRGBColor(RGBGetGValue(rgb), RGBGetRValue(rgb), RGBGetBValue(rgb));
 }
 
-NZXTKrakenController::NZXTKrakenController(hid_device* dev_handle, const char* path)
+NZXTKrakenController::NZXTKrakenController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     /*-----------------------------------------------------*\
     | Get the firmware version                              |
@@ -56,6 +57,11 @@ std::string NZXTKrakenController::GetFirmwareVersion()
 std::string NZXTKrakenController::GetLocation()
 {
     return("HID: " + location);
+}
+
+std::string NZXTKrakenController::GetName()
+{
+    return(name);
 }
 
 std::string NZXTKrakenController::GetSerialString()

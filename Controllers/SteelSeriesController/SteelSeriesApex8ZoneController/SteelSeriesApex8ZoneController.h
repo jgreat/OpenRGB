@@ -7,7 +7,7 @@
 |   Paul K. Gerke                               27 Oct 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -25,7 +25,7 @@
 class SteelSeriesApex8ZoneController : public SteelSeriesApex3Controller
 {
 public:
-    SteelSeriesApex8ZoneController(hid_device *dev_handle, const char *path);
+    SteelSeriesApex8ZoneController(hid_device *dev_handle, const char *path, std::string dev_name);
     ~SteelSeriesApex8ZoneController();
 
     void        SetColor(std::vector<RGBColor> colors, uint8_t mode, uint8_t brightness);

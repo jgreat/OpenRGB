@@ -6,7 +6,7 @@
 |   Michael Losert                              27 Oct 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <algorithm>
@@ -16,9 +16,10 @@
 #include "LianLiGAIITrinityController.h"
 #include "StringUtils.h"
 
-LianLiGAIITrinityController::LianLiGAIITrinityController(hid_device* dev_handle)
+LianLiGAIITrinityController::LianLiGAIITrinityController(hid_device* dev_handle, char* path)
 {
-    dev = dev_handle;
+    dev         = dev_handle;
+    location    = path;
 }
 
 LianLiGAIITrinityController::~LianLiGAIITrinityController()
@@ -27,6 +28,11 @@ LianLiGAIITrinityController::~LianLiGAIITrinityController()
     {
         hid_close(dev);
     }
+}
+
+std::string LianLiGAIITrinityController::GetLocation()
+{
+    return("HID: " + location);
 }
 
 LianLiGAIITrinityController::GAII_Info LianLiGAIITrinityController::GetControllerInfo()

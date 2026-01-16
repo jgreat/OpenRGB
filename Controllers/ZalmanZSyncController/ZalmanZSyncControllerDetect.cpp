@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                30 Jan 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <hidapi.h>
@@ -31,9 +31,8 @@ void DetectZalmanZSyncControllers(hid_device_info* info, const std::string& name
 
     if(dev)
     {
-        ZalmanZSyncController*     controller     = new ZalmanZSyncController(dev, info->path);
+        ZalmanZSyncController*     controller     = new ZalmanZSyncController(dev, info->path, name);
         RGBController_ZalmanZSync* rgb_controller = new RGBController_ZalmanZSync(controller);
-        rgb_controller->name                      = name;
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }

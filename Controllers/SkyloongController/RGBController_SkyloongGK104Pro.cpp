@@ -6,7 +6,7 @@
 |   Givo (givowo)                               30 Jun 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBControllerKeyNames.h"
@@ -54,7 +54,7 @@ RGBController_SkyloongGK104Pro::RGBController_SkyloongGK104Pro(SkyloongGK104ProC
 {
     controller                  = controller_ptr;
 
-    name                        = "Skyloong GK104 Pro";
+    name                        = controller->GetDeviceName();
     vendor                      = "Skyloong";
     description                 = "Skyloong GK104 Pro Keyboard";
     location                    = controller->GetDeviceLocation();

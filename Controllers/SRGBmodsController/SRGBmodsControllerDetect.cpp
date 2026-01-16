@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                21 Jul 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <hidapi.h>
@@ -46,17 +46,15 @@ void DetectSRGBmodsControllers(hid_device_info* info, const std::string& name)
         \*-------------------------------------------------------------------------*/
         if(product_str == L"SRGBmods Pico LED Controller" || product_str == L"Pico LED Controller")
         {
-            SRGBmodsPicoController*     controller     = new SRGBmodsPicoController(dev, info->path);
+            SRGBmodsPicoController*     controller     = new SRGBmodsPicoController(dev, info->path, name);
             RGBController_SRGBmodsPico* rgb_controller = new RGBController_SRGBmodsPico(controller);
-            rgb_controller->name                       = name;
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
         else if(product_str == L"LED Controller v1")
         {
-            SRGBmodsLEDControllerV1*               controller     = new SRGBmodsLEDControllerV1(dev, info->path);
+            SRGBmodsLEDControllerV1*               controller     = new SRGBmodsLEDControllerV1(dev, info->path, name);
             RGBController_SRGBmodsLEDControllerV1* rgb_controller = new RGBController_SRGBmodsLEDControllerV1(controller);
-            rgb_controller->name                                  = name;
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }

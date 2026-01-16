@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                11 Apr 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <string.h>
@@ -277,6 +277,13 @@ void RGBController_RazerAddressable::DeviceUpdateMode()
 {
     switch(modes[active_mode].value)
     {
+        case RAZER_ADDRESSABLE_MODE_DIRECT:
+            /*---------------------------------------------------------*\
+            | Controller does not preserve the LEDs for direct mode.    |
+            | We have to restore them.                                  |
+            \*---------------------------------------------------------*/
+            DeviceUpdateLEDs();
+            break;
         case RAZER_ADDRESSABLE_MODE_OFF:
             controller->SetModeOff();
             break;

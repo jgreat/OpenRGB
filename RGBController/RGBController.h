@@ -7,7 +7,7 @@
 |   Adam Honse (CalcProgrammer1)                02 Jun 2019 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -29,6 +29,8 @@ typedef unsigned int RGBColor;
 #define RGBGetBValue(rgb)   ((rgb >> 16) & 0x000000FF)
 
 #define ToRGBColor(r, g, b) ((RGBColor)((b << 16) | (g << 8) | (r)))
+
+#define RGBToBGRColor(rgb) ((rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb & 0xFF0000) >> 16)
 
 /*------------------------------------------------------------------*\
 | Mode Flags                                                         |
@@ -212,6 +214,8 @@ enum
     DEVICE_TYPE_MICROPHONE,
     DEVICE_TYPE_ACCESSORY,
     DEVICE_TYPE_KEYPAD,
+    DEVICE_TYPE_LAPTOP,
+    DEVICE_TYPE_MONITOR,
     DEVICE_TYPE_UNKNOWN,
 };
 

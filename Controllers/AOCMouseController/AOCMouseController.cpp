@@ -6,17 +6,18 @@
 |   Adam Honse (CalcProgrammer1)                20 Apr 2023 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "AOCMouseController.h"
 #include "StringUtils.h"
 
-AOCMouseController::AOCMouseController(hid_device* dev_handle, const char* path)
+AOCMouseController::AOCMouseController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 AOCMouseController::~AOCMouseController()
@@ -27,6 +28,11 @@ AOCMouseController::~AOCMouseController()
 std::string AOCMouseController::GetDeviceLocation()
 {
     return("HID " + location);
+}
+
+std::string AOCMouseController::GetDeviceName()
+{
+    return(name);
 }
 
 std::string AOCMouseController::GetSerialString()

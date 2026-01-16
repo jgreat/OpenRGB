@@ -6,16 +6,17 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      30 Oct 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "HYTEKeyboardController.h"
 
-HYTEKeyboardController::HYTEKeyboardController(hid_device* dev_handle, const char* path)
+HYTEKeyboardController::HYTEKeyboardController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 HYTEKeyboardController::~HYTEKeyboardController()
@@ -26,6 +27,11 @@ HYTEKeyboardController::~HYTEKeyboardController()
 std::string HYTEKeyboardController::GetDeviceLocation()
 {
     return("HID " + location);
+}
+
+std::string HYTEKeyboardController::GetDeviceName()
+{
+    return(name);
 }
 
 void HYTEKeyboardController::LEDStreaming(unsigned int zone, RGBColor* colors)

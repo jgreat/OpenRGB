@@ -6,17 +6,18 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      05 Sep 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "LuxaforController.h"
 #include "StringUtils.h"
 
-LuxaforController::LuxaforController(hid_device* dev_handle, const char* path)
+LuxaforController::LuxaforController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 LuxaforController::~LuxaforController()
@@ -27,6 +28,11 @@ LuxaforController::~LuxaforController()
 std::string LuxaforController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string LuxaforController::GetNameString()
+{
+    return(name);
 }
 
 std::string LuxaforController::GetSerialString()

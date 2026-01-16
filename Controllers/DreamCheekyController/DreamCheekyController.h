@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      06 Sep 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -17,10 +17,11 @@
 class DreamCheekyController
 {
 public:
-    DreamCheekyController(hid_device* dev_handle, const char* path);
+    DreamCheekyController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~DreamCheekyController();
 
     std::string GetDeviceLocation();
+    std::string GetNameString();
     std::string GetSerialString();
 
     void SetColor(unsigned char red, unsigned char grn, unsigned char blu);
@@ -28,4 +29,5 @@ public:
 private:
     hid_device* dev;
     std::string location;
+    std::string name;
 };

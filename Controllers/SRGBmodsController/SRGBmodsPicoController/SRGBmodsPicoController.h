@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                21 Jul 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -19,10 +19,11 @@
 class SRGBmodsPicoController
 {
 public:
-    SRGBmodsPicoController(hid_device* dev_handle, const char* path);
+    SRGBmodsPicoController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~SRGBmodsPicoController();
 
     std::string     GetLocationString();
+    std::string     GetNameString();
     std::string     GetSerialString();
 
     void            SetChannelLEDs(unsigned char channel, RGBColor * colors, unsigned int num_colors);
@@ -31,6 +32,7 @@ public:
 private:
     hid_device*             dev;
     std::string             location;
+    std::string             name;
     std::thread*            keepalive_thread;
     std::atomic<bool>       keepalive_thread_run;
     std::chrono::time_point<std::chrono::steady_clock> last_commit_time;

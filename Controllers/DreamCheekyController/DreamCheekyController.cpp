@@ -6,17 +6,18 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      06 Sep 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "DreamCheekyController.h"
 #include "StringUtils.h"
 
-DreamCheekyController::DreamCheekyController(hid_device* dev_handle, const char* path)
+DreamCheekyController::DreamCheekyController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     /*-----------------------------------------------------*\
     | The Dream Cheeky Webmail Notifier requires four       |
@@ -41,6 +42,11 @@ DreamCheekyController::~DreamCheekyController()
 std::string DreamCheekyController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string DreamCheekyController::GetNameString()
+{
+    return(name);
 }
 
 std::string DreamCheekyController::GetSerialString()

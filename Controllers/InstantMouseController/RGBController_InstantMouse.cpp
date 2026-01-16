@@ -6,7 +6,7 @@
 |   Morgan Guimard (morg)                       19 Jan 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_InstantMouse.h"
@@ -29,12 +29,12 @@
 RGBController_InstantMouse::RGBController_InstantMouse(InstantMouseController* controller_ptr)
 {
     controller                          = controller_ptr;
-    vendor                              = "Instant Microelectronics";
+
+    vendor                              = controller->GetNameString();
     type                                = DEVICE_TYPE_MOUSE;
     description                         = "Instant USB Gaming Mouse";
     location                            = controller->GetDeviceLocation();
     serial                              = controller->GetSerialString();
-    version                             = controller->GetFirmwareVersion();
 
     mode direct;
     direct.name                         = "Direct";

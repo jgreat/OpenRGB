@@ -6,7 +6,7 @@
 |   Moon_darker (Vaker)                         02 Feb 2022 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_Sinowealth1007.h"
@@ -35,14 +35,14 @@ static const char *led_names[] =
 
 RGBController_Sinowealth1007::RGBController_Sinowealth1007(SinowealthController1007* controller_ptr)
 {
-    controller  = controller_ptr;
+    controller                  = controller_ptr;
 
-    name        = "ZET Fury Pro Mouse Device";
-    vendor      = "ZET";
-    type        = DEVICE_TYPE_MOUSE;
-    description = "ZET Fury Pro Mouse Device";
-    location    = controller->GetLocation();
-    serial      = controller->GetSerialString();
+    name                        = controller->GetName();
+    vendor                      = "ZET";
+    type                        = DEVICE_TYPE_MOUSE;
+    description                 = "ZET Fury Pro Mouse Device";
+    location                    = controller->GetLocation();
+    serial                      = controller->GetSerialString();
 
     mode Custom;
     Custom.name                 = "Custom";

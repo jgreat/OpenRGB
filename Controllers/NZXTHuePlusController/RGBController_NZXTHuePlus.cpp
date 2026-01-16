@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      20 Jun 2019 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "RGBController_NZXTHuePlus.h"
@@ -212,7 +212,7 @@ void RGBController_HuePlus::SetupZones()
 
         if(first_run)
         {
-            zones[zone_idx].leds_count  = 0;
+            zones[zone_idx].leds_count  = controller->channel_leds[zone_idx];
         }
     }
 

@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                09 May 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
@@ -26,12 +26,16 @@
 #include <stdlib.h>
 #include <iostream>
 
-const char yes = 1;
-
 #ifdef WIN32
 #include <Windows.h>
 #else
 #include <unistd.h>
+#endif
+
+#ifdef __linux__
+const int yes = 1;
+#else
+const char yes = 1;
 #endif
 
 using namespace std::chrono_literals;
@@ -289,6 +293,11 @@ void NetworkServer::StartServer()
         }
 
         /*---------------------------------------------------------*\
+        | Set socket options - reuse addr                           |
+        \*---------------------------------------------------------*/
+        setsockopt(server_sock[socket_count], SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+
+        /*---------------------------------------------------------*\
         | Bind the server socket                                    |
         \*---------------------------------------------------------*/
         if(bind(server_sock[socket_count], res->ai_addr, res->ai_addrlen) == SOCKET_ERROR)
@@ -543,6 +552,13 @@ int NetworkServer::recv_select(SOCKET s, char *buf, int len, int flags)
         }
         else
         {
+        /*-------------------------------------------------*\
+        | Set QUICKACK socket option on Linux to improve    |
+        | performance                                       |
+        \*-------------------------------------------------*/
+#ifdef __linux__
+            setsockopt(s, IPPROTO_TCP, TCP_QUICKACK, &yes, sizeof(yes));
+#endif
             return(recv(s, buf, len, flags));
         }
     }
@@ -666,6 +682,10 @@ void NetworkServer::ListenThreadFunction(NetworkClientInfo * client_info)
                 }
 
                 ProcessRequest_ClientString(client_sock, header.pkt_size, data);
+                break;
+
+            case NET_PACKET_ID_REQUEST_RESCAN_DEVICES:
+                ProcessRequest_RescanDevices();
                 break;
 
             case NET_PACKET_ID_RGBCONTROLLER_RESIZEZONE:
@@ -1046,6 +1066,11 @@ void NetworkServer::ProcessRequest_ClientString(SOCKET client_sock, unsigned int
     ClientInfoChanged();
 }
 
+void NetworkServer::ProcessRequest_RescanDevices()
+{
+    ResourceManager::get()->RescanDevices();
+}
+
 void NetworkServer::SendReply_ControllerCount(SOCKET client_sock)
 {
     NetPacketHeader reply_hdr;
@@ -1055,8 +1080,10 @@ void NetworkServer::SendReply_ControllerCount(SOCKET client_sock)
 
     reply_data = (unsigned int)controllers.size();
 
+    send_in_progress.lock();
     send(client_sock, (const char *)&reply_hdr, sizeof(NetPacketHeader), 0);
     send(client_sock, (const char *)&reply_data, sizeof(unsigned int), 0);
+    send_in_progress.unlock();
 }
 
 void NetworkServer::SendReply_ControllerData(SOCKET client_sock, unsigned int dev_idx, unsigned int protocol_version)
@@ -1071,8 +1098,10 @@ void NetworkServer::SendReply_ControllerData(SOCKET client_sock, unsigned int de
 
         InitNetPacketHeader(&reply_hdr, dev_idx, NET_PACKET_ID_REQUEST_CONTROLLER_DATA, reply_size);
 
+        send_in_progress.lock();
         send(client_sock, (const char *)&reply_hdr, sizeof(NetPacketHeader), 0);
         send(client_sock, (const char *)reply_data, reply_size, 0);
+        send_in_progress.unlock();
 
         delete[] reply_data;
     }
@@ -1087,8 +1116,10 @@ void NetworkServer::SendReply_ProtocolVersion(SOCKET client_sock)
 
     reply_data = OPENRGB_SDK_PROTOCOL_VERSION;
 
+    send_in_progress.lock();
     send(client_sock, (const char *)&reply_hdr, sizeof(NetPacketHeader), 0);
     send(client_sock, (const char *)&reply_data, sizeof(unsigned int), 0);
+    send_in_progress.unlock();
 }
 
 void NetworkServer::SendRequest_DeviceListChanged(SOCKET client_sock)
@@ -1097,7 +1128,9 @@ void NetworkServer::SendRequest_DeviceListChanged(SOCKET client_sock)
 
     InitNetPacketHeader(&pkt_hdr, 0, NET_PACKET_ID_DEVICE_LIST_UPDATED, 0);
 
+    send_in_progress.lock();
     send(client_sock, (char *)&pkt_hdr, sizeof(NetPacketHeader), 0);
+    send_in_progress.unlock();
 }
 
 void NetworkServer::SendReply_ProfileList(SOCKET client_sock)
@@ -1115,8 +1148,10 @@ void NetworkServer::SendReply_ProfileList(SOCKET client_sock)
 
     InitNetPacketHeader(&reply_hdr, 0, NET_PACKET_ID_REQUEST_PROFILE_LIST, reply_size);
 
+    send_in_progress.lock();
     send(client_sock, (const char *)&reply_hdr, sizeof(NetPacketHeader), 0);
     send(client_sock, (const char *)reply_data, reply_size, 0);
+    send_in_progress.unlock();
 }
 
 void NetworkServer::SendReply_PluginList(SOCKET client_sock)
@@ -1213,8 +1248,10 @@ void NetworkServer::SendReply_PluginList(SOCKET client_sock)
 
     InitNetPacketHeader(&reply_hdr, 0, NET_PACKET_ID_REQUEST_PLUGIN_LIST, reply_size);
 
+    send_in_progress.lock();
     send(client_sock, (const char *)&reply_hdr, sizeof(NetPacketHeader), 0);
     send(client_sock, (const char *)data_buf, reply_size, 0);
+    send_in_progress.unlock();
 
     delete [] data_buf;
 }
@@ -1225,9 +1262,12 @@ void NetworkServer::SendReply_PluginSpecific(SOCKET client_sock, unsigned int pk
 
     InitNetPacketHeader(&reply_hdr, 0, NET_PACKET_ID_PLUGIN_SPECIFIC, data_size + sizeof(pkt_type));
 
+    send_in_progress.lock();
     send(client_sock, (const char *)&reply_hdr, sizeof(NetPacketHeader), 0);
     send(client_sock, (const char *)&pkt_type, sizeof(pkt_type), 0);
     send(client_sock, (const char *)data, data_size, 0);
+    send_in_progress.unlock();
+
     delete [] data;
 }
 

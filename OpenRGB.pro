@@ -65,6 +65,7 @@ message("VERSION_DEB: "$$VERSION_DEB)
 message("VERSION_WIX: "$$VERSION_WIX)
 message("VERSION_AUR: "$$VERSION_AUR)
 message("VERSION_RPM: "$$VERSION_RPM)
+message("QT_VERSION:  "$$QT_VERSION)
 #-----------------------------------------------------------------------------------------------#
 # Automatically generated build information                                                     #
 #-----------------------------------------------------------------------------------------------#
@@ -79,7 +80,7 @@ unix {
     GIT_BRANCH          = $$system(sh scripts/git-get-branch.sh)
 }
 else {
-    GIT_BRANCH          = $$system(pwsh scripts/git-get-branch.ps1)
+    GIT_BRANCH          = $$system(powershell -ExecutionPolicy Bypass -File scripts/git-get-branch.ps1)
 }
 
 message("GIT_BRANCH: "$$GIT_BRANCH)
@@ -143,8 +144,8 @@ INCLUDEPATH +=                                                                  
     $$GUI_INCLUDES                                                                              \
     dependencies/ColorWheel                                                                     \
     dependencies/CRCpp/                                                                         \
-    dependencies/hueplusplus-1.1.0/include                                                      \
-    dependencies/hueplusplus-1.1.0/include/hueplusplus                                          \
+    dependencies/hueplusplus-1.2.0/include                                                      \
+    dependencies/hueplusplus-1.2.0/include/hueplusplus                                          \
     dependencies/httplib                                                                        \
     dependencies/json/                                                                          \
     dependencies/mdns                                                                           \
@@ -163,14 +164,15 @@ INCLUDEPATH +=                                                                  
     RGBController/                                                                              \
     qt/                                                                                         \
     SPDAccessor/                                                                                \
-    SuspendResume/
+    SuspendResume/                                                                              \
+    dependencies/stb/
 
 HEADERS +=                                                                                      \
     $$GUI_H                                                                                     \
     $$CONTROLLER_H                                                                              \
     Colors.h                                                                                    \
     dependencies/ColorWheel/ColorWheel.h                                                        \
-    dependencies/json/json.hpp                                                                  \
+    dependencies/json/nlohmann/json.hpp                                                         \
     LogManager.h                                                                                \
     NetworkClient.h                                                                             \
     NetworkProtocol.h                                                                           \
@@ -196,8 +198,8 @@ HEADERS +=                                                                      
     scsiapi/scsiapi.h                                                                           \
     serial_port/find_usb_serial_port.h                                                          \
     serial_port/serial_port.h                                                                   \
-    StringUtils.h                                                                               \
     super_io/super_io.h                                                                         \
+    StringUtils.h                                                                               \
     SuspendResume/SuspendResume.h                                                               \
     AutoStart/AutoStart.h                                                                       \
     KeyboardLayoutManager/KeyboardLayoutManager.h                                               \
@@ -205,41 +207,42 @@ HEADERS +=                                                                      
     RGBController/RGBController_Dummy.h                                                         \
     RGBController/RGBControllerKeyNames.h                                                       \
     RGBController/RGBController_Network.h                                                       \
+    startup/startup.h                                                                           \
 
 SOURCES +=                                                                                      \
     $$GUI_CPP                                                                                   \
     $$CONTROLLER_CPP                                                                            \
     dependencies/ColorWheel/ColorWheel.cpp                                                      \
-    dependencies/hueplusplus-1.1.0/src/Action.cpp                                               \
-    dependencies/hueplusplus-1.1.0/src/APICache.cpp                                             \
-    dependencies/hueplusplus-1.1.0/src/BaseDevice.cpp                                           \
-    dependencies/hueplusplus-1.1.0/src/BaseHttpHandler.cpp                                      \
-    dependencies/hueplusplus-1.1.0/src/Bridge.cpp                                               \
-    dependencies/hueplusplus-1.1.0/src/BridgeConfig.cpp                                         \
-    dependencies/hueplusplus-1.1.0/src/CLIPSensors.cpp                                          \
-    dependencies/hueplusplus-1.1.0/src/ColorUnits.cpp                                           \
-    dependencies/hueplusplus-1.1.0/src/EntertainmentMode.cpp                                    \
-    dependencies/hueplusplus-1.1.0/src/ExtendedColorHueStrategy.cpp                             \
-    dependencies/hueplusplus-1.1.0/src/ExtendedColorTemperatureStrategy.cpp                     \
-    dependencies/hueplusplus-1.1.0/src/Group.cpp                                                \
-    dependencies/hueplusplus-1.1.0/src/HueCommandAPI.cpp                                        \
-    dependencies/hueplusplus-1.1.0/src/HueDeviceTypes.cpp                                       \
-    dependencies/hueplusplus-1.1.0/src/HueException.cpp                                         \
-    dependencies/hueplusplus-1.1.0/src/Light.cpp                                                \
-    dependencies/hueplusplus-1.1.0/src/ModelPictures.cpp                                        \
-    dependencies/hueplusplus-1.1.0/src/NewDeviceList.cpp                                        \
-    dependencies/hueplusplus-1.1.0/src/Scene.cpp                                                \
-    dependencies/hueplusplus-1.1.0/src/Schedule.cpp                                             \
-    dependencies/hueplusplus-1.1.0/src/Sensor.cpp                                               \
-    dependencies/hueplusplus-1.1.0/src/SimpleBrightnessStrategy.cpp                             \
-    dependencies/hueplusplus-1.1.0/src/SimpleColorHueStrategy.cpp                               \
-    dependencies/hueplusplus-1.1.0/src/SimpleColorTemperatureStrategy.cpp                       \
-    dependencies/hueplusplus-1.1.0/src/StateTransaction.cpp                                     \
-    dependencies/hueplusplus-1.1.0/src/TimePattern.cpp                                          \
-    dependencies/hueplusplus-1.1.0/src/UPnP.cpp                                                 \
-    dependencies/hueplusplus-1.1.0/src/Utils.cpp                                                \
-    dependencies/hueplusplus-1.1.0/src/ZLLSensors.cpp                                           \
-    main.cpp                                                                                    \
+    dependencies/hueplusplus-1.2.0/src/Action.cpp                                               \
+    dependencies/hueplusplus-1.2.0/src/APICache.cpp                                             \
+    dependencies/hueplusplus-1.2.0/src/BaseDevice.cpp                                           \
+    dependencies/hueplusplus-1.2.0/src/BaseHttpHandler.cpp                                      \
+    dependencies/hueplusplus-1.2.0/src/Bridge.cpp                                               \
+    dependencies/hueplusplus-1.2.0/src/BridgeConfig.cpp                                         \
+    dependencies/hueplusplus-1.2.0/src/CLIPSensors.cpp                                          \
+    dependencies/hueplusplus-1.2.0/src/ColorUnits.cpp                                           \
+    dependencies/hueplusplus-1.2.0/src/EntertainmentMode.cpp                                    \
+    dependencies/hueplusplus-1.2.0/src/ExtendedColorHueStrategy.cpp                             \
+    dependencies/hueplusplus-1.2.0/src/ExtendedColorTemperatureStrategy.cpp                     \
+    dependencies/hueplusplus-1.2.0/src/Group.cpp                                                \
+    dependencies/hueplusplus-1.2.0/src/HueCommandAPI.cpp                                        \
+    dependencies/hueplusplus-1.2.0/src/HueDeviceTypes.cpp                                       \
+    dependencies/hueplusplus-1.2.0/src/HueException.cpp                                         \
+    dependencies/hueplusplus-1.2.0/src/Light.cpp                                                \
+    dependencies/hueplusplus-1.2.0/src/ModelPictures.cpp                                        \
+    dependencies/hueplusplus-1.2.0/src/NewDeviceList.cpp                                        \
+    dependencies/hueplusplus-1.2.0/src/Scene.cpp                                                \
+    dependencies/hueplusplus-1.2.0/src/Schedule.cpp                                             \
+    dependencies/hueplusplus-1.2.0/src/Sensor.cpp                                               \
+    dependencies/hueplusplus-1.2.0/src/SimpleBrightnessStrategy.cpp                             \
+    dependencies/hueplusplus-1.2.0/src/SimpleColorHueStrategy.cpp                               \
+    dependencies/hueplusplus-1.2.0/src/SimpleColorTemperatureStrategy.cpp                       \
+    dependencies/hueplusplus-1.2.0/src/StateTransaction.cpp                                     \
+    dependencies/hueplusplus-1.2.0/src/TimePattern.cpp                                          \
+    dependencies/hueplusplus-1.2.0/src/UPnP.cpp                                                 \
+    dependencies/hueplusplus-1.2.0/src/Utils.cpp                                                \
+    dependencies/hueplusplus-1.2.0/src/ZLLSensors.cpp                                           \
+    startup/startup.cpp                                                                         \
     cli.cpp                                                                                     \
     dmiinfo/dmiinfo.cpp                                                                         \
     LogManager.cpp                                                                              \
@@ -263,7 +266,6 @@ SOURCES +=                                                                      
     net_port/net_port.cpp                                                                       \
     serial_port/serial_port.cpp                                                                 \
     StringUtils.cpp                                                                             \
-    super_io/super_io.cpp                                                                       \
     AutoStart/AutoStart.cpp                                                                     \
     KeyboardLayoutManager/KeyboardLayoutManager.cpp                                             \
     RGBController/RGBController.cpp                                                             \
@@ -299,6 +301,7 @@ unix {
 #       to add new translations relies on entries here in OpenRGB.pro                           #
 #-----------------------------------------------------------------------------------------------#
 TRANSLATIONS +=                                                                                 \
+    qt/i18n/OpenRGB_be_BY.ts                                                                    \
     qt/i18n/OpenRGB_de_DE.ts                                                                    \
     qt/i18n/OpenRGB_el_GR.ts                                                                    \
     qt/i18n/OpenRGB_en_US.ts                                                                    \
@@ -311,9 +314,11 @@ TRANSLATIONS +=                                                                 
     qt/i18n/OpenRGB_ja_JP.ts                                                                    \
     qt/i18n/OpenRGB_ko_KR.ts                                                                    \
     qt/i18n/OpenRGB_ms_MY.ts                                                                    \
+    qt/i18n/OpenRGB_nb_NO.ts                                                                    \
     qt/i18n/OpenRGB_pl_PL.ts                                                                    \
     qt/i18n/OpenRGB_pt_BR.ts                                                                    \
     qt/i18n/OpenRGB_ru_RU.ts                                                                    \
+    qt/i18n/OpenRGB_uk_UA.ts                                                                    \
     qt/i18n/OpenRGB_zh_CN.ts                                                                    \
     qt/i18n/OpenRGB_zh_TW.ts                                                                    \
 
@@ -324,123 +329,26 @@ win32:QMAKE_CXXFLAGS += /utf-8
 win32:INCLUDEPATH +=                                                                            \
     dependencies/display-library/include                                                        \
     dependencies/hidapi-win/include                                                             \
-    dependencies/winring0/include                                                               \
     dependencies/libusb-1.0.27/include                                                          \
-    dependencies/mbedtls-2.28.8/include                                                         \
+    dependencies/mbedtls-3.2.1/include                                                          \
     dependencies/NVFC                                                                           \
+    dependencies/PawnIO                                                                         \
+    i2c_smbus/Windows                                                                           \
     wmi/                                                                                        \
 
 win32:SOURCES += $$CONTROLLER_CPP_WINDOWS
 
 win32:SOURCES +=                                                                                \
-    dependencies/hueplusplus-1.1.0/src/WinHttpHandler.cpp                                       \
-    dependencies/mbedtls-2.28.8/library/aes.c                                                   \
-    dependencies/mbedtls-2.28.8/library/aesni.c                                                 \
-    dependencies/mbedtls-2.28.8/library/arc4.c                                                  \
-    dependencies/mbedtls-2.28.8/library/aria.c                                                  \
-    dependencies/mbedtls-2.28.8/library/asn1parse.c                                             \
-    dependencies/mbedtls-2.28.8/library/asn1write.c                                             \
-    dependencies/mbedtls-2.28.8/library/base64.c                                                \
-    dependencies/mbedtls-2.28.8/library/bignum.c                                                \
-    dependencies/mbedtls-2.28.8/library/blowfish.c                                              \
-    dependencies/mbedtls-2.28.8/library/camellia.c                                              \
-    dependencies/mbedtls-2.28.8/library/ccm.c                                                   \
-    dependencies/mbedtls-2.28.8/library/certs.c                                                 \
-    dependencies/mbedtls-2.28.8/library/chacha20.c                                              \
-    dependencies/mbedtls-2.28.8/library/chachapoly.c                                            \
-    dependencies/mbedtls-2.28.8/library/cipher.c                                                \
-    dependencies/mbedtls-2.28.8/library/cipher_wrap.c                                           \
-    dependencies/mbedtls-2.28.8/library/cmac.c                                                  \
-    dependencies/mbedtls-2.28.8/library/constant_time.c                                         \
-    dependencies/mbedtls-2.28.8/library/ctr_drbg.c                                              \
-    dependencies/mbedtls-2.28.8/library/debug.c                                                 \
-    dependencies/mbedtls-2.28.8/library/des.c                                                   \
-    dependencies/mbedtls-2.28.8/library/dhm.c                                                   \
-    dependencies/mbedtls-2.28.8/library/ecdh.c                                                  \
-    dependencies/mbedtls-2.28.8/library/ecdsa.c                                                 \
-    dependencies/mbedtls-2.28.8/library/ecjpake.c                                               \
-    dependencies/mbedtls-2.28.8/library/ecp.c                                                   \
-    dependencies/mbedtls-2.28.8/library/ecp_curves.c                                            \
-    dependencies/mbedtls-2.28.8/library/entropy.c                                               \
-    dependencies/mbedtls-2.28.8/library/entropy_poll.c                                          \
-    dependencies/mbedtls-2.28.8/library/error.c                                                 \
-    dependencies/mbedtls-2.28.8/library/gcm.c                                                   \
-    dependencies/mbedtls-2.28.8/library/havege.c                                                \
-    dependencies/mbedtls-2.28.8/library/hkdf.c                                                  \
-    dependencies/mbedtls-2.28.8/library/hmac_drbg.c                                             \
-    dependencies/mbedtls-2.28.8/library/md2.c                                                   \
-    dependencies/mbedtls-2.28.8/library/md4.c                                                   \
-    dependencies/mbedtls-2.28.8/library/md5.c                                                   \
-    dependencies/mbedtls-2.28.8/library/md.c                                                    \
-    dependencies/mbedtls-2.28.8/library/memory_buffer_alloc.c                                   \
-    dependencies/mbedtls-2.28.8/library/mps_reader.c                                            \
-    dependencies/mbedtls-2.28.8/library/mps_trace.c                                             \
-    dependencies/mbedtls-2.28.8/library/net_sockets.c                                           \
-    dependencies/mbedtls-2.28.8/library/nist_kw.c                                               \
-    dependencies/mbedtls-2.28.8/library/oid.c                                                   \
-    dependencies/mbedtls-2.28.8/library/padlock.c                                               \
-    dependencies/mbedtls-2.28.8/library/pem.c                                                   \
-    dependencies/mbedtls-2.28.8/library/pk.c                                                    \
-    dependencies/mbedtls-2.28.8/library/pkcs11.c                                                \
-    dependencies/mbedtls-2.28.8/library/pkcs12.c                                                \
-    dependencies/mbedtls-2.28.8/library/pkcs5.c                                                 \
-    dependencies/mbedtls-2.28.8/library/pkparse.c                                               \
-    dependencies/mbedtls-2.28.8/library/pk_wrap.c                                               \
-    dependencies/mbedtls-2.28.8/library/pkwrite.c                                               \
-    dependencies/mbedtls-2.28.8/library/platform.c                                              \
-    dependencies/mbedtls-2.28.8/library/platform_util.c                                         \
-    dependencies/mbedtls-2.28.8/library/poly1305.c                                              \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_aead.c                                       \
-    dependencies/mbedtls-2.28.8/library/psa_crypto.c                                            \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_cipher.c                                     \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_client.c                                     \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_driver_wrappers.c                            \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_ecp.c                                        \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_hash.c                                       \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_mac.c                                        \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_rsa.c                                        \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_se.c                                         \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_slot_management.c                            \
-    dependencies/mbedtls-2.28.8/library/psa_crypto_storage.c                                    \
-    dependencies/mbedtls-2.28.8/library/psa_its_file.c                                          \
-    dependencies/mbedtls-2.28.8/library/ripemd160.c                                             \
-    dependencies/mbedtls-2.28.8/library/rsa.c                                                   \
-    dependencies/mbedtls-2.28.8/library/rsa_internal.c                                          \
-    dependencies/mbedtls-2.28.8/library/sha1.c                                                  \
-    dependencies/mbedtls-2.28.8/library/sha256.c                                                \
-    dependencies/mbedtls-2.28.8/library/sha512.c                                                \
-    dependencies/mbedtls-2.28.8/library/ssl_cache.c                                             \
-    dependencies/mbedtls-2.28.8/library/ssl_ciphersuites.c                                      \
-    dependencies/mbedtls-2.28.8/library/ssl_cli.c                                               \
-    dependencies/mbedtls-2.28.8/library/ssl_cookie.c                                            \
-    dependencies/mbedtls-2.28.8/library/ssl_msg.c                                               \
-    dependencies/mbedtls-2.28.8/library/ssl_srv.c                                               \
-    dependencies/mbedtls-2.28.8/library/ssl_ticket.c                                            \
-    dependencies/mbedtls-2.28.8/library/ssl_tls13_keys.c                                        \
-    dependencies/mbedtls-2.28.8/library/ssl_tls.c                                               \
-    dependencies/mbedtls-2.28.8/library/threading.c                                             \
-    dependencies/mbedtls-2.28.8/library/timing.c                                                \
-    dependencies/mbedtls-2.28.8/library/version.c                                               \
-    dependencies/mbedtls-2.28.8/library/version_features.c                                      \
-    dependencies/mbedtls-2.28.8/library/x509.c                                                  \
-    dependencies/mbedtls-2.28.8/library/x509_create.c                                           \
-    dependencies/mbedtls-2.28.8/library/x509_crl.c                                              \
-    dependencies/mbedtls-2.28.8/library/x509_crt.c                                              \
-    dependencies/mbedtls-2.28.8/library/x509_csr.c                                              \
-    dependencies/mbedtls-2.28.8/library/x509write_crt.c                                         \
-    dependencies/mbedtls-2.28.8/library/x509write_csr.c                                         \
-    dependencies/mbedtls-2.28.8/library/xtea.c                                                  \
+    dependencies/hueplusplus-1.2.0/src/WinHttpHandler.cpp                                       \
     dependencies/NVFC/nvapi.cpp                                                                 \
-    i2c_smbus/i2c_smbus_amdadl.cpp                                                              \
-    i2c_smbus/i2c_smbus_i801.cpp                                                                \
-    i2c_smbus/i2c_smbus_nct6775.cpp                                                             \
-    i2c_smbus/i2c_smbus_nvapi.cpp                                                               \
-    i2c_smbus/i2c_smbus_piix4.cpp                                                               \
+    i2c_smbus/Windows/i2c_smbus_amdadl.cpp                                                      \
+    i2c_smbus/Windows/i2c_smbus_nvapi.cpp                                                       \
     scsiapi/scsiapi_windows.c                                                                   \
     serial_port/find_usb_serial_port_win.cpp                                                    \
     SuspendResume/SuspendResume_Windows.cpp                                                     \
     wmi/wmi.cpp                                                                                 \
     AutoStart/AutoStart-Windows.cpp                                                             \
+    startup/main_Windows.cpp                                                                    \
 
 win32:HEADERS += $$CONTROLLER_H_WINDOWS
 
@@ -448,32 +356,39 @@ win32:HEADERS +=                                                                
     dependencies/display-library/include/adl_defines.h                                          \
     dependencies/display-library/include/adl_sdk.h                                              \
     dependencies/display-library/include/adl_structures.h                                       \
-    dependencies/winring0/include/OlsApi.h                                                      \
     dependencies/NVFC/nvapi.h                                                                   \
-    i2c_smbus/i2c_smbus_i801.h                                                                  \
-    i2c_smbus/i2c_smbus_nct6775.h                                                               \
-    i2c_smbus/i2c_smbus_nvapi.h                                                                 \
-    i2c_smbus/i2c_smbus_piix4.h                                                                 \
+    dependencies/PawnIO/PawnIOLib.h                                                             \
+    i2c_smbus/Windows/i2c_smbus_amdadl.h                                                        \
+    i2c_smbus/Windows/i2c_smbus_nvapi.h                                                         \
+    i2c_smbus/Windows/i2c_smbus_pawnio.h                                                        \
     wmi/wmi.h                                                                                   \
     AutoStart/AutoStart-Windows.h                                                               \
     SuspendResume/SuspendResume_Windows.h                                                       \
 
 win32:contains(QMAKE_TARGET.arch, x86_64) {
+    win32:SOURCES +=                                                                            \
+        i2c_smbus/Windows/i2c_smbus_pawnio.cpp                                                  \
+        super_io/super_io_pawnio.cpp                                                            \
+
     LIBS +=                                                                                     \
         -lws2_32                                                                                \
         -liphlpapi                                                                              \
-        -L"$$PWD/dependencies/winring0/x64/" -lWinRing0x64                                      \
         -L"$$PWD/dependencies/libusb-1.0.27/VS2019/MS64/dll" -llibusb-1.0                       \
         -L"$$PWD/dependencies/hidapi-win/x64/" -lhidapi                                         \
+        -L"$$PWD/dependencies/mbedtls-3.2.1/lib/x64/" -lmbedcrypto -lmbedtls -lmbedx509         \
+        -L"$$PWD/dependencies/PawnIO/" -lPawnIOLib                                              \
 }
 
 win32:contains(QMAKE_TARGET.arch, x86) {
+    win32:SOURCES +=                                                                            \
+        super_io/super_io.cpp                                                                   \
+
     LIBS +=                                                                                     \
         -lws2_32                                                                                \
         -liphlpapi                                                                              \
-        -L"$$PWD/dependencies/winring0/Win32/" -lWinRing0                                       \
         -L"$$PWD/dependencies/libusb-1.0.27/VS2019/MS32/dll" -llibusb-1.0                       \
         -L"$$PWD/dependencies/hidapi-win/x86/" -lhidapi                                         \
+        -L"$$PWD/dependencies/mbedtls-3.2.1/lib/x86/" -lmbedcrypto -lmbedtls -lmbedx509         \
 }
 
 win32:DEFINES -=                                                                                \
@@ -489,6 +404,11 @@ win32:DEFINES +=                                                                
 
 win32:RC_ICONS +=                                                                               \
     qt/OpenRGB.ico
+
+win32:DISTFILES += \
+    dependencies/PawnIO/modules/SmbusPIIX4.bin                                                  \
+    dependencies/PawnIO/modules/SmbusI801.bin                                                   \
+    dependencies/PawnIO/modules/LpcIO.bin
 
 #-----------------------------------------------------------------------------------------------#
 # Windows GitLab CI Configuration                                                               #
@@ -511,10 +431,13 @@ win32:UI_DIR      = _intermediate_$$DESTDIR/.ui
 #-----------------------------------------------------------------------------------------------#
 
 win32:contains(QMAKE_TARGET.arch, x86_64) {
-    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/winring0/x64/WinRing0x64.dll                )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
-    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/winring0/x64/WinRing0x64.sys                )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/libusb-1.0.27/VS2019/MS64/dll/libusb-1.0.dll)\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/hidapi-win/x64/hidapi.dll                   )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
+    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/PawnIOLib.dll                        )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
+    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/SmbusPIIX4.bin               )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
+    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/SmbusI801.bin                )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
+    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/SmbusNCT6793.bin             )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
+    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/LpcIO.bin                    )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     first.depends = $(first) copydata
     export(first.depends)
     export(copydata.commands)
@@ -522,9 +445,6 @@ win32:contains(QMAKE_TARGET.arch, x86_64) {
 }
 
 win32:contains(QMAKE_TARGET.arch, x86) {
-    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/winring0/Win32/WinRing0.dll                 )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
-    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/winring0/Win32/WinRing0.sys                 )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
-    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/winring0/x64/WinRing0x64.sys                )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/libusb-1.0.27/VS2019/MS32/dll/libusb-1.0.dll)\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/hidapi-win/x86/hidapi.dll                   )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
 
@@ -549,18 +469,20 @@ contains(QMAKE_PLATFORM, linux) {
 
     HEADERS +=                                                                                  \
     dependencies/NVFC/nvapi.h                                                                   \
-    i2c_smbus/i2c_smbus_linux.h                                                                 \
+    i2c_smbus/Linux/i2c_smbus_linux.h                                                           \
     AutoStart/AutoStart-Linux.h                                                                 \
     SPDAccessor/EE1004Accessor_Linux.h                                                          \
     SPDAccessor/SPD5118Accessor_Linux.h                                                         \
     SuspendResume/SuspendResume_Linux_FreeBSD.h                                                 \
+    super_io/super_io.h                                                                         \
 
     INCLUDEPATH +=                                                                              \
     dependencies/NVFC                                                                           \
-    /usr/include/mbedtls2/                                                                      \
+    i2c_smbus/Linux                                                                             \
+    /usr/include/mbedtls/                                                                       \
 
     LIBS +=                                                                                     \
-    -L/usr/lib/mbedtls2/                                                                        \
+    -L/usr/lib/mbedtls/                                                                         \
     -lmbedx509                                                                                  \
     -lmbedtls                                                                                   \
     -lmbedcrypto                                                                                \
@@ -601,15 +523,17 @@ contains(QMAKE_PLATFORM, linux) {
     SOURCES += $$CONTROLLER_CPP_LINUX
 
     SOURCES +=                                                                                  \
-    dependencies/hueplusplus-1.1.0/src/LinHttpHandler.cpp                                       \
+    dependencies/hueplusplus-1.2.0/src/LinHttpHandler.cpp                                       \
     dependencies/NVFC/nvapi.cpp                                                                 \
-    i2c_smbus/i2c_smbus_linux.cpp                                                               \
+    i2c_smbus/Linux/i2c_smbus_linux.cpp                                                         \
     scsiapi/scsiapi_linux.c                                                                     \
     serial_port/find_usb_serial_port_linux.cpp                                                  \
     AutoStart/AutoStart-Linux.cpp                                                               \
     SPDAccessor/EE1004Accessor_Linux.cpp                                                        \
     SPDAccessor/SPD5118Accessor_Linux.cpp                                                       \
     SuspendResume/SuspendResume_Linux_FreeBSD.cpp                                               \
+    startup/main_FreeBSD_Linux_MacOS.cpp                                                        \
+    super_io/super_io.cpp                                                                       \
 
     #-------------------------------------------------------------------------------------------#
     # Set up install paths                                                                      #
@@ -664,7 +588,11 @@ contains(QMAKE_PLATFORM, linux) {
     icon.files+=qt/org.openrgb.OpenRGB.png
     metainfo.path=$$PREFIX/share/metainfo/
     metainfo.files+=qt/org.openrgb.OpenRGB.metainfo.xml
-    INSTALLS += target desktop icon metainfo udev_rules
+    systemd_service.path=$$PREFIX/lib/systemd/system/
+    systemd_service.files+=qt/openrgb.service
+    tmpfiles.path=$$PREFIX/lib/tmpfiles.d/
+    tmpfiles.files+=qt/openrgb.conf
+    INSTALLS += target desktop icon metainfo udev_rules systemd_service tmpfiles
 }
 
 #-----------------------------------------------------------------------------------------------#
@@ -683,6 +611,7 @@ contains(QMAKE_PLATFORM, freebsd) {
     HEADERS +=                                                                                  \
     AutoStart/AutoStart-FreeBSD.h                                                               \
     SuspendResume/SuspendResume_Linux_FreeBSD.h                                                 \
+    super_io/super_io.h                                                                         \
 
     HEADERS -=                                                                                  \
     Controllers/SeagateController/RGBController_Seagate.h                                       \
@@ -727,10 +656,12 @@ contains(QMAKE_PLATFORM, freebsd) {
     SOURCES += $$CONTROLLER_CPP_FREEBSD
 
     SOURCES +=                                                                                  \
-    dependencies/hueplusplus-1.1.0/src/LinHttpHandler.cpp                                       \
+    dependencies/hueplusplus-1.2.0/src/LinHttpHandler.cpp                                       \
     serial_port/find_usb_serial_port_linux.cpp                                                  \
     AutoStart/AutoStart-FreeBSD.cpp                                                             \
     SuspendResume/SuspendResume_Linux_FreeBSD.cpp                                               \
+    startup/main_FreeBSD_Linux_MacOS.cpp                                                        \
+    super_io/super_io.cpp                                                                       \
 
     SOURCES -=                                                                                  \
     Controllers/SeagateController/RGBController_Seagate.cpp                                     \
@@ -795,16 +726,17 @@ macx {
     HEADERS += $$CONTROLLER_H_MACOS
 
     SOURCES +=                                                                                  \
-    dependencies/hueplusplus-1.1.0/src/LinHttpHandler.cpp                                       \
+    dependencies/hueplusplus-1.2.0/src/LinHttpHandler.cpp                                       \
     serial_port/find_usb_serial_port_macos.cpp                                                  \
     AutoStart/AutoStart-MacOS.cpp                                                               \
     qt/macutils.mm                                                                              \
     SuspendResume/SuspendResume_MacOS.cpp                                                       \
+    startup/main_FreeBSD_Linux_MacOS.cpp                                                        \
 
     SOURCES += $$CONTROLLER_CPP_MACOS
 
-    # Use mbedtls v2 instead of latest
-    MBEDTLS_PREFIX = $$system(brew --prefix mbedtls@2)
+    # Use mbedtls
+    MBEDTLS_PREFIX = $$system(brew --prefix mbedtls)
 
     INCLUDEPATH +=                                                                              \
     $$MBEDTLS_PREFIX/include                                                                    \
@@ -832,6 +764,10 @@ macx:contains(QMAKE_HOST.arch, arm64) {
 
     SOURCES +=                                                                                  \
     scsiapi/scsiapi_macos.c                                                                     \
+    super_io/super_io.cpp                                                                       \
+
+    HEADERS +=                                                                                  \
+    super_io/super_io.h                                                                         \
 
     LIBS +=                                                                                     \
     -L/opt/homebrew/lib                                                                         \
@@ -843,20 +779,23 @@ macx:contains(QMAKE_HOST.arch, arm64) {
 macx:contains(QMAKE_HOST.arch, x86_64) {
     INCLUDEPATH +=                                                                              \
     dependencies/macUSPCIO                                                                      \
+    i2c_smbus/MacOS                                                                             \
     /usr/local/include                                                                          \
     /usr/local/homebrew/include                                                                 \
 
     SOURCES +=                                                                                  \
-    i2c_smbus/i2c_smbus_i801.cpp                                                                \
-    i2c_smbus/i2c_smbus_nct6775.cpp                                                             \
-    i2c_smbus/i2c_smbus_piix4.cpp                                                               \
+    i2c_smbus/MacOS/i2c_smbus_i801.cpp                                                          \
+    i2c_smbus/MacOS/i2c_smbus_nct6775.cpp                                                       \
+    i2c_smbus/MacOS/i2c_smbus_piix4.cpp                                                         \
     scsiapi/scsiapi_macos.c                                                                     \
+    super_io/super_io.cpp                                                                       \
 
     HEADERS +=                                                                                  \
     dependencies/macUSPCIO/macUSPCIOAccess.h                                                    \
-    i2c_smbus/i2c_smbus_i801.h                                                                  \
-    i2c_smbus/i2c_smbus_nct6775.h                                                               \
-    i2c_smbus/i2c_smbus_piix4.h                                                                 \
+    i2c_smbus/MacOS/i2c_smbus_i801.h                                                            \
+    i2c_smbus/MacOS/i2c_smbus_nct6775.h                                                         \
+    i2c_smbus/MacOS/i2c_smbus_piix4.h                                                           \
+    super_io/super_io.h                                                                         \
 
     LIBS +=                                                                                     \
     -L/usr/local/lib                                                                            \

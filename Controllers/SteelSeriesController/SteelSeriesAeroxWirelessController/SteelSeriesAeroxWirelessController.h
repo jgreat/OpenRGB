@@ -6,7 +6,7 @@
 |   Ensar S (esensar)                           09 Sep 2024 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -56,7 +56,7 @@ static const steelseries_mouse aerox_9 =
 class SteelSeriesAeroxWirelessController: public SteelSeriesMouseController
 {
 public:
-    SteelSeriesAeroxWirelessController(hid_device* dev_handle, steelseries_type proto_type, const char* path);
+    SteelSeriesAeroxWirelessController(hid_device* dev_handle, steelseries_type proto_type, const char* path, std::string dev_name);
     ~SteelSeriesAeroxWirelessController();
 
     std::string         GetFirmwareVersion() override;

@@ -4,7 +4,7 @@
 |   Driver for Corsair K55 RGB PRO XT keyboard              |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -16,10 +16,11 @@
 class CorsairK55RGBPROXTController
 {
 public:
-    CorsairK55RGBPROXTController(hid_device* dev_handle, const char* path);
+    CorsairK55RGBPROXTController(hid_device* dev_handle, const char* path, std::string dev_name);
     ~CorsairK55RGBPROXTController();
+
     std::string GetDeviceLocation();
-    std::string GetFirmwareString();
+    std::string GetNameString();
     std::string GetSerialString();
 
     void SetLEDs(std::vector<RGBColor> colors);
@@ -79,8 +80,8 @@ public:
 private:
     hid_device* dev;
 
-    std::string firmware_version;
     std::string location;
+    std::string name;
 
     void LightingControl();
 };

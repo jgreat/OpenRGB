@@ -6,7 +6,7 @@
 |   Florian Heilmann (FHeilmann)                12 Oct 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #pragma once
@@ -20,7 +20,7 @@
 class SteelSeriesApexMController : public SteelSeriesApexBaseController
 {
 public:
-    SteelSeriesApexMController(hid_device* dev_handle, steelseries_type type, const char* path);
+    SteelSeriesApexMController(hid_device* dev_handle, steelseries_type type, const char* path, std::string dev_name);
     ~SteelSeriesApexMController();
 
     void SetMode
@@ -32,7 +32,6 @@ public:
     void SetLEDsDirect(std::vector<RGBColor> colors);
 
 private:
-
     void EnableLEDControl();
     void SelectProfile
         (

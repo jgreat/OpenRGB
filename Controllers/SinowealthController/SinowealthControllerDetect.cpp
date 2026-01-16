@@ -1,15 +1,18 @@
 /*---------------------------------------------------------*\
-| SkyloongControllerDetect.cpp                              |
+| SinowealthControllerDetect.cpp                            |
 |                                                           |
 |   Detector for Sinowealth, Genesis and Everest brand Mice |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "Detector.h"
+#include "RGBController_SinowealthKeyboard10c.h"
 #include "SinowealthController.h"
 #include "SinowealthController1007.h"
+#include "SinowealthKeyboard10cController.h"
+#include "SinowealthKeyboard10cDevices.h"
 #include "SinowealthKeyboardController.h" // Disabled
 #include "SinowealthKeyboard16Controller.h" // Disabled
 #include "SinowealthKeyboard90Controller.h"
@@ -40,6 +43,7 @@
 #define RGB_KEYBOARD_0016PID                0x0016
 #define GENESIS_THOR_300_PID                0x0090
 #define GENESIS_XENON_200_PID               0x1007
+#define RGB_KEYBOARD_010CPID                0x010C
 
 /******************************************************************************************\
 *                                                                                          *
@@ -59,6 +63,7 @@ struct expected_report
     unsigned int   cmd_size;
     hid_device*    cmd_device = nullptr;
     hid_device*    device     = nullptr;
+    unsigned char* response   = nullptr;
 
     expected_report(unsigned int id, unsigned size) : id(id), size(size) {}
     expected_report(unsigned int id, unsigned size, unsigned char* cmd_buf, unsigned int cmd_size) : id(id), size(size), cmd_buf(cmd_buf), cmd_size(cmd_size) {}
@@ -185,6 +190,10 @@ static bool DetectUsages(hid_device_info* info, std::string name, unsigned int d
                         device_count++;
                         report_found   = true;
                         report.device = device;
+
+                        report.response = new unsigned char[report.size];
+                        std::memcpy(report.response, tmp_buf, report.size);
+
                         LOG_TRACE("[%s] Successfully requested feature ReportId 0x%02X from device at location \"HID: %s\", handle: %08X", name.c_str(), report.id, info_temp->path, device);
                     }
                 }
@@ -216,6 +225,11 @@ static bool DetectUsages(hid_device_info* info, std::string name, unsigned int d
     {
         for(expected_report& report: reports)
         {
+            if(report.response != nullptr)
+            {
+                delete[] report.response;
+                report.response = nullptr;
+            }
             if(report.device != nullptr)
             {
                 hid_close(report.device);
@@ -240,7 +254,7 @@ static void DetectGenesisXenon200(hid_device_info* info, const std::string name)
     hid_device* dev     = reports.at(0).device;
     hid_device* cmd_dev = reports.at(1).device;
 
-    GenesisXenon200Controller* controller     = new GenesisXenon200Controller(dev, cmd_dev, info->path);
+    GenesisXenon200Controller* controller     = new GenesisXenon200Controller(dev, cmd_dev, info->path, name);
     RGBController*             rgb_controller = new RGBController_GenesisXenon200(controller);
 
     ResourceManager::get()->RegisterRGBController(rgb_controller);
@@ -259,11 +273,11 @@ static void DetectZetFuryPro(hid_device_info* info, const std::string& name)
 #else
     hid_device* dev = hid_open_path(info->path);
 #endif
+
     if(dev)
     {
-        SinowealthController1007* controller = new SinowealthController1007(dev, info->path);
-        RGBController *rgb_controller        = new RGBController_Sinowealth1007(controller);
-        rgb_controller->name = name;
+        SinowealthController1007*     controller     = new SinowealthController1007(dev, info->path, name);
+        RGBController_Sinowealth1007* rgb_controller = new RGBController_Sinowealth1007(controller);
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -279,18 +293,18 @@ static void DetectSinowealthMouse(hid_device_info* info, const std::string& name
     {
         return;
     }
-    hid_device *dev = reports.at(0).device;
-    hid_device *dev_cmd = reports.at(0).cmd_device;
 
+    hid_device *dev     = reports.at(0).device;
+    hid_device *dev_cmd = reports.at(0).cmd_device;
 #else
-    hid_device* dev = hid_open_path(info->path);
+    hid_device* dev     = hid_open_path(info->path);
     hid_device* dev_cmd = dev;
 #endif
+
     if(dev && dev_cmd)
     {
-        SinowealthController* controller = new SinowealthController(dev, dev_cmd, info->path);
-        RGBController* rgb_controller    = new RGBController_Sinowealth(controller);
-        rgb_controller->name = name;
+        SinowealthController*     controller     = new SinowealthController(dev, dev_cmd, info->path, name);
+        RGBController_Sinowealth* rgb_controller = new RGBController_Sinowealth(controller);
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -300,11 +314,11 @@ static void DetectGMOW_Cable(hid_device_info* info, const std::string& name)
 {
     LOG_DEBUG("[%s] Detected connection via USB cable", name.c_str());
     hid_device *dev = hid_open_path(info->path);
+
     if(dev)
     {
-        SinowealthGMOWController* controller = new SinowealthGMOWController(dev, info->path, GMOW_CABLE_CONNECTED);
-        RGBController* rgb_controller        = new RGBController_GMOW(controller);
-        rgb_controller->name = name;
+        SinowealthGMOWController* controller     = new SinowealthGMOWController(dev, info->path, GMOW_CABLE_CONNECTED, name);
+        RGBController_GMOW*       rgb_controller = new RGBController_GMOW(controller);
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -334,11 +348,11 @@ static void DetectGMOW_Dongle(hid_device_info* info, const std::string& name)
     hid_free_enumeration(start);
 
     hid_device *dev = hid_open_path(info->path);
+
     if(dev)
     {
-        SinowealthGMOWController* controller = new SinowealthGMOWController(dev, info->path, GMOW_DONGLE_CONNECTED);
-        RGBController *rgb_controller        = new RGBController_GMOW(controller);
-        rgb_controller->name = name;
+        SinowealthGMOWController* controller     = new SinowealthGMOWController(dev, info->path, GMOW_DONGLE_CONNECTED, name);
+        RGBController_GMOW*       rgb_controller = new RGBController_GMOW(controller);
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -361,9 +375,8 @@ static void DetectGMOW_Dongle(hid_device_info* info, const std::string& name)
 // #endif
 //     if(dev && dev_cmd)
 //     {
-//         SinowealthKeyboard16Controller* controller = new SinowealthKeyboard16Controller(dev_cmd, dev, info->path, name);
-//         RGBController *rgb_controller              = new RGBController_SinowealthKeyboard16(controller);
-//         rgb_controller->name = name;
+//         SinowealthKeyboard16Controller*     controller     = new SinowealthKeyboard16Controller(dev_cmd, dev, info->path, name);
+//         RGBController_SinowealthKeyboard16* rgb_controller = new RGBController_SinowealthKeyboard16(controller);
 //
 //         ResourceManager::get()->RegisterRGBController(rgb_controller);
 //     }
@@ -378,24 +391,25 @@ static void DetectGMOW_Dongle(hid_device_info* info, const std::string& name)
 //     {
 //         return;
 //     }
-//     hid_device *dev = reports.at(0).device;
-//     hid_device *dev_cmd = reports.at(0).cmd_device;
+//
+//     hid_device *dev      = reports.at(0).device;
+//     hid_device *dev_cmd  = reports.at(0).cmd_device;
+//
 //     if(dev && dev_cmd)
 //     {
-//         SinowealthKeyboardController* controller = new SinowealthKeyboardController(dev_cmd, dev, info->path);
-//         RGBController* rgb_controller            = new RGBController_SinowealthKeyboard(controller);
-//         rgb_controller->name = name;
+//         SinowealthKeyboardController*     controller     = new SinowealthKeyboardController(dev_cmd, dev, info->path, name);
+//         RGBController_SinowealthKeyboard* rgb_controller = new RGBController_SinowealthKeyboard(controller);
 //
 //         ResourceManager::get()->RegisterRGBController(rgb_controller);
 //     }
 // #else
 //     // It is unknown why this code used the MOUSE controller here; could it be the reason why it was disabled?
 //     hid_device* dev = hid_open_path(info->path);
+//
 //     if(dev)
 //     {
-//         SinowealthController* controller = new SinowealthController(dev, dev, info->path);
-//         RGBController* rgb_controller = new RGBController_Sinowealth(controller);
-//         rgb_controller->name = name;
+//         SinowealthController*     controller     = new SinowealthController(dev, dev, info->path, name);
+//         RGBController_Sinowealth* rgb_controller = new RGBController_Sinowealth(controller);
 //
 //         ResourceManager::get()->RegisterRGBController(rgb_controller);
 //     }
@@ -406,11 +420,33 @@ static void DetectSinowealthGenesisKeyboard(hid_device_info* info, const std::st
 {
     unsigned int pid = info->product_id;
     hid_device* dev = hid_open_path(info->path);
+
     if(dev)
     {
-        SinowealthKeyboard90Controller* controller         = new SinowealthKeyboard90Controller(dev, info->path, pid);
+        SinowealthKeyboard90Controller*     controller     = new SinowealthKeyboard90Controller(dev, info->path, pid, name);
         RGBController_SinowealthKeyboard90* rgb_controller = new RGBController_SinowealthKeyboard90(controller);
-        rgb_controller->name                               = name;
+
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+    }
+}
+
+static void DetectSinowealthKeyboard10c(hid_device_info* info, const std::string& name)
+{
+    unsigned char command[7] = {0x06, 0x82, 0x01, 0x00, 0x01, 0x00, 0x06};
+    expected_reports reports{expected_report(0x06, 520, command, 520)};
+
+    if(!DetectUsages(info, name, 3, reports))
+    {
+        return;
+    }
+
+    hid_device *dev        = reports.at(0).device;
+    unsigned char model_id = reports.at(0).response[13];
+
+    if(dev && sinowealth_10c_keyboards.find(model_id) != sinowealth_10c_keyboards.end())
+    {
+        SinowealthKeyboard10cController*     controller     = new SinowealthKeyboard10cController(dev, info->path, sinowealth_10c_keyboards.at(model_id).device_name);
+        RGBController_SinowealthKeyboard10c* rgb_controller = new RGBController_SinowealthKeyboard10c(controller, model_id);
 
         ResourceManager::get()->RegisterRGBController(rgb_controller);
     }
@@ -427,6 +463,7 @@ REGISTER_HID_DETECTOR_PU("Glorious Model D / D- Wireless",  DetectGMOW_Dongle,  
 REGISTER_HID_DETECTOR_PU("Glorious Model D / D- Wireless",  DetectGMOW_Cable,                   SINOWEALTH_VID, Glorious_Model_DW_PID2,                 0xFFFF, 0x0000  );
 REGISTER_HID_DETECTOR_PU("Genesis Xenon 200",               DetectGenesisXenon200,              SINOWEALTH_VID, GENESIS_XENON_200_PID,                  0xFF00, 1       );
 REGISTER_HID_DETECTOR_IPU("Genesis Thor 300",               DetectSinowealthGenesisKeyboard,    SINOWEALTH_VID, GENESIS_THOR_300_PID,               1,  0xFF00, 1       );
+REGISTER_HID_DETECTOR_IPU("Sinowealth Keyboard",            DetectSinowealthKeyboard10c,        SINOWEALTH_VID, RGB_KEYBOARD_010CPID,               1,  0xFF00, 1       );
 
 // Sinowealth keyboards are disabled due to VID/PID pairs being reused from Redragon keyboards, which ended up in bricking the latter
 //REGISTER_HID_DETECTOR_P("FL ESPORTS F11",                   DetectSinowealthKeyboard,   SINOWEALTH_VID, Fl_Esports_F11_PID,                             0xFF00          );

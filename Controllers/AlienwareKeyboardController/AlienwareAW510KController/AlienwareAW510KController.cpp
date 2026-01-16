@@ -6,17 +6,18 @@
 |   Mohamad Sallal (msallal)                    22 May 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "AlienwareAW510KController.h"
 #include "StringUtils.h"
 
-AlienwareAW510KController::AlienwareAW510KController(hid_device* dev_handle, const char* path)
+AlienwareAW510KController::AlienwareAW510KController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     SendCommit();
 }
@@ -29,6 +30,11 @@ AlienwareAW510KController::~AlienwareAW510KController()
 std::string AlienwareAW510KController::GetDeviceLocation()
 {
     return("HID: " + location);
+}
+
+std::string AlienwareAW510KController::GetDeviceName()
+{
+    return(name);
 }
 
 std::string AlienwareAW510KController::GetSerialString()

@@ -10,7 +10,7 @@
 |   Adam Honse (CalcProgrammer1)                30 Jan 2021 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
@@ -22,10 +22,11 @@
 
 using namespace std::chrono_literals;
 
-ZalmanZSyncController::ZalmanZSyncController(hid_device* dev_handle, const char* path)
+ZalmanZSyncController::ZalmanZSyncController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 
     SendFirmwareRequest();
 
@@ -68,6 +69,11 @@ std::string ZalmanZSyncController::GetFirmwareString()
 std::string ZalmanZSyncController::GetLocationString()
 {
     return("HID: " + location);
+}
+
+std::string ZalmanZSyncController::GetNameString()
+{
+    return(name);
 }
 
 std::string ZalmanZSyncController::GetSerialString()

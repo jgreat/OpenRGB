@@ -6,17 +6,18 @@
 |   Adam Honse (CalcProgrammer1)                19 Aug 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
 #include "HyperXPulsefireHasteController.h"
 #include "StringUtils.h"
 
-HyperXPulsefireHasteController::HyperXPulsefireHasteController(hid_device* dev_handle, const char* path)
+HyperXPulsefireHasteController::HyperXPulsefireHasteController(hid_device* dev_handle, const char* path, std::string dev_name)
 {
     dev         = dev_handle;
     location    = path;
+    name        = dev_name;
 }
 
 HyperXPulsefireHasteController::~HyperXPulsefireHasteController()
@@ -27,6 +28,11 @@ HyperXPulsefireHasteController::~HyperXPulsefireHasteController()
 std::string HyperXPulsefireHasteController::GetDeviceLocation()
 {
     return("HID " + location);
+}
+
+std::string HyperXPulsefireHasteController::GetNameString()
+{
+    return(name);
 }
 
 std::string HyperXPulsefireHasteController::GetSerialString()

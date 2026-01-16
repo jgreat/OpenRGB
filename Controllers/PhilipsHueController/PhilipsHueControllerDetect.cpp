@@ -6,7 +6,7 @@
 |   Adam Honse (calcprogrammer1@gmail.com)      15 Sep 2020 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include "Bridge.h"
@@ -198,7 +198,7 @@ void DetectPhilipsHueControllers()
                     {
                         for(unsigned int controller_idx = 0; controller_idx < ResourceManager::get()->GetRGBControllers().size(); controller_idx++)
                         {
-                            if(ResourceManager::get()->GetRGBControllers()[controller_idx]->description == "Philips Hue Entertainment Mode Device")
+                            if(ResourceManager::get()->GetRGBControllers()[controller_idx]->GetDescription() == "Philips Hue Entertainment Mode Device")
                             {
                                 ResourceManager::get()->GetRGBControllers()[controller_idx]->SetMode(0);
                                 break;

@@ -7,7 +7,7 @@
 |   Adam Honse (CalcProgrammer1)                02 Jun 2019 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <cstring>
@@ -282,10 +282,10 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
         /*-----------------------------------------------------*\
         | LED alternate name strings                            |
         \*-----------------------------------------------------*/
-        for(int led_idx = 0; led_idx < led_alt_names.size(); led_idx++)
+        for(std::size_t led_idx = 0; led_idx < led_alt_names.size(); led_idx++)
         {
             data_size += sizeof(unsigned short);
-            data_size += strlen(led_alt_names[led_idx].c_str()) + 1;
+            data_size += (unsigned int)strlen(led_alt_names[led_idx].c_str()) + 1;
         }
     }
 
@@ -725,12 +725,12 @@ unsigned char * RGBController::GetDeviceDescription(unsigned int protocol_versio
         memcpy(&data_buf[data_ptr], &num_led_alt_names, sizeof(num_led_alt_names));
         data_ptr += sizeof(num_led_alt_names);
 
-        for(int led_idx = 0; led_idx < led_alt_names.size(); led_idx++)
+        for(std::size_t led_idx = 0; led_idx < led_alt_names.size(); led_idx++)
         {
             /*---------------------------------------------------------*\
             | Copy in LED alternate name (size+data)                    |
             \*---------------------------------------------------------*/
-            unsigned short string_length = strlen(led_alt_names[led_idx].c_str()) + 1;
+            unsigned short string_length = (unsigned short)strlen(led_alt_names[led_idx].c_str()) + 1;
 
             memcpy(&data_buf[data_ptr], &string_length, sizeof(string_length));
             data_ptr += sizeof(string_length);
@@ -1773,7 +1773,7 @@ unsigned char * RGBController::GetSegmentDescription(int zone, segment new_segme
     /*---------------------------------------------------------*\
     | Segment name string data                                  |
     \*---------------------------------------------------------*/
-    data_size += strlen(new_segment.name.c_str()) + 1;
+    data_size += (unsigned int)strlen(new_segment.name.c_str()) + 1;
 
     data_size += sizeof(new_segment.type);
     data_size += sizeof(new_segment.start_idx);
@@ -1799,7 +1799,7 @@ unsigned char * RGBController::GetSegmentDescription(int zone, segment new_segme
     /*---------------------------------------------------------*\
     | Length of segment name string                             |
     \*---------------------------------------------------------*/
-    unsigned short segment_name_length = strlen(new_segment.name.c_str()) + 1;
+    unsigned short segment_name_length = (unsigned short)strlen(new_segment.name.c_str()) + 1;
 
     memcpy(&data_buf[data_ptr], &segment_name_length, sizeof(segment_name_length));
     data_ptr += sizeof(segment_name_length);
@@ -1904,7 +1904,7 @@ void RGBController::SetupColors()
 
     for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
     {
-        total_led_count += GetLEDsInZone(zone_idx);
+        total_led_count += GetLEDsInZone((unsigned int)zone_idx);
     }
 
     /*---------------------------------------------------------*\
@@ -1920,7 +1920,7 @@ void RGBController::SetupColors()
     for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
     {
         zones[zone_idx].start_idx   = total_led_count;
-        zone_led_count              = GetLEDsInZone(zone_idx);
+        zone_led_count              = GetLEDsInZone((unsigned int)zone_idx);
 
         if((colors.size() > 0) && (zone_led_count > 0))
         {
@@ -2207,6 +2207,10 @@ std::string device_type_to_str(device_type type)
         return "Accessory";
     case DEVICE_TYPE_KEYPAD:
         return "Keypad";
+    case DEVICE_TYPE_LAPTOP:
+        return "Laptop";
+    case DEVICE_TYPE_MONITOR:
+        return "Monitor";
     default:
         return "Unknown";
     }

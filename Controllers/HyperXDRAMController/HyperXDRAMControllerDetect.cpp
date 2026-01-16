@@ -6,7 +6,7 @@
 |   Adam Honse (CalcProgrammer1)                19 Jun 2019 |
 |                                                           |
 |   This file is part of the OpenRGB project                |
-|   SPDX-License-Identifier: GPL-2.0-only                   |
+|   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
 #include <vector>
@@ -67,7 +67,7 @@ bool TestForHyperXDRAMController(i2c_smbus_interface* bus, unsigned char address
 *                                                                                          *
 \******************************************************************************************/
 
-void DetectHyperXDRAMControllers(i2c_smbus_interface* bus, std::vector<SPDWrapper*> &slots)
+void DetectHyperXDRAMControllers(i2c_smbus_interface* bus, std::vector<SPDWrapper*> &slots, const std::string &/*name*/)
 {
     unsigned char slots_valid   = 0x00;
     bool          fury_detected = false;
@@ -101,17 +101,19 @@ void DetectHyperXDRAMControllers(i2c_smbus_interface* bus, std::vector<SPDWrappe
 
         if(slots_valid != 0)
         {
-            HyperXDRAMController*     controller     = new HyperXDRAMController(bus, 0x27, slots_valid);
-            RGBController_HyperXDRAM* rgb_controller = new RGBController_HyperXDRAM(controller);
+            std::string name = "HyperX DRAM";
 
             if(fury_detected && !pred_detected)
             {
-                rgb_controller->name = "HyperX Fury RGB";
+                name = "HyperX Fury RGB";
             }
             else if(!fury_detected && pred_detected)
             {
-                rgb_controller->name = "HyperX Predator RGB";
+                name = "HyperX Predator RGB";
             }
+
+            HyperXDRAMController*     controller     = new HyperXDRAMController(bus, 0x27, slots_valid, name);
+            RGBController_HyperXDRAM* rgb_controller = new RGBController_HyperXDRAM(controller);
 
             ResourceManager::get()->RegisterRGBController(rgb_controller);
         }
