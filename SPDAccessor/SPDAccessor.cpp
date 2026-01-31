@@ -166,7 +166,7 @@ uint16_t DDR4Accessor::jedec_id()
     | Bit 7 is an odd parity - number of set bits must always be odd for the ID to be valid.   |
     | Byte 0x141 is the position in the bank.                                                  |
     \*----------------------------------------------------------------------------------------*/
-    return(((this->at(DDR4_JEDEC_ID_ADDR) & 0x7F) << 8) + this->at(DDR4_JEDEC_ID_ADDR+1);
+    return(((this->at(DDR4_JEDEC_ID_ADDR) & 0x7F) << 8) + this->at(DDR4_JEDEC_ID_ADDR+1));
 }
 
 std::string DDR4Accessor::part_number()
@@ -205,7 +205,7 @@ uint16_t DDR5Accessor::jedec_id()
     | Bit 7 is an odd parity - number of set bits must always be odd for the ID to be valid.   |
     | Byte 0x201 is the position in the bank.                                                  |
     \*----------------------------------------------------------------------------------------*/
-    return(((this->at(DDR5_JEDEC_ID_ADDR) & 0x7F) << 8) + this->at(DDR5_JEDEC_ID_ADDR+1);
+    return(((this->at(DDR5_JEDEC_ID_ADDR) & 0x7F) << 8) + this->at(DDR5_JEDEC_ID_ADDR+1));
 }
 
 std::string DDR5Accessor::part_number()
