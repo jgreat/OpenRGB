@@ -35,6 +35,7 @@ public:
 
     void SendScan();
 
+    void SetBrightness(unsigned int brightness);
     void SetColor(unsigned char red, unsigned char green, unsigned char blue);
 
 private:

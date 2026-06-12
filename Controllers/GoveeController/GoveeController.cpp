@@ -183,6 +183,21 @@ void GoveeController::SetColor(unsigned char red, unsigned char green, unsigned 
     port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
 }
 
+void GoveeController::SetBrightness(unsigned int brightness)
+{
+    json command;
+
+    command["msg"]["cmd"]                       = "brightness";
+    command["msg"]["data"]["value"]             = std::min(brightness, 100u);
+
+    /*-----------------------------------------------------*\
+    | Convert the JSON object to a string and write it      |
+    \*-----------------------------------------------------*/
+    std::string command_str                     = command.dump();
+
+    port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
+}
+
 void GoveeController::SendRazerData(RGBColor* colors, unsigned int size)
 {
     /*-----------------------------------------------------*\
