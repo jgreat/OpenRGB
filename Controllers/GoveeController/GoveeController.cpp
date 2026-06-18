@@ -198,6 +198,18 @@ void GoveeController::SetBrightness(unsigned int brightness)
     port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
 }
 
+void GoveeController::SetPower(bool enabled)
+{
+    json command;
+
+    command["msg"]["cmd"]                       = "turn";
+    command["msg"]["data"]["value"]             = enabled ? 1 : 0;
+
+    std::string command_str                     = command.dump();
+
+    port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
+}
+
 void GoveeController::SendRazerData(RGBColor* colors, unsigned int size)
 {
     /*-----------------------------------------------------*\

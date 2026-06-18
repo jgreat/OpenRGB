@@ -90,6 +90,8 @@ public:
 
     unsigned int    GetNumRGBChannels();
 
+    bool            Uses2023Effects();
+
     void            SendFan
                         (
                             unsigned char       port,

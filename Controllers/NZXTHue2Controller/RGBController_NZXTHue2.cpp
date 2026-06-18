@@ -25,6 +25,7 @@
 RGBController_NZXTHue2::RGBController_NZXTHue2(NZXTHue2Controller* controller_ptr)
 {
     controller                  = controller_ptr;
+    bool kraken_2023            = controller->Uses2023Effects();
 
     name                        = controller->GetName();
     vendor                      = "NZXT";
@@ -267,6 +268,8 @@ void RGBController_NZXTHue2::SetupModes()
         zones[zone_idx].modes.push_back(RainbowFlow);
     }
 }
+
+void RGBController_NZXTHue2::SetupZones()
 
 void RGBController_NZXTHue2::SetupZones()
 {

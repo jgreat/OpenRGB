@@ -76,6 +76,11 @@ unsigned int NZXTHue2Controller::GetNumRGBChannels()
     return(num_rgb_channels);
 }
 
+bool NZXTHue2Controller::Uses2023Effects()
+{
+    return(use_2023_effects);
+}
+
 std::string NZXTHue2Controller::GetFirmwareVersion()
 {
     return(firmware_version);
@@ -316,6 +321,8 @@ void NZXTHue2Controller::SetChannelEffect
 {
     unsigned char color_data[24];
 
+    memset(color_data, 0x00, sizeof(color_data));
+
     /*-----------------------------------------------------*\
     | Fill in color data (up to 8 colors)                  |
     \*-----------------------------------------------------*/
@@ -522,8 +529,12 @@ void NZXTHue2Controller::SendEffect2023
     )
 {
     unsigned char   usb_buf[64];
+    unsigned char   channel_mask = (unsigned char)(1 << channel);
+    unsigned char   packet_color_count = color_count;
     unsigned char   speed_data[2] = { 0x32, 0x00 };
     unsigned char   mode_modifier = 0x00;
+    unsigned char   direction_modifier = direction ? 0x02 : 0x00;
+    unsigned char   static_value = 0x08;
 
     memset(usb_buf, 0x00, sizeof(usb_buf));
 
@@ -544,6 +555,8 @@ void NZXTHue2Controller::SendEffect2023
         break;
 
     case HUE_2_MODE_SPECTRUM:
+    case HUE_2_MODE_MARQUEE:
+    case HUE_2_MODE_COVER_MARQUEE:
     case HUE_2_MODE_RAINBOW_FLOW:
     case HUE_2_MODE_SUPER_RAINBOW:
     case HUE_2_MODE_RAINBOW_PULSE:
@@ -585,9 +598,48 @@ void NZXTHue2Controller::SendEffect2023
         break;
     }
 
+    switch(mode)
+    {
+    case HUE_2_MODE_MARQUEE:
+    case HUE_2_MODE_COVER_MARQUEE:
+        direction_modifier |= 0x04;
+        break;
+
+    case HUE_2_MODE_STARRY_NIGHT:
+        direction_modifier |= 0x01;
+        break;
+
+    default:
+        break;
+    }
+
+    switch(channel_mask)
+    {
+    case 0x01:
+        static_value = 0x28;
+        break;
+
+    case 0x02:
+        static_value = 0x08;
+        break;
+
+    case 0x04:
+        static_value = 0x01;
+        break;
+
+    default:
+        static_value = 0x28;
+        break;
+    }
+
+    if(packet_color_count == 0)
+    {
+        packet_color_count = 1;
+    }
+
     usb_buf[0x00]   = 0x2A;
     usb_buf[0x01]   = 0x04;
-    usb_buf[0x02]   = (unsigned char)(1 << channel);
+    usb_buf[0x02]   = channel_mask;
     usb_buf[0x03]   = usb_buf[0x02];
     usb_buf[0x04]   = mode;
     usb_buf[0x05]   = speed_data[0];
@@ -595,10 +647,10 @@ void NZXTHue2Controller::SendEffect2023
 
     memcpy(&usb_buf[0x07], color_data, color_count * 3);
 
-    usb_buf[0x37]   = direction ? 0x02 : 0x00;
-    usb_buf[0x38]   = color_count;
+    usb_buf[0x37]   = direction_modifier;
+    usb_buf[0x38]   = packet_color_count;
     usb_buf[0x39]   = mode_modifier;
-    usb_buf[0x3A]   = 0x08;
+    usb_buf[0x3A]   = static_value;
     usb_buf[0x3B]   = 0x03;
 
     hid_write(dev, usb_buf, 64);
