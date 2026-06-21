@@ -16,6 +16,8 @@
 
 using namespace std::chrono_literals;
 
+static constexpr std::chrono::milliseconds govee_static_frame_interval = 100ms;
+
 struct GoveeHardwareInfo
 {
     unsigned int led_count;
@@ -36,6 +38,7 @@ static std::map<std::string, GoveeHardwareInfo> govee_hardware_info
 enum
 {
     GOVEE_MODE_STATIC         = 0,
+    GOVEE_MODE_DIRECT         = 1,
 };
 
 RGBController_Govee::RGBController_Govee(GoveeController* controller_ptr)
@@ -43,6 +46,7 @@ RGBController_Govee::RGBController_Govee(GoveeController* controller_ptr)
     controller              = controller_ptr;
     last_static_color       = 0;
     last_static_brightness  = 0;
+    last_static_frame_time  = std::chrono::steady_clock::now() - govee_static_frame_interval;
     static_initialized      = false;
 
     name        = "Govee " + controller->GetSku();
@@ -66,6 +70,19 @@ RGBController_Govee::RGBController_Govee(GoveeController* controller_ptr)
     modes.push_back(Static);
 
     SetupZones();
+
+    mode Direct;
+    Direct.name           = "Direct";
+    Direct.value          = GOVEE_MODE_DIRECT;
+    Direct.flags          = MODE_FLAG_HAS_PER_LED_COLOR | MODE_FLAG_HAS_BRIGHTNESS;
+    Direct.brightness_min = 0;
+    Direct.brightness_max = 100;
+    Direct.brightness     = 100;
+    Direct.color_mode     = MODE_COLORS_PER_LED;
+    Direct.colors_min     = zones[0].leds_count;
+    Direct.colors_max     = zones[0].leds_count;
+    Direct.colors.resize(zones[0].leds_count);
+    modes.push_back(Direct);
 
     keepalive_thread_run    = 1;
     last_update_time        = std::chrono::steady_clock::now();
@@ -191,6 +208,48 @@ void RGBController_Govee::DeviceConfigureZone(int zone_idx)
 
 void RGBController_Govee::DeviceUpdateLEDs()
 {
+    if(colors.empty())
+    {
+        return;
+    }
+
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    last_update_time = now;
+
+    if(static_initialized && ((now - last_static_frame_time) < govee_static_frame_interval))
+    {
+        return;
+    }
+
+    RGBColor color;
+    if(modes[active_mode].value == GOVEE_MODE_DIRECT)
+    {
+        color = colors[0];
+    }
+    else
+    {
+        color = modes[active_mode].colors[0];
+    }
+
+    const unsigned int brightness = modes[active_mode].brightness;
+
+    if(static_initialized && (color == last_static_color))
+    {
+        return;
+    }
+
+    if(!static_initialized)
+    {
+        controller->SetPower(true);
+        controller->SetBrightness(brightness);
+        last_static_brightness = brightness;
+    }
+
+    controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
+    last_static_color       = color;
+    static_initialized      = true;
+    last_static_frame_time  = now;
+    last_update_time        = now;
 }
 
 void RGBController_Govee::DeviceUpdateZoneLEDs(int /*zone*/)
@@ -209,6 +268,11 @@ void RGBController_Govee::DeviceUpdateMode()
     {
         UpdateStatic(false);
     }
+    else if(modes[active_mode].value == GOVEE_MODE_DIRECT)
+    {
+        static_initialized = false;
+        last_update_time = std::chrono::steady_clock::now();
+    }
 }
 
 void RGBController_Govee::UpdateStatic(bool force)
@@ -222,7 +286,8 @@ void RGBController_Govee::UpdateStatic(bool force)
     {
         controller->SetPower(true);
         controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
-        last_static_color = color;
+        last_static_color       = color;
+        last_static_frame_time  = std::chrono::steady_clock::now();
     }
 
     if(force || !static_initialized || (brightness != last_static_brightness))
