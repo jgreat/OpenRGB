@@ -327,7 +327,8 @@ TRANSLATIONS +=                                                                 
 #-----------------------------------------------------------------------------------------------#
 # Windows-specific Configuration                                                                #
 #-----------------------------------------------------------------------------------------------#
-win32:QMAKE_CXXFLAGS += /utf-8
+win32-msvc:QMAKE_CXXFLAGS += /utf-8
+win32:LIBS += -lsetupapi -lole32 -loleaut32 -luuid -lwbemuuid
 win32:INCLUDEPATH +=                                                                            \
     dependencies/display-library/include                                                        \
     dependencies/hidapi-win/include                                                             \
@@ -351,6 +352,7 @@ win32:SOURCES +=                                                                
     wmi/wmi.cpp                                                                                 \
     AutoStart/AutoStart-Windows.cpp                                                             \
     startup/main_Windows.cpp                                                                    \
+    startup/mingw_stubs.c                                                                       \
 
 win32:HEADERS += $$CONTROLLER_H_WINDOWS
 
@@ -367,7 +369,7 @@ win32:HEADERS +=                                                                
     AutoStart/AutoStart-Windows.h                                                               \
     SuspendResume/SuspendResume_Windows.h                                                       \
 
-win32:contains(QMAKE_TARGET.arch, x86_64) {
+win32:contains(QMAKE_TARGET.arch, x86_64)|win32-g++ {
     win32:SOURCES +=                                                                            \
         i2c_smbus/Windows/i2c_smbus_pawnio.cpp                                                  \
         super_io/super_io_pawnio.cpp                                                            \
@@ -377,7 +379,7 @@ win32:contains(QMAKE_TARGET.arch, x86_64) {
         -liphlpapi                                                                              \
         -L"$$PWD/dependencies/libusb-1.0.27/VS2019/MS64/dll" -llibusb-1.0                       \
         -L"$$PWD/dependencies/hidapi-win/x64/" -lhidapi                                         \
-        -L"$$PWD/dependencies/mbedtls-3.2.1/lib/x64/" -lmbedcrypto -lmbedtls -lmbedx509         \
+        -L"$$PWD/dependencies/mbedtls-3.2.1/lib/x64/" -lmbedx509 -lmbedtls -lmbedcrypto         \
         -L"$$PWD/dependencies/PawnIO/" -lPawnIOLib                                              \
 }
 
@@ -390,7 +392,7 @@ win32:contains(QMAKE_TARGET.arch, x86) {
         -liphlpapi                                                                              \
         -L"$$PWD/dependencies/libusb-1.0.27/VS2019/MS32/dll" -llibusb-1.0                       \
         -L"$$PWD/dependencies/hidapi-win/x86/" -lhidapi                                         \
-        -L"$$PWD/dependencies/mbedtls-3.2.1/lib/x86/" -lmbedcrypto -lmbedtls -lmbedx509         \
+        -L"$$PWD/dependencies/mbedtls-3.2.1/lib/x86/" -lmbedx509 -lmbedtls -lmbedcrypto         \
 }
 
 win32:DEFINES -=                                                                                \

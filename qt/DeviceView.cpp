@@ -394,8 +394,21 @@ void DeviceView::InitDeviceView()
                                  || ( controller->GetLEDName(color_idx) == KEY_EN_LEFT_SHIFT )
                                  || ( controller->GetLEDName(color_idx) == KEY_EN_RIGHT_SHIFT)
                                  || ( controller->GetLEDName(color_idx) == KEY_EN_BACKSPACE  )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_NUMPAD_0   )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_RIGHT_CONTROL)
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_POUND      )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_ANSI_ENTER )
+                                 || ( controller->GetLEDName(color_idx) == KEY_EN_ISO_ENTER  ) )
+                                {
+                                    led_pos[color_idx].matrix_w += 1.0f;
+                                }
+                            }
+                            if(led_x > 0 && map->map[map_idx - 1] == 0xFFFFFFFF)
+                            {
+                                if( ( controller->GetLEDName(color_idx) == KEY_EN_RIGHT_SHIFT)
                                  || ( controller->GetLEDName(color_idx) == KEY_EN_NUMPAD_0   ) )
                                 {
+                                    led_pos[color_idx].matrix_x -= 1.0f;
                                     led_pos[color_idx].matrix_w += 1.0f;
                                 }
                             }

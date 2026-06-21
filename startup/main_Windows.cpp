@@ -633,3 +633,17 @@ static int common_main(int argc, char* argv[])
 
     return exitval;
 }
+
+#ifdef __MINGW32__
+extern "C" {
+    void __GSHandlerCheck() {}
+    void __security_check_cookie(uintptr_t) {}
+    void __report_rangecheckfailure() {}
+    void __chkstk() {}
+    #ifdef _WIN64
+    uintptr_t __security_cookie = 0xBB40E64E5492AAF5;
+    #else
+    uintptr_t __security_cookie = 0xBB40E64E;
+    #endif
+}
+#endif
