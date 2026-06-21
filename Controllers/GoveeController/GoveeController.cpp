@@ -11,24 +11,11 @@
 
 #include <algorithm>
 #include <nlohmann/json.hpp>
-#include "base64.hpp"
 #include "GoveeController.h"
 #include "JsonUtils.h"
 
 using json = nlohmann::json;
 using namespace std::chrono_literals;
-
-base64::byte CalculateXorChecksum(std::vector<base64::byte> packet)
-{
-    base64::byte checksum = 0;
-
-    for(unsigned int i = 0; i < packet.size(); i++)
-    {
-        checksum ^= packet[i];
-    }
-
-    return(checksum);
-}
 
 GoveeController::GoveeController(std::string ip)
 {
@@ -205,93 +192,6 @@ void GoveeController::SetPower(bool enabled)
     command["msg"]["cmd"]                       = "turn";
     command["msg"]["data"]["value"]             = enabled ? 1 : 0;
 
-    std::string command_str                     = command.dump();
-
-    port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
-}
-
-void GoveeController::SendRazerData(RGBColor* colors, unsigned int size)
-{
-    /*-----------------------------------------------------*\
-    | Do not send an empty frame (this was producing        |
-    | length=2, count=0)                                    |
-    \*-----------------------------------------------------*/
-    if(size == 0)
-    {
-        return;
-    }
-
-    /*-----------------------------------------------------*\
-    | PT payload: BB [len_hi] [len_lo] B0 [gradient_off=1]  |
-    | [led_count] (RGB * N) [xor]                           |
-    | length = 2 + 3*N  (bytes after 0xB0: gradient_off +   |
-    | led_count + RGB*count)                                |
-    \*-----------------------------------------------------*/
-    const unsigned int count = std::min(size, 255u);
-    const unsigned int payload_len = 2 + (3 * count);
-
-    /*-----------------------------------------------------*\
-    | Create buffer with fixed size and fill sequentially   |
-    \*-----------------------------------------------------*/
-
-    std::vector<base64::byte> pkt;
-    pkt.reserve(7 + (3 * count));
-
-    pkt.push_back(0xBB);
-    pkt.push_back(static_cast<base64::byte>((payload_len >> 8) & 0xFF)); /* len_hi */
-    pkt.push_back(static_cast<base64::byte>(payload_len & 0xFF));        /* len_lo */
-    pkt.push_back(0xB0);                                                 /* subcommand */
-    pkt.push_back(0x01);                                                 /* gradient_off = 1 */
-    pkt.push_back(static_cast<base64::byte>(count));                     /* led_count */
-
-    for(std::size_t led_idx = 0; led_idx < count; led_idx++)
-    {
-        pkt.push_back(RGBGetRValue(colors[led_idx]));
-        pkt.push_back(RGBGetGValue(colors[led_idx]));
-        pkt.push_back(RGBGetBValue(colors[led_idx]));
-    }
-
-    pkt.push_back(CalculateXorChecksum(pkt));
-
-    json command;
-    command["msg"]["cmd"]                       = "razer";
-    command["msg"]["data"]["pt"]                = base64::encode(pkt);
-
-    /*-----------------------------------------------------*\
-    | Convert the JSON object to a string and write it      |
-    \*-----------------------------------------------------*/
-    std::string command_str                     = command.dump();
-
-    port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
-}
-
-void GoveeController::SendRazerDisable()
-{
-    const std::vector<base64::byte> pkt = { 0xBB, 0x00, 0x01, 0xB1, 0x00, 0x0B };
-    json command;
-
-    command["msg"]["cmd"]                       = "razer";
-    command["msg"]["data"]["pt"]                = base64::encode(pkt);
-
-    /*-----------------------------------------------------*\
-    | Convert the JSON object to a string and write it      |
-    \*-----------------------------------------------------*/
-    std::string command_str                     = command.dump();
-
-    port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
-}
-
-void GoveeController::SendRazerEnable()
-{
-    const std::vector<base64::byte> pkt = { 0xBB, 0x00, 0x01, 0xB1, 0x01, 0x0A };
-    json command;
-
-    command["msg"]["cmd"]                       = "razer";
-    command["msg"]["data"]["pt"]                = base64::encode(pkt);
-
-    /*-----------------------------------------------------*\
-    | Convert the JSON object to a string and write it      |
-    \*-----------------------------------------------------*/
     std::string command_str                     = command.dump();
 
     port.udp_write((char *)command_str.c_str(), (int)command_str.length() + 1);
