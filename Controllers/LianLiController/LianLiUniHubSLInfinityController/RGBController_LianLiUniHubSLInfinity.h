@@ -3,6 +3,7 @@
 |                                                           |
 |   RGBController for Lian Li SL Infinity Uni Hub           |
 |                                                           |
+|   Pau Verdeguer                               13 May 2025 |
 |   Simon McKenna                               21 Oct 2023 |
 |   Will Kennedy                                17 Jan 2023 |
 |   Oliver P                                    26 Apr 2022 |
@@ -14,7 +15,6 @@
 
 #pragma once
 
-#include <cstdint>
 #include <vector>
 #include "LianLiUniHubSLInfinityController.h"
 #include "RGBController.h"
@@ -34,8 +34,25 @@ public:
     void DeviceUpdateSingleLED(int led);
 
     void DeviceUpdateMode();
+    void DeviceUpdateZoneMode(int zone);
 
 private:
+    const mode& GetEffectiveModeForZone(int zone_idx) const;
+
     LianLiUniHubSLInfinityController* controller;
-    bool                    initializedMode;
+
+    /*---------------------------------------------------------*\
+    | Per-zone initialization state.                            |
+    | true  = hardware effect has been staged for this zone.    |
+    | false = zone needs (re)initialization on next update.     |
+    \*---------------------------------------------------------*/
+    std::vector<bool>       zone_initialized;
+
+    /*---------------------------------------------------------*\
+    | False until the first DeviceUpdateMode() completes.       |
+    | Used to decide whether to run SendGlobalReset() on        |
+    | startup (to guarantee the hardware is in a clean,         |
+    | un-merged state when the saved profile is not Merged).    |
+    \*---------------------------------------------------------*/
+    bool                    initial_update_done;
 };
