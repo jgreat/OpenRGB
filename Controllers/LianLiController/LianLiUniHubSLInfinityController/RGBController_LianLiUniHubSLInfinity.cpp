@@ -3,6 +3,7 @@
 |                                                           |
 |   RGBController for Lian Li SL Infinity Uni Hub           |
 |                                                           |
+|   Pau Verdeguer                               13 May 2025 |
 |   Simon McKenna                               21 Oct 2023 |
 |   Will Kennedy                                17 Jan 2023 |
 |   Oliver P                                    26 Apr 2022 |
@@ -25,9 +26,195 @@
     @comment
 \*-------------------------------------------------------------------*/
 
+/*---------------------------------------------------------*\
+| Speed and brightness lookup tables                        |
+\*---------------------------------------------------------*/
+static const unsigned char SLINF_SPEED_CODES[5] =
+{
+    UNIHUB_SLINF_LED_SPEED_000,
+    UNIHUB_SLINF_LED_SPEED_025,
+    UNIHUB_SLINF_LED_SPEED_050,
+    UNIHUB_SLINF_LED_SPEED_075,
+    UNIHUB_SLINF_LED_SPEED_100,
+};
+
+static const unsigned int SLINF_BRIGHTNESS_CODES[5] =
+{
+    UNIHUB_SLINF_LED_BRIGHTNESS_000,
+    UNIHUB_SLINF_LED_BRIGHTNESS_025,
+    UNIHUB_SLINF_LED_BRIGHTNESS_050,
+    UNIHUB_SLINF_LED_BRIGHTNESS_075,
+    UNIHUB_SLINF_LED_BRIGHTNESS_100,
+};
+
+/*---------------------------------------------------------*\
+| Maps a mode's brightness value to a 0-4 index into        |
+| SLINF_BRIGHTNESS_CODES. If brightness_max isn't set, we   |
+| default to full brightness.                               |
+\*---------------------------------------------------------*/
+static unsigned int slinf_brightness_idx(const mode& m)
+{
+    unsigned int idx;
+
+    if(m.brightness_max == 0)
+    {
+        return 4u;
+    }
+
+    idx = (unsigned int)m.brightness * 4u / (unsigned int)m.brightness_max;
+    return (idx > 4u) ? 4u : idx;
+}
+
+/*---------------------------------------------------------*\
+| Per-LED mode parameters.                                  |
+|                                                           |
+| For Breathing, the hardware drives the fade animation, so |
+| we pass brightness as a hardware code and send the color  |
+| values at full scale.                                     |
+|                                                           |
+| For Custom, there's no hardware dimming, so we bake the   |
+| brightness directly into the color values instead.        |
+\*---------------------------------------------------------*/
+struct PerLEDParams
+{
+    unsigned char effect;
+    unsigned char speed;
+    unsigned int  brightness_hw;
+};
+
+static PerLEDParams slinf_per_led_params(const mode& m)
+{
+    PerLEDParams p;
+    unsigned int brt_idx;
+    unsigned int spd_idx;
+
+    if(m.value == UNIHUB_SLINF_LED_MODE_BREATHING)
+    {
+        brt_idx    = slinf_brightness_idx(m);
+        spd_idx    = (m.speed < 5) ? m.speed : 2u;
+        p.effect       = (unsigned char)UNIHUB_SLINF_LED_MODE_BREATHING;
+        p.speed        = SLINF_SPEED_CODES[spd_idx];
+        p.brightness_hw = SLINF_BRIGHTNESS_CODES[brt_idx];
+        return p;
+    }
+
+    /*---------------------------------------------------------*\
+    | Custom and STATIC_COLOR: bake brightness directly into    |
+    | the color values since there's no hardware dimming here.  |
+    \*---------------------------------------------------------*/
+    p.effect        = (unsigned char)UNIHUB_SLINF_LED_MODE_STATIC_COLOR;
+    p.speed         = (unsigned char)UNIHUB_SLINF_LED_SPEED_000;
+    p.brightness_hw = (unsigned int)UNIHUB_SLINF_LED_BRIGHTNESS_100;
+    return p;
+}
+
+/*---------------------------------------------------------*\
+| Ring routing helpers.                                     |
+| Even zone indices are Inner Rings (0x30, 0x32, ...).      |
+| Odd  zone indices are Outer Rings (0x31, 0x33, ...).      |
+\*---------------------------------------------------------*/
+static bool IsInnerChannel(int zone_idx)
+{
+    return (zone_idx % 2 == 0);
+}
+
+static int InnerChannelOf(int zone_idx)
+{
+    return IsInnerChannel(zone_idx) ? zone_idx : zone_idx - 1;
+}
+
+/*---------------------------------------------------------*\
+| Double Arc only works correctly on the inner ring.        |
+| Sending it to the outer ring won't produce anything       |
+| visible, so we skip it there.                             |
+\*---------------------------------------------------------*/
+static bool IsInnerOnlyEffect(unsigned char v)
+{
+    switch(v)
+    {
+        case UNIHUB_SLINF_LED_MODE_DOUBLE_ARC:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/*---------------------------------------------------------*\
+| Reflect only works correctly on the outer ring.           |
+| Sending it to the inner ring won't produce anything       |
+| visible, so we skip it there.                             |
+\*---------------------------------------------------------*/
+static bool IsOuterOnlyEffect(unsigned char v)
+{
+    switch(v)
+    {
+        case UNIHUB_SLINF_LED_MODE_REFLECT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/*---------------------------------------------------------*\
+| Simultaneous effects must go to the inner ring only. The  |
+| hardware then automatically mirrors the animation to the  |
+| outer ring. Sending anything to the outer ring too will   |
+| not work.                                                 |
+\*---------------------------------------------------------*/
+static bool IsSimultaneousEffect(unsigned char v)
+{
+    switch(v)
+    {
+        case UNIHUB_SLINF_LED_MODE_RAINBOW_SIM:
+        case UNIHUB_SLINF_LED_MODE_RAINBOW_MORPH_SIM:
+        case UNIHUB_SLINF_LED_MODE_WARNING_SIM:
+        case UNIHUB_SLINF_LED_MODE_VOICE_SIM:
+        case UNIHUB_SLINF_LED_MODE_MIXING_SIM:
+        case UNIHUB_SLINF_LED_MODE_STACK_SIM:
+        case UNIHUB_SLINF_LED_MODE_TIDE_SIM:
+        case UNIHUB_SLINF_LED_MODE_SCAN_SIM:
+        case UNIHUB_SLINF_LED_MODE_DOOR_SIM:
+        case UNIHUB_SLINF_LED_MODE_ELECTRIC_CURRENT_SIM:
+        case UNIHUB_SLINF_LED_MODE_HEART_BEAT_SIM:
+        case UNIHUB_SLINF_LED_MODE_HEART_BEAT_RUNWAY_SIM:
+        case UNIHUB_SLINF_LED_MODE_MOP_UP_SIM:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/*---------------------------------------------------------*\
+| Merged effects animate across every fan as a single       |
+| continuous strip. They need special handling to set up    |
+| the master/slave chain across all channels.               |
+\*---------------------------------------------------------*/
+static bool IsMergedEffect(unsigned char v)
+{
+    switch(v)
+    {
+        case UNIHUB_SLINF_LED_MODE_RUNWAY_MERGED:
+        case UNIHUB_SLINF_LED_MODE_MOP_UP_MERGED:
+        case UNIHUB_SLINF_LED_MODE_MIXING_MERGED:
+        case UNIHUB_SLINF_LED_MODE_STACK_MERGED:
+        case UNIHUB_SLINF_LED_MODE_TIDE_MERGED:
+        case UNIHUB_SLINF_LED_MODE_SCAN_MERGED:
+        case UNIHUB_SLINF_LED_MODE_DOOR_MERGED:
+        case UNIHUB_SLINF_LED_MODE_HEART_BEAT_RUNWAY_MERGED:
+        case UNIHUB_SLINF_LED_MODE_ELECTRIC_CURRENT_MERGED:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/*---------------------------------------------------------*\
+| Constructor / Destructor                                  |
+\*---------------------------------------------------------*/
 RGBController_LianLiUniHubSLInfinity::RGBController_LianLiUniHubSLInfinity(LianLiUniHubSLInfinityController* controller_ptr)
 {
-    controller  = controller_ptr;
+    controller           = controller_ptr;
+    initial_update_done  = false;
 
     name        = controller->GetName();
     vendor      = "Lian Li";
@@ -37,277 +224,168 @@ RGBController_LianLiUniHubSLInfinity::RGBController_LianLiUniHubSLInfinity(LianL
     location    = controller->GetDeviceLocation();
     serial      = controller->GetSerialString();
 
-    initializedMode = false;
-
     mode Custom;
     Custom.name                 = "Custom";
     Custom.value                = UNIHUB_SLINF_LED_MODE_STATIC_COLOR;
-    Custom.flags                = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_PER_LED_COLOR;
-    Custom.brightness_min       = 0;
-    Custom.brightness_max       = 50;
-    Custom.brightness           = 37;
+    Custom.flags                = MODE_FLAG_HAS_PER_LED_COLOR;
     Custom.color_mode           = MODE_COLORS_PER_LED;
     modes.push_back(Custom);
-
-    mode StaticColor;
-    StaticColor.name            = "Static";
-    StaticColor.value           = UNIHUB_SLINF_LED_MODE_STATIC_COLOR;
-    StaticColor.flags           = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS;
-    StaticColor.brightness_min  = 0;
-    StaticColor.brightness_max  = 4;
-    StaticColor.colors_min      = 0;
-    StaticColor.colors_max      = 6;
-    StaticColor.brightness      = 4;
-    StaticColor.color_mode      = MODE_COLORS_MODE_SPECIFIC;
-    StaticColor.colors.resize(6);
-    modes.push_back(StaticColor);
 
     mode Breathing;
     Breathing.name              = "Breathing";
     Breathing.value             = UNIHUB_SLINF_LED_MODE_BREATHING;
-    Breathing.flags             = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    Breathing.flags             = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_PER_LED_COLOR;
     Breathing.speed_min         = 0;
     Breathing.speed_max         = 4;
-    Breathing.brightness_min    = 0;
-    Breathing.brightness_max    = 4;
-    Breathing.colors_min        = 0;
-    Breathing.colors_max        = 6;
     Breathing.speed             = 2;
-    Breathing.brightness        = 4;
-    Breathing.color_mode        = MODE_COLORS_MODE_SPECIFIC;
-    Breathing.colors.resize(6);
+    Breathing.color_mode        = MODE_COLORS_PER_LED;
     modes.push_back(Breathing);
 
-    mode RainbowMorph;
-    RainbowMorph.name           = "Spectrum Cycle";
-    RainbowMorph.value          = UNIHUB_SLINF_LED_MODE_RAINBOW_MORPH;
-    RainbowMorph.flags          = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS;
-    RainbowMorph.speed_min      = 0;
-    RainbowMorph.speed_max      = 4;
-    RainbowMorph.brightness_min = 0;
-    RainbowMorph.brightness_max = 4;
-    RainbowMorph.speed          = 2;
-    RainbowMorph.brightness     = 4;
-    RainbowMorph.color_mode     = MODE_COLORS_NONE;
-    modes.push_back(RainbowMorph);
+    mode NewMode;
+    NewMode.brightness_min      = 0;
+    NewMode.brightness_max      = 4;
+    NewMode.brightness          = 4;
+    NewMode.speed_min           = 0;
+    NewMode.speed_max           = 4;
+    NewMode.speed               = 2;
+    NewMode.direction           = UNIHUB_SLINF_LED_DIRECTION_LTR;
 
-    mode RainbowWave;
-    RainbowWave.name            = "Rainbow Wave";
-    RainbowWave.value           = UNIHUB_SLINF_LED_MODE_RAINBOW;
-    RainbowWave.flags           = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_DIRECTION_LR;
-    RainbowWave.speed_min       = 0;
-    RainbowWave.speed_max       = 4;
-    RainbowWave.brightness_min  = 0;
-    RainbowWave.brightness_max  = 4;
-    RainbowWave.speed           = 2;
-    RainbowWave.brightness      = 4;
-    RainbowWave.direction       = UNIHUB_SLINF_LED_DIRECTION_LTR;
-    RainbowWave.color_mode      = MODE_COLORS_NONE;
-    modes.push_back(RainbowWave);
+    /*---------------------------------------------------------*\
+    | Group 1: 0 colors, Speed, Direction                       |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_DIRECTION_LR;
+    NewMode.color_mode          = MODE_COLORS_NONE;
+    NewMode.colors_min          = 0;
+    NewMode.colors_max          = 0;
+    NewMode.name = "Rainbow";                      NewMode.value = UNIHUB_SLINF_LED_MODE_RAINBOW;         modes.push_back(NewMode);
+    //NewMode.name = "Simultaneous Rainbow"; NewMode.value = UNIHUB_SLINF_LED_MODE_RAINBOW_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Meteor Rainbow";               NewMode.value = UNIHUB_SLINF_LED_MODE_METEOR_RAINBOW;   modes.push_back(NewMode);
 
-    mode Staggered;
-    Staggered.name              = "Staggered";
-    Staggered.value             = UNIHUB_SLINF_LED_MODE_STAGGERED;
-    Staggered.flags             = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
-    Staggered.speed_min         = 0;
-    Staggered.speed_max         = 4;
-    Staggered.brightness_min    = 0;
-    Staggered.brightness_max    = 4;
-    Staggered.colors_min        = 0;
-    Staggered.colors_max        = 2;
-    Staggered.speed             = 2;
-    Staggered.brightness        = 4;
-    Staggered.color_mode        = MODE_COLORS_MODE_SPECIFIC;
-    Staggered.colors.resize(2);
-    modes.push_back(Staggered);
+    /*---------------------------------------------------------*\
+    | Group 2: 0 colors, Speed, No Direction                    |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS;
+    NewMode.name = "Rainbow Morph";                NewMode.value = UNIHUB_SLINF_LED_MODE_RAINBOW_MORPH;    modes.push_back(NewMode);
+    //NewMode.name = "Simultaneous Rainbow Morph"; NewMode.value = UNIHUB_SLINF_LED_MODE_RAINBOW_MORPH_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Breathing Rainbow";            NewMode.value = UNIHUB_SLINF_LED_MODE_BREATHING_RAINBOW; modes.push_back(NewMode);
 
-    mode Tide; // TODO: Has merge
-    Tide.name                   = "Tide";
-    Tide.value                  = UNIHUB_SLINF_LED_MODE_TIDE;
-    Tide.flags                  = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
-    Tide.speed_min              = 0;
-    Tide.speed_max              = 4;
-    Tide.brightness_min         = 0;
-    Tide.brightness_max         = 4;
-    Tide.colors_min             = 0;
-    Tide.colors_max             = 2;
-    Tide.speed                  = 2;
-    Tide.brightness             = 4;
-    Tide.color_mode             = MODE_COLORS_MODE_SPECIFIC;
-    Tide.colors.resize(2);
-    modes.push_back(Tide);
+    /*---------------------------------------------------------*\
+    | Group 4: 4 colors, Speed, No Direction                    |
+    \*---------------------------------------------------------*/
+    NewMode.colors_min          = 4;
+    NewMode.colors_max          = 4;
+    NewMode.colors.resize(4);
+    NewMode.color_mode          = MODE_COLORS_MODE_SPECIFIC;
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.name = "Mop Up";                         NewMode.value = UNIHUB_SLINF_LED_MODE_MOP_UP;                  modes.push_back(NewMode);
+    NewMode.name = "Simultaneous Mop Up";            NewMode.value = UNIHUB_SLINF_LED_MODE_MOP_UP_SIM;              modes.push_back(NewMode);
+    NewMode.name = "Warning";                        NewMode.value = UNIHUB_SLINF_LED_MODE_WARNING;                 modes.push_back(NewMode);
+    NewMode.name = "Simultaneous Warning";           NewMode.value = UNIHUB_SLINF_LED_MODE_WARNING_SIM;             modes.push_back(NewMode);
+    NewMode.name = "Tide";                           NewMode.value = UNIHUB_SLINF_LED_MODE_TIDE;                    modes.push_back(NewMode);
+    //NewMode.name = "Simultaneous Tide"; NewMode.value = UNIHUB_SLINF_LED_MODE_TIDE_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Double Meteor";                  NewMode.value = UNIHUB_SLINF_LED_MODE_DOUBLE_METEOR;           modes.push_back(NewMode);
+    NewMode.name = "Door";                           NewMode.value = UNIHUB_SLINF_LED_MODE_DOOR;                    modes.push_back(NewMode);
+    //NewMode.name = "Simultaneous Door"; NewMode.value = UNIHUB_SLINF_LED_MODE_DOOR_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Simultaneous Electric Current";  NewMode.value = UNIHUB_SLINF_LED_MODE_ELECTRIC_CURRENT_SIM;   modes.push_back(NewMode);
 
-    mode Runway; //TODO: Has merge
-    Runway.name                 = "Runway";
-    Runway.value                = UNIHUB_SLINF_LED_MODE_RUNWAY;
-    Runway.flags                = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
-    Runway.speed_min            = 0;
-    Runway.speed_max            = 4;
-    Runway.brightness_min       = 0;
-    Runway.brightness_max       = 4;
-    Runway.colors_min           = 0;
-    Runway.colors_max           = 2;
-    Runway.speed                = 2;
-    Runway.brightness           = 4;
-    Runway.color_mode           = MODE_COLORS_MODE_SPECIFIC;
-    Runway.colors.resize(2);
-    modes.push_back(Runway);
+    /*---------------------------------------------------------*\
+    | Group 5: 4 colors, Speed, Direction                       |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_DIRECTION_LR | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.name = "Color Cycle";                    NewMode.value = UNIHUB_SLINF_LED_MODE_COLOR_CYCLE;             modes.push_back(NewMode);
+    NewMode.name = "Meteor";                         NewMode.value = UNIHUB_SLINF_LED_MODE_METEOR;                  modes.push_back(NewMode);
+    NewMode.name = "Voice";                          NewMode.value = UNIHUB_SLINF_LED_MODE_VOICE;                   modes.push_back(NewMode);
+    NewMode.name = "Disco";                          NewMode.value = UNIHUB_SLINF_LED_MODE_DISCO;                   modes.push_back(NewMode);
+    NewMode.name = "Return Arc";                     NewMode.value = UNIHUB_SLINF_LED_MODE_RETURN_ARC;              modes.push_back(NewMode);
+    NewMode.name = "Double Arc (Inner Only)";        NewMode.value = UNIHUB_SLINF_LED_MODE_DOUBLE_ARC;              modes.push_back(NewMode);
 
-    mode Mixing; //TODO: Has merge
-    Mixing.name                 = "Mixing";
-    Mixing.value                = UNIHUB_SLINF_LED_MODE_MIXING;
-    Mixing.flags                = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
-    Mixing.speed_min            = 0;
-    Mixing.speed_max            = 4;
-    Mixing.brightness_min       = 0;
-    Mixing.brightness_max       = 4;
-    Mixing.colors_min           = 0;
-    Mixing.colors_max           = 2;
-    Mixing.speed                = 2;
-    Mixing.brightness           = 4;
-    Mixing.color_mode           = MODE_COLORS_MODE_SPECIFIC;
-    Mixing.colors.resize(2);
-    modes.push_back(Mixing);
+    /*---------------------------------------------------------*\
+    | Group 6: 2 colors, Speed, Direction                       |
+    \*---------------------------------------------------------*/
+    NewMode.colors_min          = 2;
+    NewMode.colors_max          = 2;
+    NewMode.colors.resize(2);
+    //NewMode.name = "Simultaneous Voice"; NewMode.value = UNIHUB_SLINF_LED_MODE_VOICE_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Taichi";                         NewMode.value = UNIHUB_SLINF_LED_MODE_TAICHI;                  modes.push_back(NewMode);
+    NewMode.name = "Lottery";                        NewMode.value = UNIHUB_SLINF_LED_MODE_LOTTERY;                 modes.push_back(NewMode);
+    NewMode.name = "Stack";                          NewMode.value = UNIHUB_SLINF_LED_MODE_STACK;                   modes.push_back(NewMode);
+    //NewMode.name = "Simultaneous Stack"; NewMode.value = UNIHUB_SLINF_LED_MODE_STACK_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Meteor Contest";                 NewMode.value = UNIHUB_SLINF_LED_MODE_METEOR_CONTEST;          modes.push_back(NewMode);
 
-    mode Stack;
-    Stack.name                  = "Stack";
-    Stack.value                 = UNIHUB_SLINF_LED_MODE_STACK;
-    Stack.flags                 = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_DIRECTION_LR;
-    Stack.speed_min             = 0;
-    Stack.speed_max             = 4;
-    Stack.brightness_min        = 0;
-    Stack.brightness_max        = 4;
-    Stack.colors_min            = 0;
-    Stack.colors_max            = 1;
-    Stack.speed                 = 2;
-    Stack.brightness            = 4;
-    Stack.direction             = UNIHUB_SLINF_LED_DIRECTION_LTR;
-    Stack.color_mode            = MODE_COLORS_MODE_SPECIFIC;
-    Stack.colors.resize(1);
-    modes.push_back(Stack);
+    /*---------------------------------------------------------*\
+    | Group 7: 2 colors, Speed, No Direction                    |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.name = "Runway";                         NewMode.value = UNIHUB_SLINF_LED_MODE_RUNWAY;                  modes.push_back(NewMode);
+    NewMode.name = "Mixing";                         NewMode.value = UNIHUB_SLINF_LED_MODE_MIXING;                  modes.push_back(NewMode);
+    //NewMode.name = "Simultaneous Mixing"; NewMode.value = UNIHUB_SLINF_LED_MODE_MIXING_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Meteor Mix";                     NewMode.value = UNIHUB_SLINF_LED_MODE_METEOR_MIX;              modes.push_back(NewMode);
 
-    mode StackMultiColor; //TODO: Has merge
-    Stack.name                  = "Stack Multi Color";
-    Stack.value                 = UNIHUB_SLINF_LED_MODE_STACK_MULTI_COLOR;
-    Stack.flags                 = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_DIRECTION_LR;
-    Stack.speed_min             = 0;
-    Stack.speed_max             = 4;
-    Stack.brightness_min        = 0;
-    Stack.brightness_max        = 4;
-    Stack.speed                 = 2;
-    Stack.brightness            = 4;
-    Stack.direction             = UNIHUB_SLINF_LED_DIRECTION_LTR;
-    Stack.color_mode            = MODE_COLORS_NONE;
-    modes.push_back(Stack);
+    /*---------------------------------------------------------*\
+    | Group 8: 1 color, Speed, No Direction                     |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.colors_min          = 1;
+    NewMode.colors_max          = 1;
+    NewMode.colors.resize(1);
+    NewMode.name = "Heart Beat";                     NewMode.value = UNIHUB_SLINF_LED_MODE_HEART_BEAT;              modes.push_back(NewMode);
+    NewMode.name = "Simultaneous Heart Beat";        NewMode.value = UNIHUB_SLINF_LED_MODE_HEART_BEAT_SIM;          modes.push_back(NewMode);
+    NewMode.name = "Scan";                           NewMode.value = UNIHUB_SLINF_LED_MODE_SCAN;                    modes.push_back(NewMode);
+    //NewMode.name = "Simultaneous Scan"; NewMode.value = UNIHUB_SLINF_LED_MODE_SCAN_SIM; modes.push_back(NewMode); (NOT REALLY NEEDED, WORKS SAME AS INDIVIDUAL)
+    NewMode.name = "Reflect (Outer Only)";           NewMode.value = UNIHUB_SLINF_LED_MODE_REFLECT;                 modes.push_back(NewMode);
 
-    mode Neon;
-    Neon.name                 = "Neon";
-    Neon.value                = UNIHUB_SLINF_LED_MODE_NEON;
-    Neon.flags                = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS;
-    Neon.speed_min            = 0;
-    Neon.speed_max            = 4;
-    Neon.brightness_min       = 0;
-    Neon.brightness_max       = 4;
-    Neon.speed                = 2;
-    Neon.brightness           = 4;
-    Neon.color_mode           = MODE_COLORS_NONE;
-    modes.push_back(Neon);
+    /*---------------------------------------------------------*\
+    | Group 9: 1 color, Speed, Direction                        |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_DIRECTION_LR | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.name = "Heart Beat Runway";              NewMode.value = UNIHUB_SLINF_LED_MODE_HEART_BEAT_RUNWAY;       modes.push_back(NewMode);
+    NewMode.name = "Simultaneous Heart Beat Runway"; NewMode.value = UNIHUB_SLINF_LED_MODE_HEART_BEAT_RUNWAY_SIM;   modes.push_back(NewMode);
 
-    mode ColorCycle;
-    ColorCycle.name             = "ColorCycle";
-    ColorCycle.value            = UNIHUB_SLINF_LED_MODE_COLOR_CYCLE;
-    ColorCycle.flags            = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_DIRECTION_LR;
-    ColorCycle.speed_min        = 0;
-    ColorCycle.speed_max        = 4;
-    ColorCycle.brightness_min   = 0;
-    ColorCycle.brightness_max   = 4;
-    ColorCycle.colors_min       = 0;
-    ColorCycle.colors_max       = 3;
-    ColorCycle.speed            = 2;
-    ColorCycle.brightness       = 4;
-    ColorCycle.direction        = UNIHUB_SLINF_LED_DIRECTION_LTR;
-    ColorCycle.color_mode       = MODE_COLORS_MODE_SPECIFIC;
-    ColorCycle.colors.resize(3);
-    modes.push_back(ColorCycle);
+    /*---------------------------------------------------------*\
+    | Group M: Merged / Global effects (Tier 3).                |
+    | A single animation spans all fans across the entire       |
+    | controller, Port 1 through 4. Selecting any Merged effect |
+    | applies it to everything. The hardware un-merges          |
+    | automatically when you switch to any other mode.          |
+    \*---------------------------------------------------------*/
 
-    mode Meteor; //TODO: Has merge
-    Meteor.name                 = "Meteor";
-    Meteor.value                = UNIHUB_SLINF_LED_MODE_METEOR;
-    Meteor.flags                = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
-    Meteor.speed_min            = 0;
-    Meteor.speed_max            = 4;
-    Meteor.brightness_min       = 0;
-    Meteor.brightness_max       = 4;
-    Meteor.colors_min           = 0;
-    Meteor.colors_max           = 2;
-    Meteor.speed                = 2;
-    Meteor.brightness           = 4;
-    Meteor.color_mode           = MODE_COLORS_MODE_SPECIFIC;
-    Meteor.colors.resize(2);
-    modes.push_back(Meteor);
+    /*---------------------------------------------------------*\
+    | Merged: 2 colors, Speed, No Direction                     |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.colors_min          = 2;
+    NewMode.colors_max          = 2;
+    NewMode.colors.resize(2);
+    NewMode.name = "Merged Runway";                  NewMode.value = UNIHUB_SLINF_LED_MODE_RUNWAY_MERGED;           modes.push_back(NewMode);
+    NewMode.name = "Merged Mixing";                  NewMode.value = UNIHUB_SLINF_LED_MODE_MIXING_MERGED;           modes.push_back(NewMode);
+    NewMode.name = "Merged Scan";                    NewMode.value = UNIHUB_SLINF_LED_MODE_SCAN_MERGED;             modes.push_back(NewMode);
 
-    mode Voice;
-    Voice.name                  = "Voice";
-    Voice.value                 = UNIHUB_SLINF_LED_MODE_VOICE;
-    Voice.flags                 = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS;
-    Voice.speed_min             = 0;
-    Voice.speed_max             = 4;
-    Voice.brightness_min        = 0;
-    Voice.brightness_max        = 4;
-    Voice.speed                 = 2;
-    Voice.brightness            = 4;
-    modes.push_back(Voice);
+    /*---------------------------------------------------------*\
+    | Merged: 2 colors, Speed, Direction                        |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_DIRECTION_LR | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.name = "Merged Stack";                   NewMode.value = UNIHUB_SLINF_LED_MODE_STACK_MERGED;            modes.push_back(NewMode);
 
-    mode Groove;
-    Groove.name             = "Groove";
-    Groove.value            = UNIHUB_SLINF_LED_MODE_GROOVE;
-    Groove.flags            = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_DIRECTION_LR;
-    Groove.speed_min        = 0;
-    Groove.speed_max        = 4;
-    Groove.brightness_min   = 0;
-    Groove.brightness_max   = 4;
-    Groove.colors_min       = 0;
-    Groove.colors_max       = 1;
-    Groove.speed            = 2;
-    Groove.brightness       = 4;
-    Groove.direction        = UNIHUB_SLINF_LED_DIRECTION_LTR;
-    Groove.color_mode       = MODE_COLORS_MODE_SPECIFIC;
-    Groove.colors.resize(1);
-    modes.push_back(Groove);
+    /*---------------------------------------------------------*\
+    | Merged: 4 colors, Speed, No Direction                     |
+    \*---------------------------------------------------------*/
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.colors_min          = 4;
+    NewMode.colors_max          = 4;
+    NewMode.colors.resize(4);
+    NewMode.name = "Merged Mop Up";                  NewMode.value = UNIHUB_SLINF_LED_MODE_MOP_UP_MERGED;           modes.push_back(NewMode);
+    NewMode.name = "Merged Tide";                    NewMode.value = UNIHUB_SLINF_LED_MODE_TIDE_MERGED;             modes.push_back(NewMode);
+    NewMode.name = "Merged Door";                    NewMode.value = UNIHUB_SLINF_LED_MODE_DOOR_MERGED;             modes.push_back(NewMode);
+    NewMode.name = "Merged Electric Current";        NewMode.value = UNIHUB_SLINF_LED_MODE_ELECTRIC_CURRENT_MERGED; modes.push_back(NewMode);
 
-    mode Render;
-    Render.name             = "Render";
-    Render.value            = UNIHUB_SLINF_LED_MODE_RENDER;
-    Render.flags            = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_DIRECTION_LR;
-    Render.speed_min        = 0;
-    Render.speed_max        = 4;
-    Render.brightness_min   = 0;
-    Render.brightness_max   = 4;
-    Render.colors_min       = 0;
-    Render.colors_max       = 4;
-    Render.speed            = 2;
-    Render.brightness       = 4;
-    Render.direction        = UNIHUB_SLINF_LED_DIRECTION_LTR;
-    Render.color_mode       = MODE_COLORS_MODE_SPECIFIC;
-    Render.colors.resize(4);
-    modes.push_back(Render);
-
-    mode Tunnel;
-    Tunnel.name             = "Tunnel";
-    Tunnel.value            = UNIHUB_SLINF_LED_MODE_TUNNEL;
-    Tunnel.flags            = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_DIRECTION_LR;
-    Tunnel.speed_min        = 0;
-    Tunnel.speed_max        = 4;
-    Tunnel.brightness_min   = 0;
-    Tunnel.brightness_max   = 4;
-    Tunnel.colors_min       = 0;
-    Tunnel.colors_max       = 4;
-    Tunnel.speed            = 2;
-    Tunnel.brightness       = 4;
-    Tunnel.direction        = UNIHUB_SLINF_LED_DIRECTION_LTR;
-    Tunnel.color_mode       = MODE_COLORS_MODE_SPECIFIC;
-    Tunnel.colors.resize(4);
-    modes.push_back(Tunnel);
+    /*---------------------------------------------------------*\
+    | Merged: 1 color, Speed, Direction                         |
+    \*---------------------------------------------------------*/
+    NewMode.colors_min          = 1;
+    NewMode.colors_max          = 1;
+    NewMode.colors.resize(1);
+    NewMode.flags               = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_DIRECTION_LR | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    NewMode.name = "Merged Heart Beat Runway";       NewMode.value = UNIHUB_SLINF_LED_MODE_HEART_BEAT_RUNWAY_MERGED; modes.push_back(NewMode);
 
     SetupZones();
 }
@@ -315,75 +393,85 @@ RGBController_LianLiUniHubSLInfinity::RGBController_LianLiUniHubSLInfinity(LianL
 RGBController_LianLiUniHubSLInfinity::~RGBController_LianLiUniHubSLInfinity()
 {
     Shutdown();
-
     delete controller;
 }
 
+/*---------------------------------------------------------*\
+| Zone management                                           |
+\*---------------------------------------------------------*/
+
 void RGBController_LianLiUniHubSLInfinity::SetupZones()
 {
-    /*-------------------------------------------------*\
-    | Only set LED count on the first run               |
-    \*-------------------------------------------------*/
-    bool first_run = false;
+    bool         first_run = zones.empty();
+    unsigned int channel_idx;
 
-    if(zones.size() == 0)
-    {
-        first_run = true;
-    }
-
-    /*-------------------------------------------------*\
-    | Clear any existing color/LED configuration        |
-    \*-------------------------------------------------*/
     leds.clear();
     colors.clear();
     zones.resize(UNIHUB_SLINF_CHANNEL_COUNT);
+    zone_initialized.assign(UNIHUB_SLINF_CHANNEL_COUNT, false);
 
-    /*-------------------------------------------------*\
-    | Set zones and leds                                |
-    \*-------------------------------------------------*/
-    for(std::size_t channel_idx = 0; channel_idx < zones.size(); channel_idx++)
+    static const char* default_zone_names[UNIHUB_SLINF_CHANNEL_COUNT] =
     {
-        zones[channel_idx].leds_min                 = 0;
-        zones[channel_idx].leds_max                 = UNIHUB_SLINF_CHAN_LED_COUNT;
+        "Port 1 Inner Ring",
+        "Port 1 Outer Ring",
+        "Port 2 Inner Ring",
+        "Port 2 Outer Ring",
+        "Port 3 Inner Ring",
+        "Port 3 Outer Ring",
+        "Port 4 Inner Ring",
+        "Port 4 Outer Ring",
+    };
+
+    for(channel_idx = 0; channel_idx < zones.size(); channel_idx++)
+    {
+        zones[channel_idx].leds_min = 0;
+        zones[channel_idx].leds_max = UNIHUB_SLINF_CHAN_LED_COUNT;
 
         if(first_run)
         {
-            zones[channel_idx].flags                = ZONE_FLAG_MANUALLY_CONFIGURABLE_SIZE
-                                                    | ZONE_FLAG_MANUALLY_CONFIGURABLE_NAME
-                                                    | ZONE_FLAG_MANUALLY_CONFIGURABLE_TYPE
-                                                    | ZONE_FLAG_MANUALLY_CONFIGURABLE_MATRIX_MAP
-                                                    | ZONE_FLAG_MANUALLY_CONFIGURABLE_SEGMENTS;
+            zones[channel_idx].flags = ZONE_FLAG_MANUALLY_CONFIGURABLE_SIZE
+                                     | ZONE_FLAG_MANUALLY_CONFIGURABLE_NAME
+                                     | ZONE_FLAG_MANUALLY_CONFIGURABLE_TYPE
+                                     | ZONE_FLAG_MANUALLY_CONFIGURABLE_MATRIX_MAP
+                                     | ZONE_FLAG_MANUALLY_CONFIGURABLE_SEGMENTS;
+
+            /*---------------------------------------------------------*\
+            | Each zone gets its own independent copy of the device     |
+            | modes so you can set per-zone parameters like speed and   |
+            | colors separately. If using active_mode -1 it'll follow   |
+            | whatever the device mode is".                             |
+            \*---------------------------------------------------------*/
+            zones[channel_idx].modes       = modes;
+            zones[channel_idx].active_mode = -1;
         }
 
         if(!(zones[channel_idx].flags & ZONE_FLAG_MANUALLY_CONFIGURED_NAME))
         {
-            zones[channel_idx].name                 = "Channel ";
-            zones[channel_idx].name.append(std::to_string(channel_idx + 1));
+            zones[channel_idx].name = default_zone_names[channel_idx];
         }
 
         if(!(zones[channel_idx].flags & ZONE_FLAG_MANUALLY_CONFIGURED_SIZE))
         {
-            zones[channel_idx].leds_count           = 0;
+            zones[channel_idx].leds_count = 0;
         }
 
         if(!(zones[channel_idx].flags & ZONE_FLAG_MANUALLY_CONFIGURED_TYPE))
         {
-            zones[channel_idx].type                 = ZONE_TYPE_LINEAR;
+            zones[channel_idx].type = ZONE_TYPE_LINEAR;
         }
 
         if(!(zones[channel_idx].flags & ZONE_FLAG_MANUALLY_CONFIGURED_MATRIX_MAP))
         {
-            zones[channel_idx].matrix_map.width     = 0;
-            zones[channel_idx].matrix_map.height    = 0;
+            zones[channel_idx].matrix_map.width  = 0;
+            zones[channel_idx].matrix_map.height = 0;
             zones[channel_idx].matrix_map.map.resize(0);
         }
 
         for(unsigned int led_ch_idx = 0; led_ch_idx < zones[channel_idx].leds_count; led_ch_idx++)
         {
             led new_led;
-            new_led.name    = zones[channel_idx].name + ", LED " + std::to_string(led_ch_idx + 1);
-            new_led.value   = channel_idx;
-
+            new_led.name  = zones[channel_idx].name + ", LED " + std::to_string(led_ch_idx + 1);
+            new_led.value = channel_idx;
             leds.push_back(new_led);
         }
     }
@@ -399,60 +487,327 @@ void RGBController_LianLiUniHubSLInfinity::DeviceConfigureZone(int zone_idx)
     }
 }
 
-void RGBController_LianLiUniHubSLInfinity::DeviceUpdateLEDs()
+/*---------------------------------------------------------*\
+| Each zone can have its own mode, or follow the device     |
+| level mode. If zone_active is a valid index, we use the   |
+| zone's mode. Otherwise we fall back to the device mode.   |
+\*---------------------------------------------------------*/
+const mode& RGBController_LianLiUniHubSLInfinity::GetEffectiveModeForZone(int zone_idx) const
 {
+    int zone_active = zones[zone_idx].active_mode;
 
-    if(!initializedMode)
+    if(zone_active >= 0 && (size_t)zone_active < zones[zone_idx].modes.size())
     {
-        DeviceUpdateMode();
+        return zones[zone_idx].modes[zone_active];
     }
 
-    float brightness_scale = static_cast<float>(modes[active_mode].brightness)/modes[active_mode].brightness_max;
+    return modes[active_mode];
+}
 
-    for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
+/*---------------------------------------------------------*\
+| LED update routines                                       |
+\*---------------------------------------------------------*/
+
+void RGBController_LianLiUniHubSLInfinity::DeviceUpdateLEDs()
+{
+    /*---------------------------------------------------------*\
+    | Push per-LED color data to any zones in per-LED mode.     |
+    | Zones running a hardware effect are left alone; they run  |
+    | on their own.                                             |
+    \*---------------------------------------------------------*/
+    bool         any_staged = false;
+    unsigned int zone_idx;
+
+    for(zone_idx = 0; zone_idx < zones.size(); zone_idx++)
     {
-        controller->SetChannelLEDs((unsigned char)zone_idx, zones[zone_idx].colors, zones[zone_idx].leds_count, brightness_scale);
+        if(zones[zone_idx].leds_count == 0)
+        {
+            continue;
+        }
+
+        const mode& effective = GetEffectiveModeForZone(zone_idx);
+
+        if(effective.color_mode != MODE_COLORS_PER_LED)
+        {
+            continue;
+        }
+
+        const PerLEDParams p = slinf_per_led_params(effective);
+
+        controller->SetChannelLEDs((unsigned char)zone_idx,
+                                   zones[zone_idx].colors,
+                                   zones[zone_idx].leds_count,
+                                   p.effect,
+                                   p.speed,
+                                   p.brightness_hw);
+        any_staged = true;
+    }
+
+    if(any_staged)
+    {
+        controller->SendGlobalTrigger();
     }
 }
 
+/*---------------------------------------------------------*\
+| If a zone is already in per-LED mode, any change to mode  |
+| parameters like speed or brightness means we also have to |
+| resend the color buffer with the new parameters applied.  |
+| This handles that for a single zone.                      |
+\*---------------------------------------------------------*/
 void RGBController_LianLiUniHubSLInfinity::DeviceUpdateZoneLEDs(int zone)
 {
-    if(!initializedMode)
+    if(zones[zone].leds_count == 0)
     {
-        DeviceUpdateMode();
+        return;
     }
 
-    float brightness_scale = static_cast<float>(modes[active_mode].brightness)/modes[active_mode].brightness_max;
+    const mode& effective = GetEffectiveModeForZone(zone);
 
-    controller->SetChannelLEDs(zone, zones[zone].colors, zones[zone].leds_count, brightness_scale);
+    if(effective.color_mode != MODE_COLORS_PER_LED)
+    {
+        return;
+    }
+
+    const PerLEDParams p = slinf_per_led_params(effective);
+
+    controller->SetChannelLEDs((unsigned char)zone,
+                               zones[zone].colors,
+                               zones[zone].leds_count,
+                               p.effect,
+                               p.speed,
+                               p.brightness_hw);
+    controller->SendGlobalTrigger();
 }
 
 void RGBController_LianLiUniHubSLInfinity::DeviceUpdateSingleLED(int /* led */)
 {
-    DeviceUpdateMode();
+    /*---------------------------------------------------------*\
+    | A single LED change means we're in per-LED mode, so just  |
+    | refresh the whole buffer.                                 |
+    \*---------------------------------------------------------*/
+    DeviceUpdateLEDs();
 }
+
+/*---------------------------------------------------------*\
+| Mode update routines                                      |
+\*---------------------------------------------------------*/
 
 void RGBController_LianLiUniHubSLInfinity::DeviceUpdateMode()
 {
-    if(!active_mode)
+    /*---------------------------------------------------------*\
+    | This is the main entry point for applying a mode change   |
+    | to the whole device. We stage every active zone that      |
+    | isn't in per-LED mode, then fire the global trigger.      |
+    |                                                           |
+    | If the new device mode is Merged (Tier 3), we skip        |
+    | per-zone staging and hand off to SetMergedMode. If we're  |
+    | coming out of Merged, or this is the very first update,   |
+    | we call SendGlobalReset first to make sure no channels    |
+    | are still stuck in Slave mode.                            |
+    |                                                           |
+    | Ring routing also applies: inner-only effects skip the    |
+    | outer ring, outer-only effects skip the inner ring, and   |
+    | Simultaneous effects go to the inner ring since the       |
+    | hardware slaves the outer automatically.                  |
+    \*---------------------------------------------------------*/
+    bool         any_staged = false;
+    unsigned int zone_idx;
+
+    zone_initialized.assign(UNIHUB_SLINF_CHANNEL_COUNT, false);
+
+    const mode& dev_mode = modes[active_mode];
+
+    if(IsMergedEffect((unsigned char)dev_mode.value))
     {
-        return;                 // Do nothing, custom mode should go through DeviceUpdateLEDs() to avoid flooding controller
+        controller->SetMergedMode(dev_mode);
+        initial_update_done = true;
+        return;
     }
 
-    initializedMode   = true;
+    if(controller->IsMerged() || !initial_update_done)
+    {
+        controller->SendGlobalReset();
+    }
+    initial_update_done = true;
 
-    int                 fan_idx = 0;
-
-    for(std::size_t zone_idx = 0; zone_idx < zones.size(); zone_idx++)
+    for(zone_idx = 0; zone_idx < zones.size(); zone_idx++)
     {
         if(zones[zone_idx].leds_count == 0)
         {
-            return;     // Do nothing, channel isn't in use
+            continue;
         }
-        fan_idx = ((zones[zone_idx].leds_count / 16) - 1);        // Indexes start at 0
 
-        controller->SetChannelMode((unsigned char)zone_idx,
-                                   modes[active_mode],
-                                   fan_idx);
+        const mode& effective = GetEffectiveModeForZone(zone_idx);
+
+        if(effective.color_mode == MODE_COLORS_PER_LED)
+        {
+            continue;
+        }
+
+        bool          is_inner = IsInnerChannel((int)zone_idx);
+        unsigned char eff_val  = (unsigned char)effective.value;
+
+        if(IsMergedEffect(eff_val))
+        {
+            controller->SetMergedMode(effective);
+            return;
+        }
+
+        if(IsInnerOnlyEffect(eff_val) && !is_inner)
+        {
+            continue;
+        }
+
+        if(IsOuterOnlyEffect(eff_val) && is_inner)
+        {
+            continue;
+        }
+
+        /*---------------------------------------------------------*\
+        | 0-based fan index: leds_count=16 gives 0 (1 fan),         |
+        | leds_count=32 gives 1 (2 fans), and so on.                |
+        \*---------------------------------------------------------*/
+        int fan_idx = (int)((zones[zone_idx].leds_count - 1) / 16);
+
+        if(IsSimultaneousEffect(eff_val))
+        {
+            if(!is_inner)
+            {
+                int inner_ch = InnerChannelOf((int)zone_idx);
+
+                if(zones[inner_ch].leds_count > 0)
+                {
+                    continue;   // The inner ring is active and will send the command itself
+                }
+
+                controller->SetChannelModeInnerOnly((unsigned char)inner_ch, effective, fan_idx);
+                zone_initialized[zone_idx] = true;
+                any_staged = true;
+                continue;
+            }
+
+            controller->SetChannelModeInnerOnly((unsigned char)zone_idx, effective, fan_idx);
+        }
+        else
+        {
+            controller->SetChannelMode((unsigned char)zone_idx, effective, fan_idx);
+        }
+
+        zone_initialized[zone_idx] = true;
+        any_staged                 = true;
     }
+
+    if(any_staged)
+    {
+        controller->SendGlobalTrigger();
+    }
+}
+
+void RGBController_LianLiUniHubSLInfinity::DeviceUpdateZoneMode(int zone)
+{
+    /*---------------------------------------------------------*\
+    | Called when a single zone gets a new mode. We apply only  |
+    | that zone's effective state to hardware, not the whole    |
+    | device.                                                   |
+    \*---------------------------------------------------------*/
+    if((size_t)zone >= zones.size() || zones[zone].leds_count == 0)
+    {
+        return;
+    }
+
+    const mode& effective = GetEffectiveModeForZone(zone);
+
+    if(effective.color_mode == MODE_COLORS_PER_LED)
+    {
+        /*---------------------------------------------------------*\
+        | Switching to per-LED mode: push the current colors right  |
+        | away to avoid a blank frame. Future color changes will    |
+        | come through DeviceUpdateLEDs or DeviceUpdateZoneLEDs.    |
+        \*---------------------------------------------------------*/
+        if(controller->IsMerged())
+        {
+            /*---------------------------------------------------------*\
+            | We're still in Merged mode, so un-merge first before      |
+            | applying any independent zone effects.                    |
+            \*---------------------------------------------------------*/
+            controller->SendGlobalReset();
+        }
+
+        const PerLEDParams p = slinf_per_led_params(effective);
+
+        controller->SetChannelLEDs((unsigned char)zone,
+                                   zones[zone].colors,
+                                   zones[zone].leds_count,
+                                   p.effect,
+                                   p.speed,
+                                   p.brightness_hw);
+        zone_initialized[zone] = false;
+    }
+    else if(IsMergedEffect((unsigned char)effective.value))
+    {
+        /*---------------------------------------------------------*\
+        | A Merged effect on any zone is a device-level operation.  |
+        | SetMergedMode handles the trigger itself, so we don't     |
+        | fire one after.                                           |
+        \*---------------------------------------------------------*/
+        controller->SetMergedMode(effective);
+        initial_update_done = true;
+        zone_initialized.assign(UNIHUB_SLINF_CHANNEL_COUNT, false);
+        return;
+    }
+    else
+    {
+        bool          is_inner = IsInnerChannel(zone);
+        unsigned char eff_val  = (unsigned char)effective.value;
+
+        if(controller->IsMerged())
+        {
+            /*---------------------------------------------------------*\
+            | We're still in Merged mode, so un-merge first before      |
+            | applying any independent zone effects.                    |
+            \*---------------------------------------------------------*/
+            controller->SendGlobalReset();
+        }
+
+        if(IsInnerOnlyEffect(eff_val) && !is_inner)
+        {
+            controller->SendGlobalTrigger();
+            return;
+        }
+
+        if(IsOuterOnlyEffect(eff_val) && is_inner)
+        {
+            controller->SendGlobalTrigger();
+            return;
+        }
+
+        if(IsSimultaneousEffect(eff_val))
+        {
+            /*---------------------------------------------------------*\
+            | Simultaneous effects always go to the inner ring. We use  |
+            | the inner ring's LED count if it's active, or fall back   |
+            | to this zone's count if it isn't.                         |
+            \*---------------------------------------------------------*/
+            int          inner_ch  = InnerChannelOf(zone);
+            unsigned int src_leds  = (zones[inner_ch].leds_count > 0)
+                                     ? zones[inner_ch].leds_count
+                                     : zones[zone].leds_count;
+            int fan_idx = (src_leds > 0) ? (int)((src_leds - 1) / 16) : 0;
+
+            controller->SetChannelModeInnerOnly((unsigned char)inner_ch, effective, fan_idx);
+            zone_initialized[inner_ch] = true;
+            zone_initialized[zone]     = true;
+        }
+        else
+        {
+            int fan_idx = (zones[zone].leds_count > 0)
+                          ? (int)((zones[zone].leds_count - 1) / 16)
+                          : 0;
+            controller->SetChannelMode((unsigned char)zone, effective, fan_idx);
+            zone_initialized[zone] = true;
+        }
+    }
+
+    controller->SendGlobalTrigger();
 }
