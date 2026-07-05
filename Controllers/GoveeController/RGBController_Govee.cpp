@@ -216,11 +216,6 @@ void RGBController_Govee::DeviceUpdateLEDs()
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     last_update_time = now;
 
-    if(static_initialized && ((now - last_static_frame_time) < govee_static_frame_interval))
-    {
-        return;
-    }
-
     RGBColor color;
     if(modes[active_mode].value == GOVEE_MODE_DIRECT)
     {
@@ -233,7 +228,16 @@ void RGBController_Govee::DeviceUpdateLEDs()
 
     const unsigned int brightness = modes[active_mode].brightness;
 
-    if(static_initialized && (color == last_static_color))
+    if(static_initialized
+    && (color == last_static_color)
+    && (brightness == last_static_brightness))
+    {
+        return;
+    }
+
+    if(static_initialized
+    && (color != last_static_color)
+    && ((now - last_static_frame_time) < govee_static_frame_interval))
     {
         return;
     }
@@ -241,14 +245,22 @@ void RGBController_Govee::DeviceUpdateLEDs()
     if(!static_initialized)
     {
         controller->SetPower(true);
+    }
+
+    if(!static_initialized || (brightness != last_static_brightness))
+    {
         controller->SetBrightness(brightness);
         last_static_brightness = brightness;
     }
 
-    controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
-    last_static_color       = color;
+    if(!static_initialized || (color != last_static_color))
+    {
+        controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
+        last_static_color       = color;
+        last_static_frame_time  = now;
+    }
+
     static_initialized      = true;
-    last_static_frame_time  = now;
     last_update_time        = now;
 }
 
