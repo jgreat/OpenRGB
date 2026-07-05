@@ -247,17 +247,17 @@ void RGBController_Govee::DeviceUpdateLEDs()
         controller->SetPower(true);
     }
 
-    if(!static_initialized || (brightness != last_static_brightness))
-    {
-        controller->SetBrightness(brightness);
-        last_static_brightness = brightness;
-    }
-
     if(!static_initialized || (color != last_static_color))
     {
         controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
         last_static_color       = color;
         last_static_frame_time  = now;
+    }
+
+    if(!static_initialized || (brightness != last_static_brightness))
+    {
+        controller->SetBrightness(brightness);
+        last_static_brightness = brightness;
     }
 
     static_initialized      = true;
