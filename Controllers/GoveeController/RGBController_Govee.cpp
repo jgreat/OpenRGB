@@ -278,11 +278,10 @@ void RGBController_Govee::DeviceUpdateMode()
 {
     if(modes[active_mode].value == GOVEE_MODE_STATIC)
     {
-        UpdateStatic(true);
+        UpdateStatic(false);
     }
     else if(modes[active_mode].value == GOVEE_MODE_DIRECT)
     {
-        static_initialized = false;
         last_update_time = std::chrono::steady_clock::now();
         DeviceUpdateLEDs();
     }
