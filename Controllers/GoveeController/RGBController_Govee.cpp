@@ -320,7 +320,10 @@ void RGBController_Govee::KeepaliveThread()
 
         if((now - last_update_time) > std::chrono::seconds(30))
         {
-            UpdateStatic(true);
+            if(modes[active_mode].value == GOVEE_MODE_STATIC)
+            {
+                UpdateStatic(true);
+            }
         }
 
         std::this_thread::sleep_for(50ms);
