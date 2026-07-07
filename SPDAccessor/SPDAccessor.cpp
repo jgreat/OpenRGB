@@ -166,7 +166,12 @@ SPDMemoryType DDR4Accessor::memory_type()
 
 uint16_t DDR4Accessor::jedec_id()
 {
-    return((this->at(DDR4_JEDEC_ID_ADDR) << 8) + (this->at(DDR4_JEDEC_ID_ADDR+1) & 0x7f) - 1);
+    /*----------------------------------------------------------------------------------------*\
+    | Byte 0x140, bits 0-6, is a bank number (or number of escape IDs 0x7F to reach the bank). |
+    | Bit 7 is an odd parity - number of set bits must always be odd for the ID to be valid.   |
+    | Byte 0x141 is the position in the bank.                                                  |
+    \*----------------------------------------------------------------------------------------*/
+    return(((this->at(DDR4_JEDEC_ID_ADDR) & 0x7F) << 8) + this->at(DDR4_JEDEC_ID_ADDR+1));
 }
 
 std::string DDR4Accessor::part_number()
@@ -200,7 +205,12 @@ SPDMemoryType DDR5Accessor::memory_type()
 
 uint16_t DDR5Accessor::jedec_id()
 {
-    return((this->at(DDR5_JEDEC_ID_ADDR) << 8) + (this->at(DDR5_JEDEC_ID_ADDR+1) & 0x7f) - 1);
+    /*----------------------------------------------------------------------------------------*\
+    | Byte 0x200, bits 0-6, is a bank number (or number of escape IDs 0x7F to reach the bank). |
+    | Bit 7 is an odd parity - number of set bits must always be odd for the ID to be valid.   |
+    | Byte 0x201 is the position in the bank.                                                  |
+    \*----------------------------------------------------------------------------------------*/
+    return(((this->at(DDR5_JEDEC_ID_ADDR) & 0x7F) << 8) + this->at(DDR5_JEDEC_ID_ADDR+1));
 }
 
 std::string DDR5Accessor::part_number()
