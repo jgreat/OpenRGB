@@ -409,6 +409,71 @@ static bool ProbeG915ReceiverName(hid_device* dev, std::string& out_name)
     return false;
 }
 
+static bool TryRegisterG915XHIDPP20ReceiverSlot(hid_device_info* info)
+{
+    for(unsigned int attempt = 1; attempt <= 5; attempt++)
+    {
+        hid_device* dev = hid_open_path(info->path);
+
+        if(!dev)
+        {
+            return false;
+        }
+
+        LogitechHIDPP20Controller* controller = new LogitechHIDPP20Controller(
+            dev, info->path, 0x01, true, nullptr, info->usage_page);
+
+        if(!controller->Probe())
+        {
+            delete controller;
+
+            if(attempt < 5)
+            {
+                LOG_DEBUG("[LogitechControllerDetect] 0xC547 HID++ 2.0 slot 1 probe retry %u", attempt + 1);
+                std::this_thread::sleep_for(150ms);
+                continue;
+            }
+
+            return false;
+        }
+
+        controller->Initialize();
+
+        const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
+
+        if(caps.device_name.find("G915 X") == std::string::npos)
+        {
+            delete controller;
+            return false;
+        }
+
+        if(!(caps.has_zone_effects || caps.has_perkey))
+        {
+            LOG_INFO("[%s] No RGB features, skipping", caps.device_name.c_str());
+            delete controller;
+            return false;
+        }
+
+        RGBController_LogitechHIDPP20* rgb_controller = new RGBController_LogitechHIDPP20(controller);
+
+        ResourceManager::get()->RegisterRGBController(rgb_controller);
+
+        if(caps.has_power_mgmt || caps.idx_wireless_status != 0)
+        {
+            controller->StartPowerManager();
+
+            if(!caps.has_power_mgmt && caps.idx_wireless_status != 0)
+            {
+                controller->StartEventWatcher();
+            }
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
 void DetectLogitechKeyboardG915Receiver2(hid_device_info* info, const std::string& name)
 {
     /*---------------------------------------------------------*\
@@ -432,12 +497,44 @@ void DetectLogitechKeyboardG915Receiver2(hid_device_info* info, const std::strin
 
     if(!ok)
     {
-        LOG_DEBUG("[LogitechControllerDetect] 0xC547 name probe failed, skipping device");
         hid_close(dev);
+
+        LOG_DEBUG("[LogitechControllerDetect] 0xC547 name probe failed, trying HID++ 2.0 slot 1");
+
+        if(!TryRegisterG915XHIDPP20ReceiverSlot(info))
+        {
+            LOG_DEBUG("[LogitechControllerDetect] 0xC547 HID++ 2.0 slot 1 probe failed");
+        }
+
         return;
     }
 
     LOG_DEBUG("[LogitechControllerDetect] 0xC547 probe returned name=\"%s\"", probed_name.c_str());
+
+    /*---------------------------------------------------------*\
+    | G915 X devices behind C547 use the newer HID++ 2.0 RGB    |
+    | feature set. The legacy G915 controller hardcodes old     |
+    | feature indices and old per-key zone IDs, which causes    |
+    | writes to ACK but paint the wrong keys or no keys on      |
+    | G915 X.                                                   |
+    \*---------------------------------------------------------*/
+    if(probed_name.find("G915 X") != std::string::npos)
+    {
+        hid_close(dev);
+
+        if(TryRegisterG915XHIDPP20ReceiverSlot(info))
+        {
+            return;
+        }
+
+        LOG_DEBUG("[LogitechControllerDetect] 0xC547 G915 HID++ 2.0 probe failed");
+
+        dev = hid_open_path(info->path);
+        if(!dev)
+        {
+            return;
+        }
+    }
 
     /*---------------------------------------------------------*\
     | Route based on probed name. Check for TKL before full    |

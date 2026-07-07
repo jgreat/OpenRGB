@@ -278,6 +278,61 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
     { "Logo",                       210 },
 };
 
+static bool IsG915X(const HIDPP20DeviceCapabilities& caps)
+{
+    return caps.device_name.find("G915 X") != std::string::npos;
+}
+
+static unsigned int Hidpp20KeyNameToZone(const std::string& key_name, const HIDPP20DeviceCapabilities& caps)
+{
+    if(IsG915X(caps))
+    {
+        if(key_name == KEY_EN_POUND)
+        {
+            return 47;
+        }
+
+        if(key_name == KEY_EN_ISO_BACK_SLASH)
+        {
+            return 97;
+        }
+    }
+
+    std::map<std::string, unsigned int>::const_iterator it = hidpp20_key_name_to_zone.find(key_name);
+    return (it != hidpp20_key_name_to_zone.end()) ? it->second : 0;
+}
+
+static std::string Hidpp20ZoneToKeyName(uint16_t zone_id, const HIDPP20DeviceCapabilities& caps)
+{
+    if(IsG915X(caps))
+    {
+        if(zone_id == 47)
+        {
+            return KEY_EN_POUND;
+        }
+
+        if(zone_id == 97)
+        {
+            return KEY_EN_ISO_BACK_SLASH;
+        }
+
+        if(zone_id == 46)
+        {
+            return "";
+        }
+    }
+
+    for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
+    {
+        if(kv.second == zone_id)
+        {
+            return kv.first;
+        }
+    }
+
+    return "";
+}
+
 /*---------------------------------------------------------*\
 | Mouse LED layout table                                    |
 | Each entry defines a matrix layout for a known mouse.     |
@@ -489,10 +544,17 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
                     Breathing.brightness_max = 100;
                     Breathing.brightness     = 100;
 
-                    /*-----------------------------------------------------*\
-                    | See Static above — multi-cluster gets per-LED colors. |
-                    \*-----------------------------------------------------*/
-                    if(caps.zone_clusters.size() > 1)
+                    if(IsG915X(caps))
+                    {
+                        Breathing.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR
+                                             | MODE_FLAG_HAS_SPEED
+                                             | MODE_FLAG_HAS_BRIGHTNESS;
+                        Breathing.colors_min = 1;
+                        Breathing.colors_max = 1;
+                        Breathing.color_mode = MODE_COLORS_MODE_SPECIFIC;
+                        Breathing.colors.resize(1);
+                    }
+                    else if(caps.zone_clusters.size() > 1)
                     {
                         Breathing.flags      = MODE_FLAG_HAS_PER_LED_COLOR
                                              | MODE_FLAG_HAS_SPEED
@@ -785,8 +847,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 /*---------------------------------------------*\
                 | Look up zone ID by key name                   |
                 \*---------------------------------------------*/
-                std::map<std::string, unsigned int>::const_iterator it = hidpp20_key_name_to_zone.find(key_name);
-                unsigned int zone_id = (it != hidpp20_key_name_to_zone.end()) ? it->second : 0;
+                unsigned int zone_id = Hidpp20KeyNameToZone(key_name, caps);
                 new_led.value = zone_id;
                 leds.push_back(new_led);
 
@@ -828,15 +889,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
                     continue;
                 }
 
-                std::string label;
-                for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
-                {
-                    if(kv.second == zid)
-                    {
-                        label = kv.first;
-                        break;
-                    }
-                }
+                std::string label = Hidpp20ZoneToKeyName(zid, caps);
 
                 if(label.empty())
                 {
