@@ -69,8 +69,6 @@ RGBController_Govee::RGBController_Govee(GoveeController* controller_ptr)
     Static.colors.resize(1);
     modes.push_back(Static);
 
-    SetupZones();
-
     mode Direct;
     Direct.name           = "Direct";
     Direct.value          = GOVEE_MODE_DIRECT;
@@ -80,6 +78,8 @@ RGBController_Govee::RGBController_Govee(GoveeController* controller_ptr)
     Direct.brightness     = 100;
     Direct.color_mode     = MODE_COLORS_PER_LED;
     modes.push_back(Direct);
+
+    SetupZones();
 
     keepalive_thread_run    = 1;
     last_update_time        = std::chrono::steady_clock::now();
