@@ -29,6 +29,10 @@ public:
 
     void ReceiveBroadcast(char* recv_buf, int size);
 
+    void SendRazerData(RGBColor* colors, unsigned int size);
+    void SendRazerDisable();
+    void SendRazerEnable();
+
     void SendScan();
 
     void SetBrightness(unsigned int brightness);
