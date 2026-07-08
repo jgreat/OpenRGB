@@ -213,16 +213,6 @@ void RGBController_Govee::DeviceUpdateLEDs()
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     last_update_time = now;
 
-    RGBColor color;
-    if(modes[active_mode].value == GOVEE_MODE_DIRECT)
-    {
-        color = colors[0];
-    }
-    else
-    {
-        color = modes[active_mode].colors[0];
-    }
-
     const unsigned int brightness = modes[active_mode].brightness;
 
     if(!static_initialized)
@@ -230,10 +220,16 @@ void RGBController_Govee::DeviceUpdateLEDs()
         controller->SetPower(true);
     }
 
-    controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
+    controller->SetColor
+        (
+        RGBGetRValue(colors[0]),
+        RGBGetGValue(colors[0]),
+        RGBGetBValue(colors[0])
+        );
+
     controller->SetBrightness(brightness);
 
-    last_static_color       = color;
+    last_static_color       = colors[0];
     last_static_brightness  = brightness;
     last_static_frame_time  = now;
     static_initialized      = true;
