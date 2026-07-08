@@ -24,7 +24,7 @@ struct GoveeHardwareInfo
     unsigned int matrix_row_len;    // 0 = linear
 };
 
-const unsigned int GOVEE_FALLBACK_LED_COUNT = 20;
+const unsigned int GOVEE_FALLBACK_LED_COUNT = 1;
 
 static std::map<std::string, GoveeHardwareInfo> govee_hardware_info
 {
