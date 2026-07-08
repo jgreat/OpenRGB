@@ -225,38 +225,17 @@ void RGBController_Govee::DeviceUpdateLEDs()
 
     const unsigned int brightness = modes[active_mode].brightness;
 
-    if(static_initialized
-    && (color == last_static_color)
-    && (brightness == last_static_brightness))
-    {
-        return;
-    }
-
-    if(static_initialized
-    && (color != last_static_color)
-    && ((now - last_static_frame_time) < govee_static_frame_interval))
-    {
-        return;
-    }
-
     if(!static_initialized)
     {
         controller->SetPower(true);
     }
 
-    if(!static_initialized || (color != last_static_color))
-    {
-        controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
-        last_static_color       = color;
-        last_static_frame_time  = now;
-    }
+    controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
+    controller->SetBrightness(brightness);
 
-    if(!static_initialized || (brightness != last_static_brightness))
-    {
-        controller->SetBrightness(brightness);
-        last_static_brightness = brightness;
-    }
-
+    last_static_color       = color;
+    last_static_brightness  = brightness;
+    last_static_frame_time  = now;
     static_initialized      = true;
     last_update_time        = now;
 }
