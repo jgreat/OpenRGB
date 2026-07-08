@@ -79,9 +79,6 @@ RGBController_Govee::RGBController_Govee(GoveeController* controller_ptr)
     Direct.brightness_max = 100;
     Direct.brightness     = 100;
     Direct.color_mode     = MODE_COLORS_PER_LED;
-    Direct.colors_min     = zones[0].leds_count;
-    Direct.colors_max     = zones[0].leds_count;
-    Direct.colors.resize(zones[0].leds_count);
     modes.push_back(Direct);
 
     keepalive_thread_run    = 1;
