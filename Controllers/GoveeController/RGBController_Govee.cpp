@@ -16,23 +16,22 @@
 
 using namespace std::chrono_literals;
 
-static constexpr std::chrono::milliseconds govee_static_frame_interval = 100ms;
-
 struct GoveeHardwareInfo
 {
     unsigned int led_count;
     unsigned int matrix_row_len;    // 0 = linear
+    bool supports_razer;
 };
 
 const unsigned int GOVEE_FALLBACK_LED_COUNT = 1;
 
 static std::map<std::string, GoveeHardwareInfo> govee_hardware_info
 {
-    { "H6022",   { 132, 12 } },    // Govee Smart Table Lamp 2
-    { "H612F",   { 12,  0 } },     // Govee Strip Light S (3m)
-    { "H619A",   { 20,  0 } },     // Govee RGBIC Led Strip Lights
-    { "H70B1",   { 20,  0 } },     // Govee LED Curtain Lights
-    { "H607C",   { 174, 0 } },     // Govee Floor Lamp 2
+    { "H6022",   { 132, 12, true  } },    // Govee Smart Table Lamp 2
+    { "H612F",   { 1,   0,  false } },    // Govee Strip Light S (3m)
+    { "H619A",   { 20,  0,  true  } },    // Govee RGBIC Led Strip Lights
+    { "H70B1",   { 20,  0,  true  } },    // Govee LED Curtain Lights
+    { "H607C",   { 174, 0,  true  } },    // Govee Floor Lamp 2
 };
 
 enum
@@ -46,7 +45,7 @@ RGBController_Govee::RGBController_Govee(GoveeController* controller_ptr)
     controller              = controller_ptr;
     last_static_color       = 0;
     last_static_brightness  = 0;
-    last_static_frame_time  = std::chrono::steady_clock::now() - govee_static_frame_interval;
+    razer_supported         = false;
     static_initialized      = false;
 
     name        = "Govee " + controller->GetSku();
@@ -99,20 +98,19 @@ RGBController_Govee::~RGBController_Govee()
 
 void RGBController_Govee::SetupZones()
 {
-    GoveeHardwareInfo hw = { GOVEE_FALLBACK_LED_COUNT, 0 };
-    bool resizable = true;
+    GoveeHardwareInfo hw = { GOVEE_FALLBACK_LED_COUNT, 0, false };
 
     std::map<std::string, GoveeHardwareInfo>::iterator it = govee_hardware_info.find(controller->GetSku());
     if(it != govee_hardware_info.end())
     {
         hw = it->second;
-        resizable = false;
+        razer_supported = hw.supports_razer;
     }
 
     zone strip;
     strip.leds_count            = hw.led_count;
-    strip.leds_min              = resizable ? 0   : hw.led_count;
-    strip.leds_max              = resizable ? 255 : hw.led_count;
+    strip.leds_min              = hw.led_count;
+    strip.leds_max              = hw.led_count;
 
     if(hw.matrix_row_len == 0)
     {
@@ -186,21 +184,6 @@ void RGBController_Govee::DeviceConfigureZone(int zone_idx)
         SetupColors();      /* re-sync color buffers with LED count */
         DeviceUpdateLEDs(); /* push an updated frame */
     }
-
-    new_size = std::max(1, std::min(255, new_size));
-    zones[zone].leds_count = new_size;
-    zones[zone].leds_min = 1;
-    zones[zone].leds_max = 255;
-
-    leds.clear();
-    leds.resize(new_size);
-    for(int i = 0; i < new_size; ++i)
-    {
-        leds[i].name = "Govee LED " + std::to_string(i);
-    }
-
-    SetupColors();      /* re-sync color buffers with LED count */
-    DeviceUpdateMode(); /* push an updated static state */
 }
 
 void RGBController_Govee::DeviceUpdateLEDs()
@@ -214,6 +197,13 @@ void RGBController_Govee::DeviceUpdateLEDs()
     last_update_time = now;
 
     const unsigned int brightness = modes[active_mode].brightness;
+
+    if(razer_supported)
+    {
+        controller->SendRazerData(&colors[0], (unsigned int)colors.size());
+        controller->SetBrightness(brightness);
+        return;
+    }
 
     if(!static_initialized)
     {
@@ -231,9 +221,7 @@ void RGBController_Govee::DeviceUpdateLEDs()
 
     last_static_color       = colors[0];
     last_static_brightness  = brightness;
-    last_static_frame_time  = now;
     static_initialized      = true;
-    last_update_time        = now;
 }
 
 void RGBController_Govee::DeviceUpdateZoneLEDs(int /*zone*/)
@@ -254,6 +242,11 @@ void RGBController_Govee::DeviceUpdateMode()
     }
     else if(modes[active_mode].value == GOVEE_MODE_DIRECT)
     {
+        if(razer_supported)
+        {
+            controller->SendRazerEnable();
+        }
+
         last_update_time = std::chrono::steady_clock::now();
         DeviceUpdateLEDs();
     }
@@ -271,7 +264,6 @@ void RGBController_Govee::UpdateStatic(bool force)
         controller->SetPower(true);
         controller->SetColor(RGBGetRValue(color), RGBGetGValue(color), RGBGetBValue(color));
         last_static_color       = color;
-        last_static_frame_time  = std::chrono::steady_clock::now();
     }
 
     if(force || !static_initialized || (brightness != last_static_brightness))
@@ -297,6 +289,6 @@ void RGBController_Govee::KeepaliveThread()
             }
         }
 
-        std::this_thread::sleep_for(50ms);
+        std::this_thread::sleep_for(10s);
     }
 }
