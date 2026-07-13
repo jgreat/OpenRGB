@@ -180,6 +180,7 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
     this->initialized                  = false;
     this->sw_control_claimed           = false;
     this->sw_control_needs_upgrade_to_5 = false;
+    this->prep_applied                 = false;
     this->frame_counter                = 0;
     this->retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
     this->retry_paint_attempt_.store(0);
@@ -3323,6 +3324,7 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
 
     sw_control_claimed            = true;
     sw_control_needs_upgrade_to_5 = true;
+    prep_applied                  = false;
 
     LOG_DEBUG("%s Claimed SW control at flags=6 "
               "(effect engine still autonomous until first per-key frame)",
@@ -4548,6 +4550,61 @@ void LogitechHIDPP20Controller::ReprobeSubDevice()
     Initialize();
 }
 
+/*---------------------------------------------------------*\
+| Take software control, and keep trying until it sticks.   |
+|                                                           |
+| A device that has just come back — a wireless reconnect,  |
+| or a move to another link — is booting its onboard        |
+| profile, and a claim that arrives while its LED engine is |
+| still coming up is dropped. Nothing tells us so. We go on |
+| pushing per-key frames at a device that is not in         |
+| software control, and what shows is the onboard profile.  |
+|                                                           |
+| ReapplyActiveMode answers true only when the claim ACKed, |
+| so retry on a fast backoff until it does. The vendor app  |
+| lands control in about 50ms doing exactly this.           |
+\*---------------------------------------------------------*/
+bool LogitechHIDPP20Controller::ReclaimSWControl(const char* reason)
+{
+    /*----------------------------------------------------------*\
+    | Invalidate any stale claim so every attempt runs the whole |
+    | sequence instead of believing it already holds control.    |
+    \*----------------------------------------------------------*/
+    sw_control_claimed            = false;
+    sw_control_needs_upgrade_to_5 = false;
+    prep_applied                  = false;
+    retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
+    retry_paint_attempt_.store(0);
+
+    size_t attempt_count = sizeof(HIDPP20_RECLAIM_BACKOFF_MS) / sizeof(uint16_t);
+
+    for(size_t i = 0; i < attempt_count; i++)
+    {
+        if(HIDPP20_RECLAIM_BACKOFF_MS[i] > 0)
+        {
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(HIDPP20_RECLAIM_BACKOFF_MS[i]));
+        }
+
+        if(!device_online.load())
+        {
+            return false;
+        }
+
+        if(reapply_active_mode_fn && reapply_active_mode_fn())
+        {
+            LOG_INFO("%s SW control claimed after %s (attempt %zu/%zu)",
+                     LOG_TAG, reason, i + 1, attempt_count);
+            return true;
+        }
+    }
+
+    LOG_WARNING("%s SW control claim failed after %s (%zu attempts) — the device is still "
+                "showing its onboard profile", LOG_TAG, reason, attempt_count);
+
+    return false;
+}
+
 void LogitechHIDPP20Controller::ReconnectDevice()
 {
     /*----------------------------------------------------------*\
@@ -4583,45 +4640,7 @@ void LogitechHIDPP20Controller::ReconnectDevice()
         }
     }
 
-    /*----------------------------------------------------------*\
-    | Always invalidate any stale claim so the loop below runs   |
-    | the full claim sequence on each attempt until it sticks.   |
-    \*----------------------------------------------------------*/
-    sw_control_claimed           = false;
-    sw_control_needs_upgrade_to_5 = false;
-    retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
-    retry_paint_attempt_.store(0);
-
-    bool   claimed       = false;
-    size_t attempt_count = sizeof(HIDPP20_RECLAIM_BACKOFF_MS) / sizeof(uint16_t);
-
-    for(size_t i = 0; i < attempt_count; i++)
-    {
-        if(HIDPP20_RECLAIM_BACKOFF_MS[i] > 0)
-        {
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds(HIDPP20_RECLAIM_BACKOFF_MS[i]));
-        }
-
-        if(!device_online.load())
-        {
-            return;
-        }
-
-        if(reapply_active_mode_fn && reapply_active_mode_fn())
-        {
-            claimed = true;
-            LOG_INFO("%s Device reconnected — SW control reclaimed (attempt %zu/%zu)",
-                     LOG_TAG, i + 1, attempt_count);
-            break;
-        }
-    }
-
-    if(!claimed)
-    {
-        LOG_WARNING("%s Device reconnected — SW control reclaim failed after %zu attempts",
-                    LOG_TAG, attempt_count);
-    }
+    ReclaimSWControl("reconnect");
 
     if(first_event && caps.has_power_mgmt)
     {
@@ -4799,20 +4818,10 @@ void LogitechHIDPP20Controller::UseTransport
     consecutive_timeouts.store(0);
     sw_control_claimed            = false;
     sw_control_needs_upgrade_to_5 = false;
+    prep_applied                  = false;
     retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
     retry_paint_attempt_.store(0);
     frame_counter = 0;
-
-    /*----------------------------------------------------------*\
-    | The device came up on the new link running its own firmware|
-    | effect. What we last pushed over the old link says nothing |
-    | about what is lit now, so the delta cache is worthless —   |
-    | force a full resend, as on a reconnect or a wake. Without  |
-    | this the reapply below diffs against a stale cache, finds  |
-    | nothing changed, and sends no colors at all: the claim goes|
-    | through and the firmware animation just keeps running.     |
-    \*----------------------------------------------------------*/
-    init_generation++;
 
     {
         std::lock_guard<std::mutex> lock(power_mutex);
@@ -4830,10 +4839,15 @@ void LogitechHIDPP20Controller::UseTransport
     \*----------------------------------------------------------*/
     RediscoverFeatures();
 
-    if(reapply_active_mode_fn)
-    {
-        reapply_active_mode_fn();
-    }
+    /*----------------------------------------------------------*\
+    | The device is on a new link and back on its onboard        |
+    | profile. Claiming once loses the race with its LED engine  |
+    | coming up, and a lost claim is silent — we would go on     |
+    | painting at a device that is not listening. Hammer it, the |
+    | same as a reconnect does. ReapplyActiveMode forces the     |
+    | full push, so there is no delta cache to invalidate here.  |
+    \*----------------------------------------------------------*/
+    ReclaimSWControl("link change");
 
     if(caps.has_power_mgmt)
     {
