@@ -1150,6 +1150,15 @@ private:
     size_t          perkey_window       = HIDPP20_PERKEY_WINDOW_MAX;
     uint8_t         perkey_clean_frames = 0;
 
+    /*-------------------------------------------------*\
+    | True while ApplyPendingTransport is carrying out  |
+    | a link change (rediscovery + reclaim). Feature    |
+    | indices are per-link; a frame sent in this window |
+    | uses the old link's indices — bad control input,  |
+    | which makes the device render the saved card.     |
+    \*-------------------------------------------------*/
+    std::atomic<bool> transport_settling{false};
+
     void            ResetPerKeyFrameState();
 
     /*-------------------------------------------------*\
@@ -1186,6 +1195,12 @@ private:
     \*-------------------------------------------------*/
     void            SenderThreadFunc();
     void            StopSenderThread();
+
+    /*-------------------------------------------------*\
+    | Sliced sleep that wakes early on a pending link   |
+    | change or offline; false when interrupted.        |
+    \*-------------------------------------------------*/
+    bool            InterruptibleBackoff(uint16_t delay_ms);
 
     std::function<void(std::vector<RGBColor>&)> perkey_frame_fn;
     std::thread*            sender_thread          = nullptr;

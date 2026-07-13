@@ -357,6 +357,16 @@ int LogitechHIDPP20Controller::ReadFromQueue
         {
             return 0;
         }
+
+        /*-----------------------------------------------------*\
+        | A pending link change notifies this cv so blocked     |
+        | readers unwind immediately instead of riding out      |
+        | their windows against a link about to be replaced.    |
+        \*-----------------------------------------------------*/
+        if(transport_change_pending.load())
+        {
+            return 0;
+        }
     }
 
     HIDPP20RawMessage msg = response_queue.front();
@@ -379,6 +389,38 @@ int LogitechHIDPP20Controller::ReadFromQueue
     }
 
     return msg.result;
+}
+
+/*---------------------------------------------------------*\
+| Sleep delay_ms in slices, waking early when the link is   |
+| about to change or the device went offline. Returns false |
+| when interrupted.                                         |
+\*---------------------------------------------------------*/
+bool LogitechHIDPP20Controller::InterruptibleBackoff(uint16_t delay_ms)
+{
+    std::chrono::steady_clock::time_point deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(delay_ms);
+
+    while(true)
+    {
+        if(transport_change_pending.load() || !device_online.load())
+        {
+            return false;
+        }
+
+        std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+
+        if(now >= deadline)
+        {
+            return true;
+        }
+
+        int remaining = (int)std::chrono::duration_cast<std::chrono::milliseconds>(
+                              deadline - now).count();
+
+        std::this_thread::sleep_for(
+            std::chrono::milliseconds(remaining < 50 ? remaining : 50));
+    }
 }
 
 int LogitechHIDPP20Controller::SendAndReceive
@@ -456,13 +498,15 @@ int LogitechHIDPP20Controller::SendAcked
     for(uint8_t attempt = 0; attempt < policy.attempts; attempt++)
     {
         /*-----------------------------------------------------*\
-        | Backoff before each attempt (0 on first)              |
+        | Backoff before each attempt (0 on first). Sliced so a |
+        | pending link change interrupts the wait — the checks  |
+        | below then end the call.                              |
         \*-----------------------------------------------------*/
         uint16_t delay_ms = policy.backoff_ms[attempt];
 
         if(delay_ms > 0)
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
+            InterruptibleBackoff(delay_ms);
         }
 
         /*-----------------------------------------------------*\
@@ -470,6 +514,21 @@ int LogitechHIDPP20Controller::SendAcked
         \*-----------------------------------------------------*/
         if(!device_online.load())
         {
+            return 0;
+        }
+
+        /*-----------------------------------------------------*\
+        | Bail if a link change is waiting on the power thread. |
+        | This call is talking to a link that is about to be    |
+        | replaced — retrying it is what turned a cable plug-in |
+        | into a 15s stall (three reliable-policy chores, ~7s   |
+        | each, against a wireless link the firmware had just   |
+        | muted, all queued ahead of ApplyPendingTransport).    |
+        \*-----------------------------------------------------*/
+        if(transport_change_pending.load())
+        {
+            LOG_TRACE("%s SendAcked[%s] abandoned — link change pending",
+                      LOG_TAG, policy.name);
             return 0;
         }
 
@@ -497,6 +556,13 @@ int LogitechHIDPP20Controller::SendAcked
 
         while(!need_resend)
         {
+            if(transport_change_pending.load())
+            {
+                LOG_TRACE("%s SendAcked[%s] abandoned — link change pending",
+                          LOG_TAG, policy.name);
+                return 0;
+            }
+
             std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
 
             if(now >= window_deadline)
@@ -3248,16 +3314,16 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
 
     /*----------------------------------------------------------*\
     | Two-phase claim to avoid the onboard→host transition       |
-    | flash (warm-white ~3000K, ~50ms) visible on G502 X PLUS.   |
+    | flash (~50ms) visible on G502 X PLUS.                      |
     |                                                            |
     | The SW Control `flags` bits are not "Zone/Power/Effect"    |
     | as the overview labels them — derived from a G502 wire     |
     | capture, bit 0 = effect control, bit 1 = power management, |
     | bit 2 = NV config. Setting the effect bit suspends the     |
     | firmware's autonomous effect engine, and anything the host |
-    | hasn't explicitly painted since that moment shows as the   |
-    | firmware's default LED buffer — on the G502 X PLUS that    |
-    | default is warm-white.                                     |
+    | hasn't explicitly painted since that moment renders as a   |
+    | firmware default: the 0xFFFFFF per-key buffer default, or  |
+    | the saved effect card when the control input was bad.      |
     |                                                            |
     | The observed vendor-app behavior paints the G502 with      |
     | flags=6 (power+NV, NOT effect) the entire time, so the     |
@@ -3501,9 +3567,10 @@ void LogitechHIDPP20Controller::DoObservedPerKeyPrep()
     | "custom/direct mode" slot the effect engine accepts but   |
     | doesn't advertise through GetEffectInfo. Without that     |
     | slot being written, the per-key pipeline doesn't enter    |
-    | cleanly and the firmware exposes its default LED state    |
-    | during the claim→paint window (the 3000K warm-white flash |
-    | we previously observed on cold starts).                   |
+    | cleanly and the firmware renders the saved effect card    |
+    | during the claim→paint window (even when the card is not  |
+    | activated in nvram — the flash previously observed on     |
+    | cold starts).                                             |
     \*---------------------------------------------------------*/
     uint8_t num_effects = 0;
 
@@ -4034,6 +4101,31 @@ void LogitechHIDPP20Controller::SenderThreadFunc()
         if(skipped > 0)
         {
             LOG_TRACE("%s sender skipped %u stale frame(s)", LOG_TAG, skipped);
+        }
+
+        /*-------------------------------------------------------*\
+        | A link change is waiting (pending) or being carried out |
+        | (settling). Frames at the old link are doomed and hold  |
+        | the transaction mutex the change needs; frames during   |
+        | settling carry the OLD link's feature indices — bad     |
+        | control input that makes the device render the saved    |
+        | card. Park the frame and stay off the wire; it (or a    |
+        | newer submit) goes out once the link is ready.          |
+        \*-------------------------------------------------------*/
+        if(transport_change_pending.load() || transport_settling.load())
+        {
+            {
+                std::lock_guard<std::mutex> lock(pending_frame_mutex);
+
+                if(!pending_frame_valid)
+                {
+                    pending_frame       = std::move(frame);
+                    pending_frame_valid = true;
+                }
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
         }
 
         if(perkey_frame_fn)
@@ -5136,12 +5228,17 @@ bool LogitechHIDPP20Controller::ReclaimSWControl(const char* reason)
     {
         if(HIDPP20_RECLAIM_BACKOFF_MS[i] > 0)
         {
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds(HIDPP20_RECLAIM_BACKOFF_MS[i]));
+            InterruptibleBackoff(HIDPP20_RECLAIM_BACKOFF_MS[i]);
         }
 
         if(!device_online.load())
         {
+            return false;
+        }
+
+        if(transport_change_pending.load())
+        {
+            LOG_DEBUG("%s SW control claim abandoned — link change pending", LOG_TAG);
             return false;
         }
 
@@ -5378,7 +5475,17 @@ void LogitechHIDPP20Controller::UseTransport
     frame_counter = 0;
     ResetPerKeyFrameState();
     fe_staged_zones     = 0;
-    perkey_window       = HIDPP20_PERKEY_WINDOW_MAX;
+
+    /*----------------------------------------------------------*\
+    | Start the write window conservative on a fresh link and    |
+    | let loss-free frames earn it back. Starting wide meant the |
+    | first repaint after a USB attach tripped the ACK-loss      |
+    | cliff, and every unproven key showed the 0xFFFFFF per-key  |
+    | buffer default until the picture converged — the flicker   |
+    | a second or two after a transport change. The first paint  |
+    | is the one that must land whole.                           |
+    \*----------------------------------------------------------*/
+    perkey_window       = HIDPP20_PERKEY_WINDOW_MIN;
     perkey_clean_frames = 0;
 
     {
@@ -5464,6 +5571,12 @@ bool LogitechHIDPP20Controller::AttachTransport
     }
 
     /*----------------------------------------------------------*\
+    | Wake anything blocked in a read window so retries against  |
+    | the old link unwind now, not when their timeouts expire.   |
+    \*----------------------------------------------------------*/
+    response_cv.notify_all();
+
+    /*----------------------------------------------------------*\
     | No power thread to hand it to — a device with no power     |
     | management, or one we have not started yet.                |
     \*----------------------------------------------------------*/
@@ -5529,6 +5642,15 @@ bool LogitechHIDPP20Controller::TransportLost(const std::string& path)
         \*------------------------------------------------------*/
     }
 
+    if(transport_change_pending.load())
+    {
+        /*------------------------------------------------------*\
+        | Wake anything blocked in a read window so retries      |
+        | against the lost link unwind now.                      |
+        \*------------------------------------------------------*/
+        response_cv.notify_all();
+    }
+
     if(survives && transport_change_pending.load() && !power_thread_running.load())
     {
         ApplyPendingTransport();
@@ -5553,6 +5675,14 @@ void LogitechHIDPP20Controller::ApplyPendingTransport()
     uint8_t                 new_device_index;
     uint16_t                new_usage_page;
     bool                    from_receiver;
+
+    /*----------------------------------------------------------*\
+    | Settling covers the gap between clearing the pending flag  |
+    | and the new link's rediscovery + reclaim finishing —       |
+    | per-key frames must not ride into that gap with the old    |
+    | link's feature indices.                                    |
+    \*----------------------------------------------------------*/
+    transport_settling.store(true);
 
     {
         std::lock_guard<std::mutex> guard(transport_mutex);
@@ -5658,6 +5788,8 @@ void LogitechHIDPP20Controller::ApplyPendingTransport()
         default:
             break;
     }
+
+    transport_settling.store(false);
 }
 
 
