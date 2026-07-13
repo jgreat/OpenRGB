@@ -327,23 +327,34 @@ struct HIDPP20RawMessage
 };
 
 /*------------------------------------------------------*\
-| Per-key write tracking. SendPerKeyData is fire-and-    |
-| forget at the wire layer; we track which zones each    |
-| outstanding write covers so PerKeyFrameEnd can match   |
-| ACKs back by FIFO order and report which zones the     |
-| firmware actually committed.                           |
+| One pipelined per-key write awaiting its ACK. The ACK  |
+| itself names no packet, but its payload echoes the     |
+| request — fn1 echoes the zone IDs positionally (0xFF   |
+| = zone rejected), other functions echo the request     |
+| bytes — so the full request is kept for the echo       |
+| compare. Host-side work is free next to a device       |
+| round trip; spending it here is what lets the wire     |
+| stay pipelined.                                        |
 \*------------------------------------------------------*/
-struct OutstandingPerKeyWrite
+struct PerKeyPacket
 {
-    uint8_t              function;     // FN_8081_* (high nibble carries the type)
-    std::vector<uint8_t> zone_ids;     // zones covered by this packet
+    uint8_t              function;      // FN_8081_* (high nibble carries the type)
+    uint8_t              payload[16];   // request bytes, zero-padded
+    size_t               len;           // meaningful payload length
+    std::vector<uint8_t> zone_ids;      // zones covered (fn1: in payload entry order)
+    bool                 acked;
 };
 
 /*-----------------------------------------------------*\
-| Result of a per-key frame commit. The caller uses     |
-| these to update its delta-tracking state:             |
+| Result of a per-key frame commit. Writes pipeline     |
+| back-to-back; PerKeyFrameEnd attributes each ACK to   |
+| its packet by payload echo, falling back to per-      |
+| function count matching (that group then commits      |
+| all-or-nothing) when an echo format is unknown. The   |
+| caller uses these to update its delta-tracking state: |
 |   - frame_end_acked: did the FrameEnd packet ACK?     |
-|   - acked_zones:    zones whose write packet ACKed    |
+|   - acked_zones:    zones whose packet (and, on fn1,  |
+|                     whose echoed zone entry) ACKed    |
 |   - attempted_zones: every zone written this frame    |
 \*-----------------------------------------------------*/
 struct PerKeyFrameResult
@@ -357,12 +368,13 @@ struct PerKeyFrameResult
 | Retry policy for SendAcked.                             |
 |                                                         |
 | Controls the send/read/retry loop for a single HID++    |
-| request. Three canned policies cover all use cases:     |
+| request. Two canned policies cover all use cases:       |
 |                                                         |
-|   Reliable: probe/discovery/set/get  (~6s worst case)   |
-|   FrameEnd: per-key commit gate      (~230ms worst)     |
-|   Streaming: per-key write inside the animation loop    |
-|              (~80ms worst)                              |
+|   Reliable:  probe/discovery/set/get (~6s worst case)   |
+|   Probe:     is-this-HID++ checks    (~500ms worst)     |
+|                                                         |
+| Per-key frame traffic does not come through here — it   |
+| is pipelined and settled per frame by PerKeyFrameEnd.   |
 |                                                         |
 | backoff_ms[i] is the delay applied BEFORE the i-th      |
 | attempt. backoff_ms[0] is normally 0 (no delay before   |
@@ -403,15 +415,14 @@ static constexpr uint16_t HIDPP20_RECLAIM_BACKOFF_MS[] =
 /*------------------------------------------------------*\
 | FrameEnd BUSY retry backoff. Used by PerKeyFrameEnd    |
 | when the firmware returns HID++ error 0x08 (BUSY)      |
-| because it's still draining the per-key write queue.   |
-| First retry is fast (~2 USB round trips) for the       |
-| common case where BUSY was transient; subsequent       |
-| retries give actual drain headroom. Total worst case   |
-| ~180ms, fits inside the PerKeyFrameEnd 300ms deadline  |
-| with margin for the eventual ACK to land.              |
+| because it's still committing the frame. Measured on   |
+| G515 (spiral, 26-packet frames): first retry at 30ms   |
+| always succeeded, meaning the firmware was ready       |
+| somewhere inside that window — start at 10ms to find   |
+| it early, keep headroom in the tail.                   |
 \*------------------------------------------------------*/
 static constexpr uint16_t HIDPP20_FRAME_END_BUSY_BACKOFF_MS[] =
-    { 30, 60, 90 };
+    { 10, 20, 40, 80 };
 
 /*-----------------------------------------------------*\
 | Deep-sleep detection threshold. After StartSleep()    |
@@ -459,6 +470,22 @@ static constexpr HIDPP20RetryPolicy HIDPP20_POLICY_RELIABLE = {
 | busy mouse), but we bail fast on truly non-responsive  |
 | or non-HID++ hidraws so probe latency stays bounded.   |
 \*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Rolling resync.  The per-key stream is a delta and takes  |
+| an ACK as proof of paint, so a write the device answers   |
+| but does not apply leaves that key wrong until its colour |
+| changes again - which for a key holding a steady colour   |
+| never happens.  Every frame that is not a full update     |
+| also repaints the least recently sent keys, so any        |
+| divergence heals within a bounded number of frames        |
+| whatever caused it.  A quiet frame carries more of them;  |
+| a busy frame still carries one, so a busy side of the     |
+| board cannot starve an idle one.                          |
+\*---------------------------------------------------------*/
+#define HIDPP20_RESYNC_KEYS_MIN         1
+#define HIDPP20_RESYNC_KEYS_MAX         4
+#define HIDPP20_RESYNC_QUIET_ZONES      8
+
 static constexpr HIDPP20RetryPolicy HIDPP20_POLICY_PROBE = {
     HIDPP20_BACKOFF_PROBE,
     sizeof(HIDPP20_BACKOFF_PROBE) / sizeof(uint16_t),
@@ -508,14 +535,26 @@ public:
     uint32_t        GetInitGeneration() const;
 
     /*--------------------------------------------------*\
+    | Per-key frame sender thread. The effect engine     |
+    | owns the color buffer and never blocks on the      |
+    | wire: SubmitPerKeyFrame stores a snapshot (newest  |
+    | wins) and returns; the sender thread hands it to   |
+    | the registered callback at the pace the link       |
+    | sustains, skipping snapshots it never got to.      |
+    \*--------------------------------------------------*/
+    void SetPerKeyFrameSender(std::function<void(std::vector<RGBColor>&)> fn);
+    void SubmitPerKeyFrame(const std::vector<RGBColor>& frame);
+    bool HasPerKeyFrameSender() const;
+
+    /*--------------------------------------------------*\
     | Per-key lighting (0x8081)                          |
     |                                                    |
-    | Per-key writes are fire-and-forget at the wire     |
-    | layer. SendPerKeyData enqueues an outstanding      |
-    | write entry; PerKeyFrameEnd drains the response    |
-    | queue, matches ACKs by FIFO, and returns which     |
-    | zones the firmware actually committed plus         |
-    | whether the FrameEnd itself ACKed.                 |
+    | SendPerKeyData pipelines packets back-to-back      |
+    | within a frame; PerKeyFrameEnd attributes each     |
+    | write ACK to its packet by payload echo and        |
+    | returns exactly which zones committed. Zones       |
+    | whose packet (or echoed entry) missed stay         |
+    | uncommitted and ride the next frame's delta.       |
     \*--------------------------------------------------*/
     void              SetPerKeyColors(const std::vector<std::pair<uint16_t, RGBColor>>& zone_colors);
     void              SetAllPerKeyColor(RGBColor color);
@@ -577,10 +616,10 @@ public:
     \*--------------------------------------------------*/
     bool            ConsumeWakeFullRepaint();
     /*--------------------------------------------------------------*\
-    | The prep is a claim-time operation, not a per-frame one: it     |
-    | wipes the device's per-key buffer so the per-key layer can be   |
-    | laid down fresh. Running it again on a later frame throws away  |
-    | everything painted since. Once per claim, and no more.          |
+    | The prep is a claim-time operation, not a per-frame one: it    |
+    | wipes the device's per-key buffer so the per-key layer can be  |
+    | laid down fresh. Running it again on a later frame throws away |
+    | everything painted since. Once per claim, and no more.         |
     \*--------------------------------------------------------------*/
     bool            NeedsPrepSequence() const  { return sw_control_needs_upgrade_to_5 && !prep_applied; }
     void            MarkPrepApplied()          { prep_applied = true; }
@@ -1027,14 +1066,49 @@ private:
     bool            IsCurrentlyWireless() const;
 
     /*-------------------------------------------------*\
-    | Per-key write tracking (per active frame)         |
-    | Populated by SendPerKeyData, drained by           |
-    | PerKeyFrameEnd. Guarded by transaction_mutex,    |
-    | which the RGB controller holds across a whole    |
-    | frame; only the RGB                              |
-    | controller thread touches per-key state.          |
+    | Per-key frame accumulators. Populated by          |
+    | SendPerKeyData as packets go out, settled by      |
+    | PerKeyFrameEnd. Guarded by transaction_mutex,     |
+    | which every frame path holds.                     |
     \*-------------------------------------------------*/
-    std::vector<OutstandingPerKeyWrite> outstanding_writes;
+    std::vector<uint8_t>      frame_attempted_zones;
+    std::vector<PerKeyPacket> frame_packets;
+    std::chrono::steady_clock::time_point frame_first_write;
+
+    /*-------------------------------------------------*\
+    | Read until the wire goes quiet. Called after an   |
+    | incomplete frame: late ACKs may still be in       |
+    | flight and must be consumed before the next       |
+    | frame's matching can trust what it reads.         |
+    \*-------------------------------------------------*/
+    void            DrainStaleResponses();
+
+    /*-------------------------------------------------*\
+    | Attribute one write ACK to an outstanding packet  |
+    | by payload echo. Appends the zones it proves to   |
+    | acked_zones_out; returns the packet index or -1.  |
+    \*-------------------------------------------------*/
+    int             MatchPerKeyAck(uint8_t resp_func_hi,
+                                   const uint8_t* resp_data,
+                                   std::vector<uint8_t>& acked_zones_out);
+
+    /*-------------------------------------------------*\
+    | Per-key frame sender thread state. pending_frame  |
+    | holds the newest submitted snapshot; submitting   |
+    | over an unsent one replaces it (the skip counter  |
+    | records how many).                                |
+    \*-------------------------------------------------*/
+    void            SenderThreadFunc();
+    void            StopSenderThread();
+
+    std::function<void(std::vector<RGBColor>&)> perkey_frame_fn;
+    std::thread*            sender_thread          = nullptr;
+    std::atomic<bool>       sender_running{false};
+    std::mutex              pending_frame_mutex;
+    std::condition_variable pending_frame_cv;
+    std::vector<RGBColor>   pending_frame;
+    bool                    pending_frame_valid    = false;
+    uint32_t                pending_frames_skipped = 0;
 
     /*-------------------------------------------------*\
     | Callbacks                                         |
