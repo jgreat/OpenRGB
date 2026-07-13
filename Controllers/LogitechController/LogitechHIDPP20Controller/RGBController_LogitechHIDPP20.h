@@ -54,6 +54,14 @@ private:
     void                        OnRepaintRequest();
 
     /*---------------------------------------------------------*\
+    | Per-key frame body. Registered with the controller as the |
+    | frame sender callback and invoked from its sender thread  |
+    | with the newest submitted snapshot: diffs it against      |
+    | sent_colors and puts the differences on the wire.         |
+    \*---------------------------------------------------------*/
+    void                        SendPerKeyFrame(std::vector<RGBColor>& snapshot);
+
+    /*---------------------------------------------------------*\
     | Build one matrix (map != nullptr) or linear zone from a   |
     | name + geometry + (led name, wire value) list, appending  |
     | to zones / leds / led_to_zone_id. Shared by the static-   |
@@ -106,5 +114,12 @@ private:
     \*---------------------------------------------------------*/
     std::vector<RGBColor>       sent_colors;
     uint32_t                    last_init_gen = 0;
+
+    /*-----------------------------------------------------*\
+    | Rolling resync cursor (see HIDPP20_RESYNC_KEYS_MIN).  |
+    | Walks the LED list one frame at a time so every key   |
+    | is repainted within a bounded number of frames.       |
+    \*-----------------------------------------------------*/
+    size_t                      resync_cursor = 0;
 
 };
