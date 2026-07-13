@@ -413,16 +413,55 @@ static constexpr uint16_t HIDPP20_RECLAIM_BACKOFF_MS[] =
     { 0, 20, 40, 80, 160, 320 };
 
 /*------------------------------------------------------*\
-| FrameEnd BUSY retry backoff. Used by PerKeyFrameEnd    |
-| when the firmware returns HID++ error 0x08 (BUSY)      |
-| because it's still committing the frame. Measured on   |
-| G515 (spiral, 26-packet frames): first retry at 30ms   |
-| always succeeded, meaning the firmware was ready       |
-| somewhere inside that window — start at 10ms to find   |
-| it early, keep headroom in the tail.                   |
+| FrameEnd BUSY poll interval. BUSY (0x08) on FrameEnd   |
+| is not a failure — it is the device's backpressure:    |
+| the firmware meters frame commits, and the not-ready   |
+| window scales with how many keys the frame carried.    |
+| Poll patiently until it says ready; the wait IS the    |
+| frame cadence, and the sender's coalescing means the   |
+| next frame sent once it clears is the newest one.      |
+|                                                        |
+| NEAR variant: when a predicted sleep already covered   |
+| most of the window, any BUSY means ready is imminent — |
+| poll tight so the miss costs a few ms, not a poll      |
+| period.                                                |
+|                                                        |
+| Probe: every PROBE_INTERVAL predicted frames, sleep    |
+| PROBE_STEP_MS short on purpose to test whether the     |
+| device got faster. A clean accept adopts the shorter   |
+| window; a BUSY was expected and teaches nothing new.   |
 \*------------------------------------------------------*/
-static constexpr uint16_t HIDPP20_FRAME_END_BUSY_BACKOFF_MS[] =
-    { 10, 20, 40, 80 };
+static constexpr uint16_t HIDPP20_FRAME_END_BUSY_POLL_MS      = 10;
+static constexpr uint16_t HIDPP20_FRAME_END_BUSY_POLL_NEAR_MS = 3;
+static constexpr uint16_t HIDPP20_FE_PROBE_STEP_MS            = 5;
+static constexpr uint8_t  HIDPP20_FE_PROBE_INTERVAL           = 32;
+
+/*------------------------------------------------------*\
+| Per-key write flow control. The firmware generates     |
+| ACKs slower than USB accepts writes; past its limits   |
+| it silently drops responses and the zones can never    |
+| prove delivery (measured on G515 over USB: it answers  |
+| ~20 writes at full speed then drops the tail; the      |
+| radio link never shows this because its ~3ms/packet    |
+| write pacing is flow control by accident). Cap the     |
+| unacked in-flight count and let the device's ACK       |
+| stream pace the sends.                                 |
+|                                                        |
+| The cap is adaptive — ACK loss is backpressure too:    |
+| any sent packet that never answers halves the window   |
+| (floor MIN); a run of loss-free frames grows it back   |
+| (cap MAX). Each link teaches the device's real limit.  |
+|                                                        |
+| WAIT: mid-frame stall guard — no response this long    |
+| while the window is full means the link died; abort    |
+| the frame. TAIL: end-of-frame quiet guard — a dropped  |
+| ACK is never coming, stop waiting for it.              |
+\*------------------------------------------------------*/
+static constexpr size_t   HIDPP20_PERKEY_WINDOW_MAX  = 8;
+static constexpr size_t   HIDPP20_PERKEY_WINDOW_MIN  = 2;
+static constexpr uint16_t HIDPP20_PERKEY_ACK_WAIT_MS = 60;
+static constexpr uint16_t HIDPP20_PERKEY_ACK_TAIL_MS = 25;
+static constexpr uint8_t  HIDPP20_PERKEY_WINDOW_GROW_AFTER = 16;
 
 /*-----------------------------------------------------*\
 | Deep-sleep detection threshold. After StartSleep()    |
@@ -1067,13 +1106,60 @@ private:
 
     /*-------------------------------------------------*\
     | Per-key frame accumulators. Populated by          |
-    | SendPerKeyData as packets go out, settled by      |
-    | PerKeyFrameEnd. Guarded by transaction_mutex,     |
-    | which every frame path holds.                     |
+    | SendPerKeyData as packets go out and ACKs are     |
+    | attributed, settled by PerKeyFrameEnd. Guarded by |
+    | transaction_mutex, which every frame path holds.  |
     \*-------------------------------------------------*/
     std::vector<uint8_t>      frame_attempted_zones;
     std::vector<PerKeyPacket> frame_packets;
+    std::vector<uint8_t>      frame_acked_zones;
+    std::map<uint8_t, size_t> frame_unmatched_acks;
+    size_t                    frame_responses_seen = 0;
+    size_t                    frame_exact_acks     = 0;
+    bool                      frame_aborted        = false;
     std::chrono::steady_clock::time_point frame_first_write;
+
+    /*-------------------------------------------------*\
+    | Learned FrameEnd busy window, microseconds per    |
+    | zone written. The commit's not-ready time scales  |
+    | with update size and is a property of the device, |
+    | so it can be learned instead of hammered: sleep   |
+    | the predicted window before the first FrameEnd    |
+    | attempt (the link stays free for input reports),  |
+    | and keep the BUSY poll as the corrector. BUSY     |
+    | observed -> pull toward the measurement; clean    |
+    | first-try accept -> decay slowly to re-probe the  |
+    | floor. Starts at 0 so the first frames measure    |
+    | via polls; converges within seconds, per device.  |
+    \*-------------------------------------------------*/
+    float           fe_busy_us_per_zone = 0.0f;
+    uint8_t         fe_frames_since_probe = 0;
+
+    /*-------------------------------------------------*\
+    | Zones staged on the device since the last         |
+    | successful FrameEnd. This — not the current       |
+    | frame's zone count — is what the commit has to    |
+    | chew through: an aborted frame skips its FrameEnd |
+    | and its landed writes latch with the next one.    |
+    \*-------------------------------------------------*/
+    size_t          fe_staged_zones = 0;
+
+    /*-------------------------------------------------*\
+    | Adaptive write window (AIMD on ACK loss).         |
+    \*-------------------------------------------------*/
+    size_t          perkey_window       = HIDPP20_PERKEY_WINDOW_MAX;
+    uint8_t         perkey_clean_frames = 0;
+
+    void            ResetPerKeyFrameState();
+
+    /*-------------------------------------------------*\
+    | Read and process one per-key response within      |
+    | timeout_ms: attribute a write ACK, count a write  |
+    | error, ignore anything else. Returns 1 when a     |
+    | message was consumed, 0 on timeout, -1 on wire    |
+    | error.                                            |
+    \*-------------------------------------------------*/
+    int             ProcessOnePerKeyResponse(int timeout_ms, uint8_t perkey_idx);
 
     /*-------------------------------------------------*\
     | Read until the wire goes quiet. Called after an   |
