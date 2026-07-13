@@ -809,6 +809,8 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
 \*---------------------------------------------------------------*/
 void RGBController_LogitechHIDPP20::OnRepaintRequest()
 {
+    std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
+
     /*-------------------------------------------------*\
     | If Wake() signaled a full repaint, invalidate     |
     | sent_colors so DeviceUpdateLEDs pushes every zone |
@@ -1200,6 +1202,8 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
 void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 {
+    std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
+
     if(!controller->IsOnline())
     {
         return;
@@ -1694,16 +1698,22 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 
 void RGBController_LogitechHIDPP20::DeviceUpdateZoneLEDs(int /*zone*/)
 {
+    std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
+
     DeviceUpdateLEDs();
 }
 
 void RGBController_LogitechHIDPP20::DeviceUpdateSingleLED(int /*led*/)
 {
+    std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
+
     DeviceUpdateLEDs();
 }
 
 void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 {
+    std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
+
     if(!controller->IsOnline())
     {
         return;
@@ -1948,6 +1958,8 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
 void RGBController_LogitechHIDPP20::DeviceSaveMode()
 {
+    std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
+
     /*----------------------------------------------------------*\
     | 0x8071/0x0600 already write persist=true on every mode     |
     | change, so the Save button isn't exposed on those pages    |
@@ -1974,6 +1986,8 @@ void RGBController_LogitechHIDPP20::DeviceSaveMode()
 
 bool RGBController_LogitechHIDPP20::ReapplyActiveMode()
 {
+    std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
+
     /*-----------------------------------------------------------*\
     | Re-establish the current active_mode on the device. Used    |
     | by the wake path (after SetRgbPowerMode(1) cancels the      |

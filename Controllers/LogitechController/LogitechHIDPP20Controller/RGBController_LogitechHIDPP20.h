@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <mutex>
 #include "RGBController.h"
 #include "LogitechHIDPP20Controller.h"
 
@@ -33,6 +34,17 @@ public:
 
 private:
     LogitechHIDPP20Controller*    controller;
+
+    /*---------------------------------------------------------*\
+    | A frame is one wire transaction, held from the prep       |
+    | through the writes to the FrameEnd that matches their     |
+    | ACKs back. The lock lives on the controller, because the  |
+    | power thread sends on its own schedule and must wait for  |
+    | the frame rather than cut into it — see TransactionMutex. |
+    |                                                           |
+    | Recursive: the mode and zone entry points call the LED    |
+    | one, and the frame itself sends.                          |
+    \*---------------------------------------------------------*/
 
     /*---------------------------------------------------------*\
     | Repaint callback handler. Registered with the controller  |
