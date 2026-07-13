@@ -156,6 +156,27 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
     this->device_index  = device_index;
     this->wireless      = wireless;
     this->mutex         = mutex_ptr;
+
+    /*---------------------------------------------------------*\
+    | The link we were detected on is the home link. It stays   |
+    | open for as long as the controller lives — painting can   |
+    | move to another link, listening never does.               |
+    \*---------------------------------------------------------*/
+    this->home_dev          = dev;
+    this->home_path         = path;
+    this->home_device_index = device_index;
+    this->home_usage_page   = usage_page;
+    this->home_mutex        = mutex_ptr;
+    this->paint_path              = "";
+    this->pending_change          = HIDPP20_TRANSPORT_NONE;
+    this->pending_dev             = nullptr;
+    this->pending_device_index    = 0;
+    this->pending_usage_page      = 0;
+    this->pending_from_receiver   = false;
+    this->transport_change_pending = false;
+    this->state_thread            = nullptr;
+    this->state_running           = false;
+
     this->initialized                  = false;
     this->sw_control_claimed           = false;
     this->sw_control_needs_upgrade_to_5 = false;
@@ -171,10 +192,8 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
     this->power_thread_running = false;
     this->pending_activity     = -1;
     this->pending_connection   = 0;
-    this->pending_path_check   = 0;
     this->device_online        = true;
     this->consecutive_timeouts = 0;
-    this->watcher_mode         = false;
     this->power_state          = HIDPP20_POWER_ACTIVE;
     this->deep_sleep           = false;
     this->consecutive_frame_end_failures = 0;
@@ -207,15 +226,25 @@ LogitechHIDPP20Controller::~LogitechHIDPP20Controller()
     }
 
     /*----------------------------------------------------------*\
-    | Watcher-mode controllers run reader/power threads without  |
+    | Event-watcher controllers run reader/power threads without |
     | ever initializing; Shutdown() won't have stopped them.     |
     | Idempotent, so safe to call unconditionally.               |
     \*----------------------------------------------------------*/
     StopPowerManager();
+    StopStateListener();
 
+    /*----------------------------------------------------------*\
+    | dev is the home link unless another link is painting, in   |
+    | which case both are open and both are ours to close.       |
+    \*----------------------------------------------------------*/
     if(dev)
     {
         hid_close(dev);
+    }
+
+    if(home_dev && home_dev != dev)
+    {
+        hid_close(home_dev);
     }
 
     if(dev_perkey_vl && dev_perkey_vl != dev)
@@ -2902,6 +2931,27 @@ bool LogitechHIDPP20Controller::Probe()
     return true;
 }
 
+std::string LogitechHIDPP20Controller::ProbeIdentity()
+{
+    LOG_DEBUG("%s Identifying device at %s (index=0x%02X)", LOG_TAG, location.c_str(), device_index);
+
+    DiscoverTransport();
+
+    FlushResponseQueue();
+
+    /*---------------------------------------------------------*\
+    | IRoot has to answer before anything else is worth asking. |
+    \*---------------------------------------------------------*/
+    if(GetFeatureIndex(HIDPP20_FEAT_FEATURE_SET, HIDPP20_POLICY_PROBE) == 0)
+    {
+        return "";
+    }
+
+    DiscoverFirmwareInfo();
+
+    return caps.unit_id;
+}
+
 void LogitechHIDPP20Controller::Initialize()
 {
     /*-----------------------------------------------------------*\
@@ -4306,11 +4356,6 @@ void LogitechHIDPP20Controller::SetReapplyActiveModeCallback(std::function<bool(
     reapply_active_mode_fn = cb;
 }
 
-void LogitechHIDPP20Controller::SetRegisterCallback(std::function<void(RGBController*)> cb)
-{
-    register_controller_fn = cb;
-}
-
 void LogitechHIDPP20Controller::SetPairingName(const std::string& name)
 {
     if(!HIDPP20NameLooksReal(name))
@@ -4464,17 +4509,12 @@ void LogitechHIDPP20Controller::ReprobeSubDevice()
              LOG_TAG, caps.zone_clusters.size(), caps.perkey_zone_ids.size());
 
     /*---------------------------------------------------------*\
-    | Create and register RGBController for the sub-device.     |
+    | Bring the sub-device back up on the existing controller.  |
+    | A dongle that had no sub-device at detection never got a  |
+    | controller at all — DetectionManager re-probes that node  |
+    | until one answers.                                        |
     \*---------------------------------------------------------*/
     Initialize();
-
-    if(register_controller_fn)
-    {
-        RGBController_LogitechHIDPP20* rgb = new RGBController_LogitechHIDPP20(this);
-        register_controller_fn(rgb);
-
-        LOG_INFO("%s Registered RGB controller for sub-device", LOG_TAG);
-    }
 }
 
 void LogitechHIDPP20Controller::ReconnectDevice()
@@ -4566,16 +4606,13 @@ void LogitechHIDPP20Controller::RediscoverFeatures()
     | function-byte derivations, then re-run the standard       |
     | discovery sequence on the current hid_device handle.      |
     |                                                           |
-    | Used in two situations:                                   |
-    |   - FullReprobe (a previously-unreachable device just     |
-    |     became reachable; reader thread is already running)   |
-    |   - SwapHIDHandle (USB/wireless path migration; the new   |
-    |     path's HID++ feature map may have completely          |
-    |     different feature indices than the old one — observed |
-    |     on the G515 LS TKL where wireless RGBEffects sits at  |
-    |     idx 0x09 but the USB path puts it elsewhere, causing  |
-    |     INVALID_FEATURE_INDEX (0x07) errors on every cached   |
-    |     idx_rgb_effects/fn_set_effect/etc. lookup).           |
+    | Run whenever the command path moves to a different link.  |
+    | The same feature has a different index on each link —     |
+    | observed on the G515 LS TKL, where wireless RGBEffects    |
+    | sits at idx 0x09 and the USB path puts it elsewhere. A    |
+    | stale map turns every cached idx_rgb_effects /            |
+    | fn_set_effect lookup into an INVALID_FEATURE_INDEX (0x07) |
+    | error.                                                    |
     |                                                           |
     | Caller is responsible for state that lives outside the    |
     | feature map (sw_control_claimed, frame counters, online   |
@@ -4654,96 +4691,47 @@ void LogitechHIDPP20Controller::RediscoverFeatures()
     DiscoverKeyboardLayout();
 }
 
-void LogitechHIDPP20Controller::FullReprobe()
+/*---------------------------------------------------------*\
+| Transports                                                |
+|                                                           |
+| GetCenturionSubDeviceName lives in                        |
+| LogitechHIDPP20Controller_Linux.cpp /                     |
+| LogitechHIDPP20Controller_Windows_MacOS.cpp — the only    |
+| part of this controller that touches platform-specific    |
+| HID details.                                              |
+\*---------------------------------------------------------*/
+
+std::string LogitechHIDPP20Controller::GetHomePath() const
 {
-    /*----------------------------------------------------------*\
-    | Called by power thread when a failed-probe device becomes  |
-    | reachable. Like ReprobeSubDevice but for non-bridge        |
-    | standard HID++ devices. Reader thread is running.          |
-    \*----------------------------------------------------------*/
-    LOG_DEBUG("%s Full re-probe of previously unreachable device", LOG_TAG);
-
-    FlushResponseQueue();
-    RediscoverFeatures();
-
-    if(!caps.has_zone_effects && !caps.has_perkey)
-    {
-        LOG_DEBUG("%s Device has no RGB features after re-probe", LOG_TAG);
-        return;
-    }
-
-    LOG_INFO("%s Re-probe complete: zones=%zu perkey=%zu",
-             LOG_TAG, caps.zone_clusters.size(), caps.perkey_zone_ids.size());
-
-    device_online.store(true);
-    consecutive_timeouts.store(0);
-    watcher_mode.store(false);
-    Initialize();
-
-    if(register_controller_fn)
-    {
-        RGBController_LogitechHIDPP20* rgb = new RGBController_LogitechHIDPP20(this);
-        register_controller_fn(rgb);
-        LOG_INFO("%s Registered RGB controller after re-probe", LOG_TAG);
-    }
+    return home_path;
 }
 
-void LogitechHIDPP20Controller::StartProbeWatcher()
+bool LogitechHIDPP20Controller::HasTransport(const std::string& path) const
 {
-    /*---------------------------------------------------------*\
-    | Start reader + power threads in watcher mode for a device |
-    | that failed initial probe. The power thread periodically  |
-    | retries IRoot until the device becomes reachable.         |
-    \*---------------------------------------------------------*/
-    if(reader_running)
-    {
-        return;
-    }
-
-    watcher_mode.store(true);
-    device_online.store(false);
-
-    pending_connection = 0;
-    reader_running = true;
-    reader_thread = new std::thread(&LogitechHIDPP20Controller::ReaderThreadFunc, this);
-
-    power_thread_running = true;
-    power_thread = new std::thread(&LogitechHIDPP20Controller::PowerThreadFunc, this);
-
-    LOG_DEBUG("%s Probe watcher started (retrying every 5s)", LOG_TAG);
+    return (path == home_path) || (!paint_path.empty() && path == paint_path);
 }
 
 /*---------------------------------------------------------*\
-| ScanForDevice and GetCenturionSubDeviceName live in       |
-| LogitechHIDPP20Controller_Linux.cpp /                     |
-| LogitechHIDPP20Controller_Windows_MacOS.cpp. Both are     |
-| the only parts of this controller that touch platform-    |
-| specific HID enumeration details (sysfs vs hidapi         |
-| serial_number).                                           |
+| Point the command path at a link and bring it up.         |
+|                                                           |
+| The wireless and USB links assign DIFFERENT feature       |
+| indices to the same features — on the G515 TKL, RGBEffects|
+| sits at 0x09 over the receiver and elsewhere over USB. So |
+| the feature map has to be rediscovered on every move, or  |
+| every call lands on the wrong feature and comes back with |
+| error 0x07 INVALID_FEATURE_INDEX.                         |
 \*---------------------------------------------------------*/
-
-void LogitechHIDPP20Controller::SwapHIDHandle
+void LogitechHIDPP20Controller::UseTransport
     (
-    hid_device*         new_dev,
-    const std::string&  new_path
+    hid_device*                 new_dev,
+    const std::string&          new_path,
+    uint8_t                     new_device_index,
+    uint16_t                    new_usage_page,
+    std::shared_ptr<std::mutex> new_mutex
     )
 {
     /*----------------------------------------------------------*\
-    | Stop reader/power threads, swap HID handle, restart.       |
-    | Called from the power thread — we can't join ourselves,    |
-    | so we stop the reader, swap, and flag for restart.         |
-    |                                                            |
-    | Actually, we're called from the power thread's scan loop.  |
-    | The reader thread is running. We need to:                  |
-    | 1. Stop the reader thread                                  |
-    | 2. Close old handle, set new one                           |
-    | 3. Restart reader thread                                   |
-    | 4. Reinit device                                           |
-    | The power thread keeps running throughout.                 |
-    \*----------------------------------------------------------*/
-
-    /*----------------------------------------------------------*\
-    | Stop reader thread                                         |
+    | Stop the reader before the handle moves out from under it  |
     \*----------------------------------------------------------*/
     reader_running = false;
 
@@ -4755,31 +4743,45 @@ void LogitechHIDPP20Controller::SwapHIDHandle
     delete reader_thread;
     reader_thread = nullptr;
 
-    /*---------------------------------------------------------*\
-    | Swap HID handle                                           |
-    \*---------------------------------------------------------*/
-    hid_close(dev);
-    dev       = new_dev;
-    location  = new_path;
-    log_tag   = "[LogitechHID++ " + caps.device_name + "]";
+    dev                     = new_dev;
+    location                = new_path;
+    device_index            = new_device_index;
+    mutex                   = new_mutex;
+    log_tag                 = "[LogitechHID++ " + caps.device_name + "]";
 
-    /*----------------------------------------------------------*\
-    | Re-discover transport (might change between Centurion and  |
-    | standard HID++ if device switches connection types).       |
-    \*----------------------------------------------------------*/
+    transport.type          = HIDPP20_TRANSPORT_STANDARD;
+    transport.usage_page    = new_usage_page;
+    transport.report_id     = LOGITECH_LONG_MESSAGE;
+    transport.addressed     = false;
+    transport.device_address = 0x00;
+    transport.bridge_feat_idx = 0;
+    transport.sub_device_id = 0;
+    transport.bridge_mtu    = 0;
+
     DiscoverTransport();
 
-    /*---------------------------------------------------------*\
-    | Reset state for new connection                            |
-    \*---------------------------------------------------------*/
+    /*----------------------------------------------------------*\
+    | Reset per-link state                                       |
+    \*----------------------------------------------------------*/
     FlushResponseQueue();
     device_online.store(true);
     consecutive_timeouts.store(0);
-    sw_control_claimed           = false;
+    sw_control_claimed            = false;
     sw_control_needs_upgrade_to_5 = false;
     retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
     retry_paint_attempt_.store(0);
     frame_counter = 0;
+
+    /*----------------------------------------------------------*\
+    | The device came up on the new link running its own firmware|
+    | effect. What we last pushed over the old link says nothing |
+    | about what is lit now, so the delta cache is worthless —   |
+    | force a full resend, as on a reconnect or a wake. Without  |
+    | this the reapply below diffs against a stale cache, finds  |
+    | nothing changed, and sends no colors at all: the claim goes|
+    | through and the firmware animation just keeps running.     |
+    \*----------------------------------------------------------*/
+    init_generation++;
 
     {
         std::lock_guard<std::mutex> lock(power_mutex);
@@ -4787,33 +4789,16 @@ void LogitechHIDPP20Controller::SwapHIDHandle
         power_state = HIDPP20_POWER_ACTIVE;
     }
 
-    /*----------------------------------------------------------*\
-    | Restart reader thread on new handle                        |
-    \*----------------------------------------------------------*/
     reader_running = true;
-    reader_thread = new std::thread(&LogitechHIDPP20Controller::ReaderThreadFunc, this);
+    reader_thread  = new std::thread(&LogitechHIDPP20Controller::ReaderThreadFunc, this);
 
-    /*--------------------------------------------------------------*\
-    | Re-discover the HID++ feature map on the new path. The         |
-    | wireless dongle path and the USB-direct path expose            |
-    | DIFFERENT feature index assignments for the same logical       |
-    | features — observed on the G515 LS TKL where wireless          |
-    | RGBEffects sits at idx 0x09 but the USB path puts it           |
-    | elsewhere. Without this rediscovery, the cached idx_*          |
-    | values from the old path point at the wrong features on        |
-    | the new one and every reclaim call returns HID++ error         |
-    | 0x07 INVALID_FEATURE_INDEX.                                    |
-    |                                                                |
-    | Must run after the reader thread is restarted (the             |
-    | discovery uses queue-backed reads) and before the              |
-    | reapply_active_mode_fn callback (so the SW control claim sees  |
-    | correct indices).                                              |
-    \*--------------------------------------------------------------*/
+    /*----------------------------------------------------------*\
+    | Feature indices are per-link. Must run after the reader is |
+    | back (discovery reads through its queue) and before the    |
+    | reapply, so the SW-control claim sees correct indices.     |
+    \*----------------------------------------------------------*/
     RediscoverFeatures();
 
-    /*---------------------------------------------------------*\
-    | Reinit device with colors                                 |
-    \*---------------------------------------------------------*/
     if(reapply_active_mode_fn)
     {
         reapply_active_mode_fn();
@@ -4826,8 +4811,348 @@ void LogitechHIDPP20Controller::SwapHIDHandle
         QueryExternalPower();
         ApplyPowerSavingProfile();
     }
+}
 
-    LOG_INFO("%s Device reconnected on new path — colors restored", LOG_TAG);
+/*---------------------------------------------------------*\
+| A further link to this device turned up.                  |
+|                                                           |
+| Called from whatever thread noticed the node. It records  |
+| what changed and returns; the power thread carries it out.|
+\*---------------------------------------------------------*/
+bool LogitechHIDPP20Controller::AttachTransport
+    (
+    hid_device*         new_dev,
+    const std::string&  new_path,
+    uint8_t             new_device_index,
+    uint16_t            new_usage_page,
+    bool                from_receiver
+    )
+{
+    {
+        std::lock_guard<std::mutex> guard(transport_mutex);
+
+        if(new_dev == nullptr || new_path.empty() || new_path == home_path || new_path == paint_path)
+        {
+            return false;
+        }
+
+        /*------------------------------------------------------*\
+        | Already painting over a link other than home. A third  |
+        | link is not something we know how to use.              |
+        \*------------------------------------------------------*/
+        if(!paint_path.empty())
+        {
+            return false;
+        }
+
+        if(pending_change != HIDPP20_TRANSPORT_NONE)
+        {
+            return false;
+        }
+
+        pending_change          = HIDPP20_TRANSPORT_ATTACH;
+        pending_dev             = new_dev;
+        pending_path            = new_path;
+        pending_device_index    = new_device_index;
+        pending_usage_page      = new_usage_page;
+        pending_from_receiver   = from_receiver;
+
+        transport_change_pending.store(true);
+    }
+
+    /*----------------------------------------------------------*\
+    | No power thread to hand it to — a device with no power     |
+    | management, or one we have not started yet.                |
+    \*----------------------------------------------------------*/
+    if(!power_thread_running.load())
+    {
+        ApplyPendingTransport();
+    }
+
+    return true;
+}
+
+/*---------------------------------------------------------*\
+| One of our links went away. Answers whether the device is |
+| still reachable over what is left — which we can say      |
+| without touching the wire, so the caller is not held up.  |
+\*---------------------------------------------------------*/
+bool LogitechHIDPP20Controller::TransportLost(const std::string& path)
+{
+    bool survives = true;
+
+    {
+        std::lock_guard<std::mutex> guard(transport_mutex);
+
+        if(!paint_path.empty() && path == paint_path)
+        {
+            /*--------------------------------------------------*\
+            | The link we were painting over is gone (the cable  |
+            | was pulled). Fall back to the home link, which we  |
+            | still hold.                                        |
+            \*--------------------------------------------------*/
+            LOG_INFO("%s Lost %s — falling back to %s", LOG_TAG, path.c_str(), home_path.c_str());
+
+            pending_change = HIDPP20_TRANSPORT_FALLBACK;
+            transport_change_pending.store(true);
+        }
+        else if(path == home_path)
+        {
+            if(!paint_path.empty())
+            {
+                /*----------------------------------------------*\
+                | The home link is gone (the receiver was        |
+                | unplugged) but we are painting over another.   |
+                | That link becomes home; nothing left to listen |
+                | on.                                            |
+                \*----------------------------------------------*/
+                LOG_INFO("%s Lost %s — %s is now the only link", LOG_TAG, path.c_str(), paint_path.c_str());
+
+                pending_change = HIDPP20_TRANSPORT_PROMOTE;
+                transport_change_pending.store(true);
+            }
+            else
+            {
+                /*----------------------------------------------*\
+                | That was the only way in.                      |
+                \*----------------------------------------------*/
+                survives = false;
+            }
+        }
+
+        /*------------------------------------------------------*\
+        | Anything else is a node we do not hold. Nothing about  |
+        | our reachability changes.                              |
+        \*------------------------------------------------------*/
+    }
+
+    if(survives && transport_change_pending.load() && !power_thread_running.load())
+    {
+        ApplyPendingTransport();
+    }
+
+    return survives;
+}
+
+/*---------------------------------------------------------*\
+| Carry out a link change. Runs on the power thread, which  |
+| is the only thread that owns the command path — dev,      |
+| location, device_index, the transport framing and the     |
+| feature map. Doing this anywhere else means the power     |
+| thread sends into a handle being closed and a feature map |
+| being rebuilt, and the frames come back unanswered.       |
+\*---------------------------------------------------------*/
+void LogitechHIDPP20Controller::ApplyPendingTransport()
+{
+    HIDPP20TransportChange  change;
+    hid_device*             new_dev;
+    std::string             new_path;
+    uint8_t                 new_device_index;
+    uint16_t                new_usage_page;
+    bool                    from_receiver;
+
+    {
+        std::lock_guard<std::mutex> guard(transport_mutex);
+
+        change              = pending_change;
+        new_dev             = pending_dev;
+        new_path            = pending_path;
+        new_device_index    = pending_device_index;
+        new_usage_page      = pending_usage_page;
+        from_receiver       = pending_from_receiver;
+
+        pending_change      = HIDPP20_TRANSPORT_NONE;
+        pending_dev         = nullptr;
+
+        transport_change_pending.store(false);
+    }
+
+    switch(change)
+    {
+        case HIDPP20_TRANSPORT_ATTACH:
+            /*--------------------------------------------------*\
+            | A receiver slot is always the link we listen on,   |
+            | whatever order the nodes turned up in. If we were  |
+            | found over the cable and the receiver has only now |
+            | resolved to us, it becomes home and the cable keeps |
+            | the painting — the firmware would mute the wireless |
+            | link anyway while the cable is in. The command path |
+            | does not move, so there is no rediscovery and no   |
+            | repaint.                                           |
+            \*--------------------------------------------------*/
+            if(from_receiver && !wireless)
+            {
+                LOG_INFO("%s Receiver slot %s is the home link; still painting over %s",
+                         LOG_TAG, new_path.c_str(), location.c_str());
+
+                {
+                    std::lock_guard<std::mutex> guard(transport_mutex);
+
+                    paint_path          = location;
+                    home_dev            = new_dev;
+                    home_path           = new_path;
+                    home_device_index   = new_device_index;
+                    home_usage_page     = new_usage_page;
+                    home_mutex          = nullptr;
+                    wireless            = true;
+                }
+
+                StartStateListener();
+                break;
+            }
+
+            LOG_INFO("%s Painting over %s, listening on %s", LOG_TAG, new_path.c_str(), home_path.c_str());
+
+            {
+                std::lock_guard<std::mutex> guard(transport_mutex);
+                paint_path = new_path;
+            }
+
+            UseTransport(new_dev, new_path, new_device_index, new_usage_page, nullptr);
+
+            StartStateListener();
+            break;
+
+        case HIDPP20_TRANSPORT_FALLBACK:
+        {
+            StopStateListener();
+
+            hid_device* dead = dev;
+
+            {
+                std::lock_guard<std::mutex> guard(transport_mutex);
+                paint_path = "";
+            }
+
+            UseTransport(home_dev, home_path, home_device_index, home_usage_page, home_mutex);
+
+            hid_close(dead);
+            break;
+        }
+
+        case HIDPP20_TRANSPORT_PROMOTE:
+        {
+            StopStateListener();
+
+            hid_device* dead = home_dev;
+
+            {
+                std::lock_guard<std::mutex> guard(transport_mutex);
+
+                home_dev            = dev;
+                home_path           = location;
+                home_device_index   = device_index;
+                home_usage_page     = transport.usage_page;
+                home_mutex          = mutex;
+                paint_path          = "";
+            }
+
+            hid_close(dead);
+            break;
+        }
+
+        case HIDPP20_TRANSPORT_NONE:
+        default:
+            break;
+    }
+}
+
+
+void LogitechHIDPP20Controller::StartStateListener()
+{
+    if(state_running.load())
+    {
+        return;
+    }
+
+    state_running.store(true);
+    state_thread = new std::thread(&LogitechHIDPP20Controller::StateListenerThreadFunc, this);
+}
+
+void LogitechHIDPP20Controller::StopStateListener()
+{
+    if(!state_running.exchange(false))
+    {
+        return;
+    }
+
+    if(state_thread && state_thread->joinable())
+    {
+        state_thread->join();
+    }
+
+    delete state_thread;
+    state_thread = nullptr;
+}
+
+/*---------------------------------------------------------*\
+| Listens on the home link while another link paints.       |
+|                                                           |
+| Decodes only the HID++1.0 device-connection notifications:|
+| sub_id 0x41 carries the link state in data[0] bit 0x40    |
+| (set = link not established), 0x40 is an outright         |
+| disconnect. Those are how the receiver tells us the       |
+| device has moved its control link — the report that       |
+| arrives when the user plugs the cable in, and again when  |
+| they pull it out.                                         |
+|                                                           |
+| Never sends. It needs no feature map, which is what lets  |
+| it read this link while the command path is pointed at    |
+| another one.                                              |
+\*---------------------------------------------------------*/
+void LogitechHIDPP20Controller::StateListenerThreadFunc()
+{
+    while(state_running.load())
+    {
+        uint8_t buf[64] = {};
+
+        int result = hid_read_timeout(home_dev, buf, sizeof(buf), 100);
+
+        if(result <= 0)
+        {
+            continue;
+        }
+
+        if(buf[0] != LOGITECH_SHORT_MESSAGE && buf[0] != LOGITECH_LONG_MESSAGE)
+        {
+            continue;
+        }
+
+        /*------------------------------------------------------*\
+        | Slots on one receiver share a node — everything the    |
+        | receiver sends for our siblings lands here too.        |
+        \*------------------------------------------------------*/
+        if(buf[1] != home_device_index)
+        {
+            continue;
+        }
+
+        uint8_t sub_id = buf[2];
+        uint8_t flags  = buf[4];
+
+        if(sub_id == 0x40)
+        {
+            LOG_DEBUG("%s Home link reports the device disconnected", LOG_TAG);
+            continue;
+        }
+
+        if(sub_id != 0x41)
+        {
+            continue;
+        }
+
+        bool link_established = !(flags & 0x40);
+
+        LOG_DEBUG("%s Home link reports device %s (flags=0x%02X)",
+                  LOG_TAG, link_established ? "on the wireless link" : "away from the wireless link", flags);
+
+        /*------------------------------------------------------*\
+        | The device coming back on the wireless link while we   |
+        | are painting over USB is advisory — the cable is still |
+        | the control link. The USB node going away is what moves|
+        | us back, and that arrives as a transport removal.      |
+        \*------------------------------------------------------*/
+    }
 }
 
 void LogitechHIDPP20Controller::StartEventWatcher()
@@ -5063,58 +5388,23 @@ void LogitechHIDPP20Controller::ReaderThreadFunc()
             }
 
             /*---------------------------------------------------*\
-            | HID++1.0 Device Connection notifications from the   |
-            | Lightspeed receiver. sub_id 0x40 = Device           |
-            | Disconnection, 0x41 = Device Connection Status.     |
-            | Either one is a signal that the paired device's     |
-            | preferred path just changed — typically because     |
-            | the user plugged in (or unplugged) the USB cable    |
-            | on the device itself.                               |
+            | HID++1.0 device-connection notifications from the   |
+            | receiver: sub_id 0x40 = disconnected, 0x41 = status |
+            | (data[0] bit 0x40 set = link not established).      |
             |                                                     |
-            | These arrive on the paired device's hidraw with     |
-            | device_index=0x01 (not the receiver's own           |
-            | endpoint) because the kernel dj-receiver driver     |
-            | routes them to the device's virtual hidraw. We      |
-            | see them because our reader is attached to that     |
-            | hidraw.                                             |
-            |                                                     |
-            | Flag a force path-check for the power thread. It    |
-            | will run ScanForDevice(true) which bypasses the     |
-            | device_online gate so the scan can find a           |
-            | different-PID migration candidate even while the    |
-            | current path hasn't failed yet. If no such          |
-            | candidate exists (same path, false alarm), the      |
-            | scan is a no-op.                                    |
-            |                                                     |
-            | This is how we catch the wireless→USB transition:   |
-            | the notification fires BEFORE the firmware fully    |
-            | switches its data flow, giving us a window to       |
-            | migrate proactively. The reverse direction          |
-            | (USB→wireless) is already handled via the USB fd    |
-            | becoming invalid on cable unplug.                   |
+            | This is where the device tells us it has moved its  |
+            | control link — the report that arrives when the     |
+            | user plugs the cable in, and again when they pull   |
+            | it out. It fires BEFORE the firmware switches its   |
+            | data flow, and the USB HID++ interface can take 10+ |
+            | seconds more to enumerate, so there is nothing to   |
+            | act on yet. DetectionManager hands us the USB node  |
+            | when it appears; until then this is advisory.       |
             \*---------------------------------------------------*/
             if(feat == 0x40 || feat == 0x41)
             {
-                /*--------------------------------------------------*\
-                | Set 75 retries × 200ms = ~15 second window. The    |
-                | keyboard's USB HID++ interface (page 0xFF00) can   |
-                | take 10+ seconds to appear after the boot HID      |
-                | interface — the first DJ notification fires when   |
-                | the boot interface comes up, but hid_enumerate     |
-                | won't return the HID++ interface until the kernel  |
-                | finishes setting up all three interfaces. Until    |
-                | the path-check clears, the device is dark/         |
-                | uncontrolled, so we poll at the same fast cadence  |
-                | as offline recovery (200ms) to minimize how long   |
-                | the user sees default firmware behavior.           |
-                |                                                    |
-                | A subsequent DJ notification before timeout resets |
-                | the counter to 75, extending the retry window.     |
-                \*--------------------------------------------------*/
-                LOG_DEBUG("%s LogitechHID++1.0 connection notification sub_id=0x%02X "
-                          "flags=0x%02X (path change — forcing scan retries)",
-                          LOG_TAG, feat, func);
-                pending_path_check.store(75);
+                LOG_DEBUG("%s HID++1.0 connection notification sub_id=0x%02X flags=0x%02X",
+                          LOG_TAG, feat, data[0]);
                 continue;
             }
 
@@ -5149,57 +5439,17 @@ void LogitechHIDPP20Controller::PowerThreadFunc()
     | Handles power state machine and sends commands.            |
     | Reads responses from the queue (filled by reader thread).  |
     \*----------------------------------------------------------*/
-    std::chrono::steady_clock::time_point last_probe_time = std::chrono::steady_clock::now();
 
     while(power_thread_running.load())
     {
         /*------------------------------------------------------*\
-        | Watcher mode: device failed initial probe. Retry       |
-        | IRoot every 5 seconds until device becomes reachable.  |
+        | 0. Carry out any link change another thread noticed.   |
+        |    This thread owns the command path, so this is the   |
+        |    only place it may be swapped.                       |
         \*------------------------------------------------------*/
-        if(watcher_mode.load())
+        if(transport_change_pending.load())
         {
-            std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-
-            if(now - last_probe_time >= std::chrono::seconds(5))
-            {
-                last_probe_time = now;
-
-                /*--------------------------------------------------*\
-                | SendAcked refuses to touch the wire while the      |
-                | device is marked offline, which is exactly the     |
-                | state a watcher sits in — so the poll has to lift  |
-                | that guard for its own attempt, then restore it if |
-                | the device still isn't answering. Without this the |
-                | watcher can never discover the device came back.   |
-                \*--------------------------------------------------*/
-                device_online.store(true);
-
-                /*--------------------------------------------------*\
-                | Force the lookup onto the wire: a failed probe can |
-                | leave the feature map marked complete, and         |
-                | GetFeatureIndex would then answer 0 from cache     |
-                | forever without ever asking the device.            |
-                \*--------------------------------------------------*/
-                caps.feature_map.clear();
-                caps.feature_map_complete = false;
-
-                uint8_t test_idx = GetFeatureIndex(HIDPP20_FEAT_FEATURE_SET);
-
-                if(test_idx != 0)
-                {
-                    LOG_INFO("%s Device became reachable — initiating full probe", LOG_TAG);
-                    FullReprobe();
-                }
-                else
-                {
-                    device_online.store(false);
-                    consecutive_timeouts.store(0);
-                }
-            }
-
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            continue;
+            ApplyPendingTransport();
         }
 
         /*------------------------------------------------------*\
@@ -5233,58 +5483,6 @@ void LogitechHIDPP20Controller::PowerThreadFunc()
         {
             LOG_DEBUG("%s Device disconnected", LOG_TAG);
             device_online.store(false);
-        }
-
-        /*-------------------------------------------------------*\
-        | 1c. Reactive scan for connection migration.             |
-        |                                                         |
-        | Three modes feed this loop:                             |
-        |   a) device_online == true, no path-check pending       |
-        |        -> 2s idle interval, scan is a no-op             |
-        |   b) device_online == false                             |
-        |        -> 200ms fast interval, scan tries to reclaim    |
-        |   c) pending_path_check > 0 (DJ notification fired)     |
-        |        -> 200ms fast interval, force-scan bypasses      |
-        |           the online gate to find a different-PID       |
-        |           migration candidate; counter decrements per   |
-        |           failed attempt and clears on success          |
-        |                                                         |
-        | The retry counter exists because the keyboard's USB     |
-        | HID++ interface can take 10+ seconds to enumerate       |
-        | after the boot HID interface comes up — the first DJ    |
-        | notification fires too early to find anything. 75 *     |
-        | 200ms = ~15s window, plenty for the slowest observed    |
-        | enumeration.                                            |
-        \*-------------------------------------------------------*/
-        if(!caps.unit_id.empty())
-        {
-            std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-            int  path_retries = pending_path_check.load();
-            bool online       = device_online.load();
-
-            std::chrono::milliseconds interval = (online && path_retries == 0)
-                                                ? std::chrono::milliseconds(2000)
-                                                : std::chrono::milliseconds(200);
-
-            if(now - last_probe_time >= interval)
-            {
-                last_probe_time = now;
-
-                bool force   = (path_retries > 0) || !online;
-                bool success = ScanForDevice(force);
-
-                if(path_retries > 0)
-                {
-                    if(success)
-                    {
-                        pending_path_check.store(0);
-                    }
-                    else
-                    {
-                        pending_path_check.fetch_sub(1);
-                    }
-                }
-            }
         }
 
         /*------------------------------------------------------*\
@@ -5593,8 +5791,40 @@ void LogitechHIDPP20Controller::ApplyPowerSavingProfile()
 
 void LogitechHIDPP20Controller::FlushResponseQueue()
 {
-    std::lock_guard<std::mutex> lock(response_mutex);
-    response_queue.clear();
+    {
+        std::lock_guard<std::mutex> lock(response_mutex);
+        response_queue.clear();
+    }
+
+    /*----------------------------------------------------------*\
+    | Before the reader thread starts, reads go straight to the  |
+    | hidraw, so stale frames sit in the fd buffer rather than   |
+    | the queue above.                                           |
+    |                                                            |
+    | A HID++ reply carries nothing that ties it to the request  |
+    | that provoked it. Every IRoot getFeature answer comes back |
+    | with the same feature index 0x00 / function 0x00 header,   |
+    | and the feature id we asked about is not echoed — so a     |
+    | late reply from a call that already timed out is accepted  |
+    | as the answer to the next one, and every lookup after it   |
+    | is off by one. That is how a probe ends up reporting two   |
+    | different features at the same index, and how it loses the |
+    | unit id it needs to recognize a device it already has.     |
+    \*----------------------------------------------------------*/
+    if(reader_running.load() || dev == nullptr)
+    {
+        return;
+    }
+
+    uint8_t scratch[64];
+
+    for(int drained = 0; drained < 64; drained++)
+    {
+        if(hid_read_timeout(dev, scratch, sizeof(scratch), 0) <= 0)
+        {
+            break;
+        }
+    }
 }
 
 void LogitechHIDPP20Controller::DispatchEvent

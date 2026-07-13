@@ -756,24 +756,69 @@ DetectedControllers DetectLogitechX56(hid_device_info* info, const std::string& 
     return(detected_controllers);
 }
 
+/*---------------------------------------------------------------------*\
+| Group the nodes of ONE physical device by path.                       |
+|                                                                       |
+| Windows splits a multi-collection HID interface into a node per       |
+| collection, each accepting only its own report IDs, so the RAP        |
+| (usage 1) and FAP (usage 2) handles are different nodes. They differ  |
+| only in the collection token of the device path — everything else,    |
+| including the device instance, is shared. Strip that token and what   |
+| is left names the physical device.                                    |
+|                                                                       |
+| On Linux and macOS the whole interface is one node that accepts every |
+| report ID, there is no collection token, and a path names itself.     |
+\*---------------------------------------------------------------------*/
+static std::string LogitechDevicePathKey(const char* path)
+{
+    std::string key = (path != nullptr) ? path : "";
+
+    for(size_t pos = 0; pos + 4 <= key.size(); pos++)
+    {
+        if((key[pos] == '&')
+        && (key[pos + 1] == 'c' || key[pos + 1] == 'C')
+        && (key[pos + 2] == 'o' || key[pos + 2] == 'O')
+        && (key[pos + 3] == 'l' || key[pos + 3] == 'L'))
+        {
+            size_t end = pos + 4;
+
+            while(end < key.size() && isxdigit((unsigned char)key[end]))
+            {
+                end++;
+            }
+
+            key.erase(pos, end - pos);
+            break;
+        }
+    }
+
+    return key;
+}
+
 usages BundleLogitechUsages(hid_device_info* info)
 {
     /*-----------------------------------------------------------------*\
-    | Need a unique ID to group usages for 1 device if multiple exist   |
-    |   Grab all usages that you can open. For normal Logitech FAP      |
-    |   devices this will be usage 1, 2 and 4                           |
+    | Grab every usage of the device that triggered this callback. For  |
+    | normal Logitech FAP devices that is usage 1, 2 and 4.             |
+    |                                                                   |
+    | Matching on VID/PID alone is NOT enough to name a device: two of  |
+    | the same receiver have the same VID/PID, and emplace keeps the    |
+    | first handle it is given for a usage. That silently bundled the   |
+    | first receiver's handles into the second one's, so a pairing-table|
+    | read meant for one receiver was answered by the other.            |
     \*-----------------------------------------------------------------*/
     usages temp_usages;
 
+    std::string      device_key = LogitechDevicePathKey(info->path);
     hid_device_info* temp_info  = hid_enumerate(info->vendor_id, info->product_id);
+    hid_device_info* enumerated = temp_info;
+
     while(temp_info)
     {
-        /*-----------------------------------------------------------------*\
-        | Only bundle the device that triggered this callback               |
-        \*-----------------------------------------------------------------*/
-        if(temp_info->interface_number == 2)
+        if(temp_info->interface_number == 2
+        && LogitechDevicePathKey(temp_info->path) == device_key)
         {
-            LOG_DEBUG("Attempting to open dev path: %s", info->path);
+            LOG_DEBUG("Attempting to open dev path: %s", temp_info->path);
             hid_device* dev = hid_open_path(temp_info->path);
 
             if(dev)
@@ -789,50 +834,58 @@ usages BundleLogitechUsages(hid_device_info* info)
         temp_info = temp_info->next;
     }
 
+    hid_free_enumeration(enumerated);
+
     return temp_usages;
 }
 
 /*-------------------------------------------------------------------------------------------------*\
-| Per-pass unit_id dedup: a device linked over two transports (wired + receiver slot) reports the   |
-| same FirmwareInfo unit_id on both. First registration wins; the duplicate is skipped. Cleared by  |
-| the pre-detection hook each pass.                                                                 |
+| Wireless PIDs owned by legacy controllers: a paired slot reporting one of these is left to them.  |
+| Migrating a device to the unified controller = remove its PID here together with its legacy hook. |
 \*-------------------------------------------------------------------------------------------------*/
-static std::set<std::string>    hidpp20_registered_unit_ids;
-static std::mutex               hidpp20_unit_id_mutex;
-static bool                     hidpp20_hook_registered = false;
+static const std::set<uint16_t> hidpp20_legacy_wireless_pids =
+{
+    0x405D,     /* G403 Wireless   */
+    0x4067,     /* G403 Hero       */
+    0x4053,     /* G900            */
+    0x4079,     /* G pro Wireless  */
+    0x405F,     /* G903            */
+    0x4086,     /* G903 Hero       */
+    0x4070,     /* G Powerplay     */
+    0x407F,     /* G502 Lightspeed */
+    0x4088,     /* G pro X Superlight */
+};
 
 /*-------------------------------------------------------------------------------------------------*\
-| Pending watchers: controllers created for paired-but-asleep receiver slots (and dongles waiting   |
-| for a sub-device). They run a probe watcher until the device answers, then register their RGB     |
-| controller through DetectionManager — hotplug-style, no rescan needed.                            |
+| A paired slot on a receiver.                                                                      |
+|                                                                                                   |
+| Keyed by the serial the receiver stores for the slot — which is the same string the device reports  |
+| as its unit id once it can be reached, so a device found over its cable and the same device found |
+| behind its receiver land on the same identity without either one having to be awake for the other.  |
+|                                                                                                   |
+| Slots on one receiver share a node, so they share the mutex that serializes it.                   |
 \*-------------------------------------------------------------------------------------------------*/
-static std::vector<LogitechHIDPP20Controller*>  hidpp20_pending_watchers;
-static std::mutex                               hidpp20_pending_mutex;
+class HIDPP20Slot
+{
+public:
+    std::string                 node_path;
+    uint8_t                     index;
+    uint16_t                    usage_page;
+    std::string                 pairing_name;
+    std::shared_ptr<std::mutex> node_mutex;
+};
+
+static std::map<std::string, HIDPP20Slot>                       hidpp20_slots;
+static std::map<std::string, std::shared_ptr<std::mutex>>       hidpp20_node_mutexes;
+static std::mutex                                               hidpp20_registry_mutex;
+static bool                                                     hidpp20_hook_registered = false;
 
 static void HIDPP20PreDetectionReset()
 {
-    {
-        std::lock_guard<std::mutex> lock(hidpp20_unit_id_mutex);
-        hidpp20_registered_unit_ids.clear();
-    }
+    std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
 
-    /*--------------------------------------------------------------*\
-    | Tear down leftover watchers so rescans don't accumulate        |
-    | threads. Delete outside the lock: the destructor joins the     |
-    | watcher's power thread, which may be inside the register       |
-    | callback waiting on the same lock.                             |
-    \*--------------------------------------------------------------*/
-    std::vector<LogitechHIDPP20Controller*> doomed;
-
-    {
-        std::lock_guard<std::mutex> lock(hidpp20_pending_mutex);
-        doomed.swap(hidpp20_pending_watchers);
-    }
-
-    for(LogitechHIDPP20Controller* c : doomed)
-    {
-        delete c;
-    }
+    hidpp20_slots.clear();
+    hidpp20_node_mutexes.clear();
 }
 
 static void HIDPP20RegisterHook()
@@ -844,212 +897,206 @@ static void HIDPP20RegisterHook()
     }
 }
 
-/*-------------------------------------------------------------------------------------------------*\
-| Returns true when this unit_id was already registered this pass (duplicate transport)             |
-\*-------------------------------------------------------------------------------------------------*/
-static bool HIDPP20UnitAlreadyRegistered(const std::string& unit_id)
+static std::shared_ptr<std::mutex> HIDPP20NodeMutex(const std::string& node_path)
 {
-    if(unit_id.empty())
+    std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+    std::map<std::string, std::shared_ptr<std::mutex>>::iterator it = hidpp20_node_mutexes.find(node_path);
+
+    if(it != hidpp20_node_mutexes.end())
+    {
+        return it->second;
+    }
+
+    std::shared_ptr<std::mutex> node_mutex = std::make_shared<std::mutex>();
+
+    hidpp20_node_mutexes[node_path] = node_mutex;
+
+    return node_mutex;
+}
+
+/*-------------------------------------------------------------------------------------------------*\
+| Is the node in hand this device's receiver slot?                                                  |
+|                                                                                                   |
+| Keyed on the node as well as the device, because a device reachable over its receiver AND over its  |
+| cable answers to the same id on both. Ask only whether THIS node is the slot — otherwise the cable  |
+| gets mistaken for the receiver it is also paired to, and the link we were handed is never taken.  |
+\*-------------------------------------------------------------------------------------------------*/
+static bool HIDPP20LookupSlot(const std::string& device_id, const std::string& node_path, HIDPP20Slot& slot_out)
+{
+    std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+    std::map<std::string, HIDPP20Slot>::iterator it = hidpp20_slots.find(device_id);
+
+    if(it == hidpp20_slots.end() || it->second.node_path != node_path)
     {
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(hidpp20_unit_id_mutex);
+    slot_out = it->second;
 
-    if(hidpp20_registered_unit_ids.count(unit_id))
-    {
-        return true;
-    }
-
-    hidpp20_registered_unit_ids.insert(unit_id);
-    return false;
+    return true;
 }
 
 /*-------------------------------------------------------------------------------------------------*\
-| Wireless PIDs owned by legacy controllers: a paired slot reporting one of these is skipped by the |
-| unified receiver path (legacy detects it via its own registrations). Migrating a device to the    |
-| unified controller = remove its PID here together with its legacy detect hook.                    |
+| Enumerate: which devices does this node reach?                                                    |
+|                                                                                                   |
+| A device answers for itself, and its HID++ unit id is its identity.                               |
+|                                                                                                   |
+| A receiver answers for everything paired to it, out of its own pairing registers — the device does  |
+| not have to be awake, switched on, or even present. That is the whole point: a peripheral that is |
+| paired but asleep, or plugged in over USB with its radio muted, is still a device we know about,  |
+| and we know it by the same name we will know it by when it turns up on its cable.                 |
 \*-------------------------------------------------------------------------------------------------*/
-static const std::set<uint16_t> hidpp20_legacy_wireless_pids =
+static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
 {
-    LOGITECH_G403_LIGHTSPEED_VIRTUAL_PID,
-    LOGITECH_G502_LIGHTSPEED_VIRTUAL_PID,
-    LOGITECH_G703_LIGHTSPEED_VIRTUAL_PID,
-    LOGITECH_G703_HERO_LIGHTSPEED_VIRTUAL_PID,
-    LOGITECH_G900_LIGHTSPEED_VIRTUAL_PID,
-    LOGITECH_G903_LIGHTSPEED_VIRTUAL_PID,
-    LOGITECH_G903_LIGHTSPEED_VIRTUAL_HERO_PID,
-    LOGITECH_G_PRO_WIRELESS_VIRTUAL_PID,
-    LOGITECH_POWERPLAY_MAT_VIRTUAL_PID,
-};
+    std::vector<std::string> device_ids;
 
-/*-------------------------------------------------------------------------------------------------*\
-| Attach the pending-watcher lifecycle to a controller: it probes until the device answers, then    |
-| registers its RGB controller through DetectionManager and hands over ownership. If the pre-       |
-| detection cleanup already claimed the controller, registration is skipped.                        |
-\*-------------------------------------------------------------------------------------------------*/
-static void AttachHIDPP20WatcherLifecycle(LogitechHIDPP20Controller* controller,
-                                          const std::string& pairing_name,
-                                          const std::string& node_path)
-{
-    controller->SetPairingName(pairing_name);
-
-    controller->SetRegisterCallback([controller, node_path](RGBController* rgb)
+    if(info->vendor_id != LOGITECH_VID)
     {
-        /*--------------------------------------------------------------*\
-        | Hold the lock across the ownership check AND the registration: |
-        | the pre-detection hook fires before ProcessCleanup, so a       |
-        | registration that wins this lock lands wholly before the       |
-        | teardown (deleted with the pass like any controller) or finds  |
-        | itself already claimed and drops out.                          |
-        \*--------------------------------------------------------------*/
-        std::lock_guard<std::mutex> lock(hidpp20_pending_mutex);
-
-        std::vector<LogitechHIDPP20Controller*>::iterator it =
-            std::find(hidpp20_pending_watchers.begin(), hidpp20_pending_watchers.end(), controller);
-
-        if(it == hidpp20_pending_watchers.end())
-        {
-            /* Cleanup hook owns the controller; dropping the wrapper     |
-            |  without deleting it (that would double-free the controller)*/
-            return;
-        }
-
-        hidpp20_pending_watchers.erase(it);
-
-        if(HIDPP20UnitAlreadyRegistered(controller->GetCapabilities().unit_id))
-        {
-            LOG_INFO("[%s] woke as a duplicate transport of a registered unit, dropping",
-                     controller->GetCapabilities().device_name.c_str());
-            delete rgb;     /* owns and deletes the controller */
-            return;
-        }
-
-        DetectionManager::get()->RegisterRGBController(rgb, true, node_path);
-    });
-
-    {
-        std::lock_guard<std::mutex> lock(hidpp20_pending_mutex);
-        hidpp20_pending_watchers.push_back(controller);
+        return(device_ids);
     }
-    /* Caller starts the appropriate watcher: StartProbeWatcher (asleep
-       slot / unreachable device) or StartEventWatcher (bridge dongle). */
-}
 
-/*-------------------------------------------------------------------------------------------------*\
-| Probe one receiver slot; on success append the RGB controller to `detected`                       |
-\*-------------------------------------------------------------------------------------------------*/
-static void RegisterLightspeedReceiverSlot(hid_device_info* info, uint8_t idx,
-                                           std::shared_ptr<std::mutex> receiver_mutex,
-                                           const std::string& pairing_name,
-                                           DetectedControllers& detected)
-{
+#ifdef __linux__
+    /*-----------------------------------------------------*\
+    | hid-logitech-dj virtual child nodes (0x40XX) are the  |
+    | kernel's view of devices the receiver's own node      |
+    | already reaches. Driving one device over two          |
+    | unsynchronized handles helps nobody.                  |
+    \*-----------------------------------------------------*/
+    if((info->product_id & 0xFF00) == 0x4000)
+    {
+        LOG_DEBUG("[Logitech HID++ 2.0] skipping DJ virtual node %04X @ %s (the receiver's node owns it)",
+                  info->product_id, info->path);
+        return(device_ids);
+    }
+#endif
+
+    HIDPP20RegisterHook();
+
+    /*-----------------------------------------------------*\
+    | Is the node itself a device?                          |
+    |                                                       |
+    | The probe controller is a stack object that is never  |
+    | Initialize()d, so it changes nothing on the device    |
+    | and its destructor does not release anything. Safe to |
+    | run against hardware another controller is driving.   |
+    \*-----------------------------------------------------*/
     hid_device* dev = hid_open_path(info->path);
 
-    if(!dev)
+    if(dev == nullptr)
     {
-        return;
+        return(device_ids);
     }
 
-    LogitechHIDPP20Controller* controller = new LogitechHIDPP20Controller(
-        dev, info->path, idx, true, receiver_mutex, info->usage_page);
-
-    controller->SetPairingName(pairing_name);
-
-    if(!controller->Probe())
     {
-        /*--------------------------------------------------*\
-        | Slot didn't answer. The pairing table said a       |
-        | device lives here, so it likely fell asleep        |
-        | between the table read and this probe — watch for  |
-        | it instead of dropping it.                         |
-        \*--------------------------------------------------*/
-        LOG_INFO("[Logitech receiver slot=%u] '%s' probe failed - watching for wake",
-                 idx, pairing_name.c_str());
+        LogitechHIDPP20Controller probe(dev, info->path, LOGITECH_DEFAULT_DEVICE_INDEX, false, nullptr, info->usage_page);
 
-        AttachHIDPP20WatcherLifecycle(controller, pairing_name, info->path);
-        controller->StartProbeWatcher();
-        return;
-    }
+        std::string unit_id = probe.ProbeIdentity();
 
-    controller->Initialize();
-
-    const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
-
-    if(HIDPP20UnitAlreadyRegistered(caps.unit_id))
-    {
-        LOG_INFO("[%s slot=%u] unit %s already registered this pass (other transport), skipping",
-                 caps.device_name.c_str(), idx, caps.unit_id.c_str());
-        delete controller;
-        return;
-    }
-
-    if(caps.has_zone_effects || caps.has_perkey)
-    {
-        RGBController_LogitechHIDPP20* rgb_controller = new RGBController_LogitechHIDPP20(controller);
-
-        LOG_INFO("[%s slot=%u] Registering RGB controller", caps.device_name.c_str(), idx);
-
-        detected.push_back(rgb_controller);
-
-        if(caps.has_power_mgmt || caps.idx_wireless_status != 0)
+        if(!unit_id.empty())
         {
-            controller->StartPowerManager();
+            LOG_DEBUG("[Logitech HID++ 2.0] %s is device %s", info->path, unit_id.c_str());
 
-            if(!caps.has_power_mgmt && caps.idx_wireless_status != 0)
-            {
-                controller->StartEventWatcher();
-            }
+            device_ids.push_back(unit_id);
+
+            return(device_ids);
         }
     }
-    else
-    {
-        LOG_INFO("[%s slot=%u] No RGB features, skipping", caps.device_name.c_str(), idx);
-        delete controller;
-    }
-}
 
-/*-------------------------------------------------------------------------------------------------*\
-| Lightspeed/Unifying receiver enumeration: read the pairing table over the RAP handle, then probe  |
-| each online slot. Called when a node on the standard HID++ transport fails the device probe —     |
-| receivers speak HID++ 1.0 at index 0xFF, so the probe failing fast is the receiver signature. A   |
-| node that answers neither is simply not ours.                                                     |
-\*-------------------------------------------------------------------------------------------------*/
-static void TryLightspeedReceiverEnumeration(hid_device_info* info, DetectedControllers& detected)
-{
+    /*-----------------------------------------------------*\
+    | Not a device. On the standard transport that is the   |
+    | receiver signature — ask it who is paired to it.      |
+    \*-----------------------------------------------------*/
+    if(info->usage_page != 0xFF00)
+    {
+        return(device_ids);
+    }
+
     usages bundle = BundleLogitechUsages(info);
 
-    /*-------------------------------------------------------------------------------------------------*\
-    | Linux/macOS expose interface 2 as a single hidraw node that accepts every report ID (no Windows   |
-    | per-TLC split), so BundleLogitechUsages may not key a usage-1 handle. Open the interface-2 path   |
-    | directly for the RAP read in that case — that one handle serves both RAP and FAP.                 |
-    \*-------------------------------------------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Linux and macOS expose the whole interface as one     |
+    | node that accepts every report ID, so it may not key  |
+    | a usage-1 handle. One handle serves RAP and FAP both. |
+    \*-----------------------------------------------------*/
     if(bundle.find(1) == bundle.end())
     {
         hid_device* rap = hid_open_path(info->path);
+
         if(rap)
         {
             bundle.emplace((uint8_t)1, rap);
         }
     }
 
-    wireless_map                    wireless_devices;
-    std::map<uint8_t, bool>         online;
-    std::map<uint8_t, std::string>  pairing_names;
-    int                             count = 0;
+    wireless_map            wireless_devices;
+    std::map<uint8_t, bool> online;
+    int                     count = 0;
 
     if(bundle.find(1) != bundle.end())
     {
         count = getWirelessDevice(bundle, info->product_id, &wireless_devices, &online);
+    }
 
-        /*---------------------------------------------------------------------------------------------*\
-        | Receiver-stored codenames (extended pairing info): available even for asleep devices, and a   |
-        | fallback when the FAP name read flakes on awake ones.                                         |
-        \*---------------------------------------------------------------------------------------------*/
+    if(count > 0)
+    {
+        LOG_INFO("[Logitech receiver %04X @ %s] %d paired device(s)", info->product_id, info->path, count);
+
+        std::shared_ptr<std::mutex> node_mutex = HIDPP20NodeMutex(info->path);
+
         for(wireless_map::iterator wd = wireless_devices.begin(); wd != wireless_devices.end(); wd++)
         {
-            pairing_names[wd->second] = getWirelessDeviceName(bundle, wd->second);
+            uint16_t    dev_pid = wd->first;
+            uint8_t     idx     = wd->second;
+
+            if(hidpp20_legacy_wireless_pids.count(dev_pid))
+            {
+                LOG_INFO("[Logitech receiver %04X] slot=%u PID=%04X is owned by a legacy controller, leaving it alone",
+                         info->product_id, idx, dev_pid);
+                continue;
+            }
+
+            std::string serial = getWirelessDeviceSerial(bundle, idx);
+            std::string name   = getWirelessDeviceName(bundle, idx);
+
+            /*---------------------------------------------*\
+            | Some receivers store no serial. The slot is   |
+            | still a device, it just cannot be recognized  |
+            | as the same one over another link — name it   |
+            | after where it lives.                         |
+            \*---------------------------------------------*/
+            if(serial.empty())
+            {
+                serial = std::string(info->path) + "#" + std::to_string(idx);
+
+                LOG_INFO("[Logitech receiver %04X] slot=%u '%s' has no stored serial; it will not be recognized over a second link",
+                         info->product_id, idx, name.c_str());
+            }
+
+            HIDPP20Slot slot;
+
+            slot.node_path    = info->path;
+            slot.index        = idx;
+            slot.usage_page   = info->usage_page;
+            slot.pairing_name = name;
+            slot.node_mutex   = node_mutex;
+
+            {
+                std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+                hidpp20_slots[serial] = slot;
+            }
+
+            LOG_INFO("[Logitech receiver %04X] slot=%u PID=%04X '%s' is device %s",
+                     info->product_id, idx, dev_pid, name.c_str(), serial.c_str());
+
+            device_ids.push_back(serial);
         }
+    }
+    else
+    {
+        LOG_DEBUG("[Logitech HID++ 2.0] %04X @ %s answered neither the device probe nor the pairing read, ignoring",
+                  info->product_id, info->path);
     }
 
     for(usages::iterator u = bundle.begin(); u != bundle.end(); u++)
@@ -1059,193 +1106,189 @@ static void TryLightspeedReceiverEnumeration(hid_device_info* info, DetectedCont
             hid_close(u->second);
         }
     }
-    bundle.clear();
 
-    if(count == 0)
-    {
-        LOG_DEBUG("[Logitech HID++ 2.0] %04X @ %s answered neither FAP probe nor RAP pairing read, ignoring",
-                  info->product_id, info->path);
-        return;
-    }
-
-    LOG_INFO("[Logitech receiver %04X] %d paired device(s)", info->product_id, count);
-
-    std::shared_ptr<std::mutex> receiver_mutex = std::make_shared<std::mutex>();
-
-    for(wireless_map::iterator wd = wireless_devices.begin(); wd != wireless_devices.end(); wd++)
-    {
-        uint16_t    dev_pid = wd->first;
-        uint8_t     idx     = wd->second;
-        bool        is_online = (online.find(idx) != online.end()) ? online[idx] : false;
-        std::string name    = pairing_names.count(idx) ? pairing_names[idx] : "";
-
-        if(hidpp20_legacy_wireless_pids.count(dev_pid))
-        {
-            LOG_INFO("[Logitech receiver %04X] slot=%u PID=%04X '%s' owned by a legacy controller, skipping",
-                     info->product_id, idx, dev_pid, name.c_str());
-            continue;
-        }
-
-        /*--------------------------------------------------------------*\
-        | Always probe, whatever the pairing table's link flag says.     |
-        | That flag is sampled from the connection notifications the     |
-        | enumeration's own "fake reconnect" provokes, so a device that  |
-        | is awake but mid-relink reads as offline — trusting it skipped |
-        | live devices at random. The probe is the authority: an awake   |
-        | device answers, an asleep one fails fast and gets a watcher    |
-        | (below), which is what the flag would have bought us anyway.   |
-        \*--------------------------------------------------------------*/
-        LOG_DEBUG("[Logitech receiver %04X] slot=%u PID=%04X '%s' link flag says %s",
-                  info->product_id, idx, dev_pid, name.c_str(),
-                  is_online ? "online" : "offline");
-
-        RegisterLightspeedReceiverSlot(info, idx, receiver_mutex, name, detected);
-    }
+    return(device_ids);
 }
 
-/*------------------------------------------------------------------------------*\
-| Unified HID++ 2.0 Detection                                                    |
-|   Probes IRoot (feature 0x0000) to determine if the device speaks HID++ 2.0.   |
-|   If it does and has RGB features, the unified controller handles it.          |
-|   If it fails the device probe on the standard transport, it may be a          |
-|   Lightspeed/Unifying receiver — enumerate its pairing table instead.          |
-|   Registered VID/PID-generic: legacy per-PID detectors suppress this per       |
-|   device, so only unclaimed Logitech hardware falls through to the probe.      |
-\*------------------------------------------------------------------------------*/
-DetectedControllers DetectLogitechHIDPP20(hid_device_info* info, const std::string& /*name*/)
+/*-------------------------------------------------------------------------------------------------*\
+| Create: build the controller for a device we have not seen before.                                |
+|                                                                                                   |
+| Returning nothing means "it is there, we just cannot reach it yet" — asleep, switched off, paired |
+| to another host — and DetectionManager keeps trying. A device that answers but has no lighting is |
+| a different thing, and says so, or it would be probed for ever.                                   |
+\*-------------------------------------------------------------------------------------------------*/
+static DetectedControllers HIDPP20Create(hid_device_info* info, const std::string& device_id)
 {
-    DetectedControllers detected_controllers;
-    hid_device*         dev;
+    DetectedControllers detected;
 
-    /*-----------------------------------------------------*\
-    | Generic (VID/PID_ANY) registration: filter by vendor  |
-    \*-----------------------------------------------------*/
-    if(info->vendor_id != LOGITECH_VID)
+    HIDPP20Slot slot;
+    bool        behind_receiver = HIDPP20LookupSlot(device_id, std::string(info->path), slot);
+
+    std::string node_path  = std::string(info->path);
+    uint8_t     dev_index  = behind_receiver ? slot.index : (uint8_t)LOGITECH_DEFAULT_DEVICE_INDEX;
+    uint16_t    usage_page = (uint16_t)info->usage_page;
+
+    hid_device* dev = hid_open_path(node_path.c_str());
+
+    if(dev == nullptr)
     {
-        return(detected_controllers);
+        return(detected);
     }
 
-#ifdef __linux__
-    /*-----------------------------------------------------*\
-    | hid-logitech-dj virtual child nodes (0x40XX) duplicate|
-    | devices the parent receiver's slot enumeration owns — |
-    | probing both would drive one device over two          |
-    | unsynchronized handles                                |
-    \*-----------------------------------------------------*/
-    if((info->product_id & 0xFF00) == 0x4000)
+    LogitechHIDPP20Controller* controller = new LogitechHIDPP20Controller(dev, node_path.c_str(), dev_index,
+                                                                          behind_receiver, slot.node_mutex, usage_page);
+
+    if(behind_receiver)
     {
-        LOG_DEBUG("[Logitech HID++ 2.0] skipping DJ virtual node %04X @ %s (receiver slot path owns it)",
-                  info->product_id, info->path);
-        return(detected_controllers);
+        controller->SetPairingName(slot.pairing_name);
     }
-#endif
 
-    HIDPP20RegisterHook();
-
-    dev = hid_open_path(info->path);
-
-    if(dev)
+    if(!controller->Probe())
     {
-        LogitechHIDPP20Controller* controller = new LogitechHIDPP20Controller(dev, info->path, LOGITECH_DEFAULT_DEVICE_INDEX, false, nullptr, info->usage_page);
+        /*-------------------------------------------------*\
+        | The receiver says it is paired here; it just is   |
+        | not answering. Leave it on the books.             |
+        \*-------------------------------------------------*/
+        delete controller;
 
-        if(controller->Probe())
+        return(detected);
+    }
+
+    const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
+
+    if(caps.has_zone_effects || caps.has_perkey)
+    {
+        controller->Initialize();
+
+        RGBController_LogitechHIDPP20* rgb_controller = new RGBController_LogitechHIDPP20(controller);
+
+        LOG_INFO("[%s] Registering RGB controller (device %s)", caps.device_name.c_str(), device_id.c_str());
+
+        detected.push_back(rgb_controller);
+
+        /*-------------------------------------------------*\
+        | Reader and power threads from the start, so we    |
+        | see connection events and handle power management |
+        | without waiting for a mode update.                |
+        \*-------------------------------------------------*/
+        if(caps.has_power_mgmt || caps.idx_wireless_status != 0)
         {
-            controller->Initialize();
+            controller->StartPowerManager();
 
-            const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
-
-            if(HIDPP20UnitAlreadyRegistered(caps.unit_id))
+            if(!caps.has_power_mgmt && caps.idx_wireless_status != 0)
             {
-                LOG_INFO("[%s] unit %s already registered this pass (other transport), skipping",
-                         caps.device_name.c_str(), caps.unit_id.c_str());
-                delete controller;
-            }
-            else if(caps.has_zone_effects || caps.has_perkey)
-            {
-                /*-------------------------------------------------*\
-                | Device has RGB features — create and register     |
-                | RGBController for the UI.                         |
-                \*-------------------------------------------------*/
-                RGBController_LogitechHIDPP20* rgb_controller = new RGBController_LogitechHIDPP20(controller);
-
-                detected_controllers.push_back(rgb_controller);
-
-                /*--------------------------------------------------*\
-                | Start reader + power threads immediately so we     |
-                | detect connection events and handle power mgmt     |
-                | from the start — not deferred to DeviceUpdateMode. |
-                \*--------------------------------------------------*/
-                if(caps.has_power_mgmt || caps.idx_wireless_status != 0)
-                {
-                    controller->StartPowerManager();
-
-                    if(!caps.has_power_mgmt && caps.idx_wireless_status != 0)
-                    {
-                        controller->StartEventWatcher();
-                    }
-                }
-            }
-            else if(controller->HasBridge())
-            {
-                /*--------------------------------------------------*\
-                | Centurion dongle with no sub-device — keep the     |
-                | controller alive and watch for sub-device          |
-                | connection events. Registers hotplug-style on      |
-                | arrival; the pre-detection hook reclaims it on     |
-                | rescan.                                            |
-                \*--------------------------------------------------*/
-                LOG_INFO("[%s] Dongle registered, watching for sub-device",
-                         caps.device_name.c_str());
-
-                AttachHIDPP20WatcherLifecycle(controller, "", info->path);
                 controller->StartEventWatcher();
             }
-            else
-            {
-                /*--------------------------------------------------*\
-                | Device probed successfully but has no RGB and no   |
-                | bridge — nothing to do (e.g., headset without RGB) |
-                \*--------------------------------------------------*/
-                LOG_INFO("[%s] No RGB features, skipping", caps.device_name.c_str());
-                delete controller;
-            }
         }
-        else
-        {
-            /*--------------------------------------------------*\
-            | Probe failed: not a HID++ 2.0 device at index      |
-            | 0xFF. On the standard transport this is the        |
-            | receiver signature — try the pairing table. A node |
-            | that answers neither is not ours.                  |
-            \*--------------------------------------------------*/
-            delete controller;
 
-            if(info->usage_page == 0xFF00)
-            {
-                TryLightspeedReceiverEnumeration(info, detected_controllers);
-            }
-        }
+        return(detected);
     }
 
-    return(detected_controllers);
+    if(controller->HasBridge())
+    {
+        /*-------------------------------------------------*\
+        | A dongle whose sub-device is not powered on. The  |
+        | dongle is the device as far as we are concerned;  |
+        | keep asking until the thing behind it answers.    |
+        \*-------------------------------------------------*/
+        LOG_INFO("[%s] Dongle has no sub-device yet", caps.device_name.c_str());
+
+        delete controller;
+
+        return(detected);
+    }
+
+    /*-----------------------------------------------------*\
+    | It answered, and it has no lighting. Not ours.        |
+    \*-----------------------------------------------------*/
+    LOG_INFO("[%s] No RGB features, skipping", caps.device_name.c_str());
+
+    delete controller;
+
+    DetectionManager::get()->ForgetLinkedDevice(device_id);
+
+    return(detected);
+}
+
+/*-------------------------------------------------------------------------------------------------*\
+| Attach: a further link to a device we already hold.                                               |
+|                                                                                                   |
+| The controller decides what the link is worth — a receiver slot becomes the link it listens on,   |
+| whatever order the nodes turned up in, and the cable takes over the painting. We say yes either   |
+| way: the node belongs to this device, and its removal must be routed here.                        |
+\*-------------------------------------------------------------------------------------------------*/
+static bool HIDPP20Attach(RGBController* owner, hid_device_info* info, const std::string& device_id)
+{
+    RGBController_LogitechHIDPP20* rgb_controller = dynamic_cast<RGBController_LogitechHIDPP20*>(owner);
+
+    if(rgb_controller == nullptr)
+    {
+        return(false);
+    }
+
+    HIDPP20Slot slot;
+    bool        behind_receiver = HIDPP20LookupSlot(device_id, std::string(info->path), slot);
+
+    std::string node_path  = std::string(info->path);
+    uint8_t     dev_index  = behind_receiver ? slot.index : (uint8_t)LOGITECH_DEFAULT_DEVICE_INDEX;
+    uint16_t    usage_page = (uint16_t)info->usage_page;
+
+    hid_device* link = hid_open_path(node_path.c_str());
+
+    if(link == nullptr)
+    {
+        return(false);
+    }
+
+    if(!rgb_controller->GetController()->AttachTransport(link, node_path, dev_index, usage_page, behind_receiver))
+    {
+        hid_close(link);
+    }
+
+    return(true);
+}
+
+/*-------------------------------------------------------------------------------------------------*\
+| Detach: one of the device's links went away. Is it still reachable?                               |
+\*-------------------------------------------------------------------------------------------------*/
+static bool HIDPP20Detach(RGBController* owner, const std::string& path)
+{
+    RGBController_LogitechHIDPP20* rgb_controller = dynamic_cast<RGBController_LogitechHIDPP20*>(owner);
+
+    if(rgb_controller == nullptr)
+    {
+        return(false);
+    }
+
+    return(rgb_controller->GetController()->TransportLost(path));
+}
+
+static HIDLinkedDeviceCallbacks HIDPP20LinkedCallbacks()
+{
+    HIDLinkedDeviceCallbacks callbacks;
+
+    callbacks.Enumerate = HIDPP20Enumerate;
+    callbacks.Create    = HIDPP20Create;
+    callbacks.Attach    = HIDPP20Attach;
+    callbacks.Detach    = HIDPP20Detach;
+
+    return callbacks;
 }
 
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Unified HID++ 2.0 — generic detection                                                                                                             |
-|   VID/PID-generic registrations: the DetectionManager only runs these for devices with no enabled VID/PID-specific (legacy) detector, so every    |
-|   unclaimed Logitech device falls through to the IRoot probe. The three registrations cover the known HID++ transports: standard (0xFF00 usage 2),|
-|   the 0xFF43 keyboard transport, and Centurion (0xFFA0). Receivers are recognized at runtime: the device probe fails fast and the pairing table   |
-|   is enumerated instead.                                                                                                                          |
+| VID/PID-generic registrations: DetectionManager only runs these for devices with no enabled VID/PID-specific (legacy) detector, so every          |
+| unclaimed Logitech device falls through. The three cover the known HID++ transports: standard (0xFF00 usage 2), the 0xFF43 keyboard transport,    |
+| and Centurion (0xFFA0). Receivers are recognized at runtime — the device probe fails and the pairing table answers instead.                       |
 |                                                                                                                                                   |
-|   Slots on one receiver share a hidraw node, so every controller sees its siblings' frames and the receiver's own notifications. The transport    |
-|   reader drops frames whose device_index isn't its own, so each slot only ever consumes its own replies.                                          |
-|                                                                                                                                                   |
-|   udev metadata for the rules generator (generic registrations carry no VID/PID; a blanket 046d rule covers the vendor):                          |
-|   DUMMY_DEVICE_DETECTOR("Logitech HID++ 2.0", DetectLogitechHIDPP20, 0x046D, 0xC547 )                                                             |
+| udev metadata for the rules generator (VID/PID-generic registrations carry no ids of their own):                                                  |
+| DUMMY_DEVICE_DETECTOR("Logitech HID++ 2.0", DetectLogitechHIDPP20, 0x046D, 0xC547 )                                                               |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
-REGISTER_HID_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", DetectLogitechHIDPP20, 2, 0xFF00, 2);
-REGISTER_HID_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", DetectLogitechHIDPP20, 2, 0xFF43, 514);
-REGISTER_HID_DETECTOR_PU_ONLY ("Logitech HID++ 2.0", DetectLogitechHIDPP20, 0xFFA0, 1);
+REGISTER_HID_LINKED_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 2, 0xFF00, 2);
+REGISTER_HID_LINKED_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 2, 0xFF43, 514);
+REGISTER_HID_LINKED_DETECTOR_PU_ONLY ("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 0xFFA0, 1);
+
+
 
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Keyboards                                                                                                                                         |
@@ -1274,7 +1317,7 @@ REGISTER_HID_DETECTOR_IPU("Logitech G915TKL Wireless RGB Mechanical Gaming Keybo
 | order); when that returns nothing, the unified pairing-table enumeration takes the receiver. Literal PID: the macro token-pastes the object name  |
 | and LOGITECH_G915_RECEIVER_2_PID is already used above.                                                                                           |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
-REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 (C547 receiver)",                                 DetectLogitechHIDPP20,           LOGITECH_VID, 0xC547,                          2, 0xFF00, 2);
+REGISTER_HID_LINKED_DETECTOR_IPU("Logitech HID++ 2.0 (C547 receiver)", HIDPP20LinkedCallbacks(), LOGITECH_VID, 0xC547, 2, 0xFF00, 2);
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Mice                                                                                                                                              |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/

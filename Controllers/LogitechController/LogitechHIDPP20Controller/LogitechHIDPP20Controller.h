@@ -482,6 +482,20 @@ public:
     | Lifecycle                                         |
     \*-------------------------------------------------*/
     bool            Probe();
+
+    /*-------------------------------------------------*\
+    | Who is this? Transport framing, an IRoot ping and |
+    | the firmware's unit id — nothing else. Cheap      |
+    | enough to run on a node before deciding whether it|
+    | belongs to a device we already have, and it changes|
+    | nothing on the device, so it is safe to run against|
+    | hardware another controller is driving.           |
+    |                                                   |
+    | Empty return = not a HID++ 2.0 device, or one with|
+    | no unit id to identify it by.                     |
+    \*-------------------------------------------------*/
+    std::string     ProbeIdentity();
+
     void            Initialize();
     void            Shutdown();
 
@@ -590,12 +604,48 @@ public:
     void            StartPowerManager();
     void            StopPowerManager();
     void            StartEventWatcher();
-    void            StartProbeWatcher();
     bool            HasBridge() const;
     void            SetRepaintCallback(std::function<void()> repaint);
     void            SetReapplyActiveModeCallback(std::function<bool()> cb);
-    void            SetRegisterCallback(std::function<void(RGBController*)> cb);
     void            SetPairingName(const std::string& name);   /* receiver-stored codename; watcher label + name-read fallback */
+
+    /*--------------------------------------------------------------*\
+    | Transports                                                     |
+    |                                                                |
+    | A device can be reachable over its receiver and over USB at    |
+    | the same time. Only one link can carry lighting: the firmware  |
+    | mutes the other. But the receiver link is the one that reports |
+    | which link the device has chosen (HID++1.0 0x40/0x41), so we   |
+    | hold it open for the controller's life and only ever move      |
+    | where we paint.                                                |
+    |                                                                |
+    | home link  = the link we were detected on. Receiver slot when  |
+    |              there is a receiver, USB for a wired-only device. |
+    |              Never closed while the controller lives.          |
+    | paint link = where lighting goes. The home link, unless a      |
+    |              further link has attached and taken over.         |
+    |                                                                |
+    | AttachTransport takes on a newly-arrived link. TransportLost   |
+    | is called when one of our links goes away and answers whether  |
+    | the device is still reachable over what is left.               |
+    \*--------------------------------------------------------------*/
+    bool            AttachTransport(hid_device* new_dev, const std::string& new_path, uint8_t new_device_index, uint16_t new_usage_page, bool from_receiver);
+    bool            TransportLost(const std::string& path);
+
+    /*--------------------------------------------------------------*\
+    | Both of the above are called from whatever thread noticed the  |
+    | node — a hotplug callback, the detection pass. Neither may     |
+    | touch the command path from there: the power thread is running |
+    | and sending, the reader thread is reading, and swapping the    |
+    | handle and the feature map out from under them means frames    |
+    | going to a half-configured link and never being answered.      |
+    |                                                                |
+    | So they record what changed and the power thread — the one     |
+    | thread that owns the command path — applies it.                |
+    \*--------------------------------------------------------------*/
+    void            ApplyPendingTransport();
+    bool            HasTransport(const std::string& path) const;
+    std::string     GetHomePath() const;
     HIDPP20PowerState GetPowerState() const;
     int             GetDimBrightness() const;
     bool            IsOnline() const;
@@ -605,10 +655,54 @@ public:
     void            FlushResponseQueue();
 
 private:
+    /*--------------------------------------------------------------*\
+    | The command path. Points at the paint link — the home link     |
+    | unless another has attached and taken over.                    |
+    \*--------------------------------------------------------------*/
     hid_device*                 dev;
     hid_device*                 dev_perkey_vl;  /* 0x8080: very-long (0x12) write handle (usage 0x0604); nullptr if absent */
     std::string                 location;
     uint8_t                     device_index;
+
+    /*--------------------------------------------------------------*\
+    | The home link: what we were detected on, held for life. When   |
+    | paint_path is empty the command path above IS this link.       |
+    \*--------------------------------------------------------------*/
+    hid_device*                 home_dev;
+    std::string                 home_path;
+    uint8_t                     home_device_index;
+    uint16_t                    home_usage_page;
+    std::shared_ptr<std::mutex> home_mutex;
+
+    /*--------------------------------------------------------------*\
+    | Non-empty while a link other than the home link is painting.   |
+    \*--------------------------------------------------------------*/
+    std::string                 paint_path;
+
+    /*--------------------------------------------------------------*\
+    | A link change noticed by another thread, waiting for the power |
+    | thread to carry it out.                                        |
+    \*--------------------------------------------------------------*/
+    enum HIDPP20TransportChange
+    {
+        HIDPP20_TRANSPORT_NONE,
+        HIDPP20_TRANSPORT_ATTACH,       /* a further link turned up          */
+        HIDPP20_TRANSPORT_FALLBACK,     /* the paint link went; go home      */
+        HIDPP20_TRANSPORT_PROMOTE       /* the home link went; paint is home */
+    };
+
+    HIDPP20TransportChange      pending_change;
+    hid_device*                 pending_dev;
+    std::string                 pending_path;
+    uint8_t                     pending_device_index;
+    uint16_t                    pending_usage_page;
+    bool                        pending_from_receiver;
+    std::atomic<bool>           transport_change_pending;
+
+    std::thread*                state_thread;
+    std::atomic<bool>           state_running;
+    std::mutex                  transport_mutex;    /* guards the pending change and the link fields */
+
     bool                        wireless;
     std::shared_ptr<std::mutex> mutex;
     HIDPP20DeviceCapabilities     caps;
@@ -757,18 +851,7 @@ private:
     void            ReadActiveProfileSector();
     void            ReprobeSubDevice();
     void            ReconnectDevice();
-    void            FullReprobe();
     void            RediscoverFeatures();
-    /*----------------------------------------------------*\
-    | Platform-specific. ScanForDevice walks the OS-level  |
-    | HID enumeration to find the same physical device on  |
-    | a new path (USB<->wireless transitions). Linux uses  |
-    | sysfs; Windows and macOS use hidapi + serial_number  |
-    | matching. Bodies live in                             |
-    | LogitechHIDPP20Controller_Linux.cpp and              |
-    | LogitechHIDPP20Controller_Windows_MacOS.cpp.         |
-    \*----------------------------------------------------*/
-    bool            ScanForDevice(bool force = false);
 
     /*----------------------------------------------------*\
     | Platform-specific. Returns the friendly name for a   |
@@ -778,7 +861,26 @@ private:
     \*----------------------------------------------------*/
     std::string     GetCenturionSubDeviceName(const std::string& path);
 
-    void            SwapHIDHandle(hid_device* new_dev, const std::string& new_path);
+    /*----------------------------------------------------*\
+    | Point the command path at a link and bring it up:    |
+    | reader thread, transport framing, feature map,       |
+    | colors. Used when a link attaches and when we fall   |
+    | back to the home link after one goes away.           |
+    \*----------------------------------------------------*/
+    void            UseTransport(hid_device* new_dev, const std::string& new_path,
+                                 uint8_t new_device_index, uint16_t new_usage_page,
+                                 std::shared_ptr<std::mutex> new_mutex);
+
+    /*----------------------------------------------------*\
+    | Listens on the home link while a different link is   |
+    | painting. Only decodes the HID++1.0 device-connection|
+    | notifications (0x40/0x41), so it needs no feature    |
+    | map — which is what lets it share the device with a  |
+    | command path pointed somewhere else.                 |
+    \*----------------------------------------------------*/
+    void            StateListenerThreadFunc();
+    void            StartStateListener();
+    void            StopStateListener();
 
     /*-------------------------------------------------*\
     | Reader thread + response queue                    |
@@ -796,10 +898,8 @@ private:
     std::atomic<bool>       power_thread_running;
     std::atomic<int>        pending_activity;       // -1=none, 0=idle, 1+=active
     std::atomic<int>        pending_connection;     // 0=none, +1=connected, -1=disconnected
-    std::atomic<int>        pending_path_check;     // HID++1.0 DJ notification → force-scan retries remaining (0=idle)
     std::atomic<bool>       device_online;          // false when device is unreachable
     std::atomic<int>        consecutive_timeouts;   // reset on successful response
-    std::atomic<bool>       watcher_mode;           // true when retrying failed probe
 
     /*-------------------------------------------------*\
     | Power management state                            |
@@ -891,6 +991,5 @@ private:
     \*-------------------------------------------------*/
     std::function<void()> request_repaint_fn;
     std::function<bool()> reapply_active_mode_fn;
-    std::function<void(RGBController*)> register_controller_fn;
     std::string                 pairing_name;   /* receiver-stored codename, "" if unknown */
 };
