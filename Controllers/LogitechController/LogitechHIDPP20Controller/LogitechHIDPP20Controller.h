@@ -576,7 +576,22 @@ public:
     | push) without triggering the claim/prep sequence.  |
     \*--------------------------------------------------*/
     bool            ConsumeWakeFullRepaint();
-    bool            NeedsPrepSequence() const  { return sw_control_needs_upgrade_to_5; }
+    /*--------------------------------------------------------------*\
+    | The prep is a claim-time operation, not a per-frame one: it     |
+    | wipes the device's per-key buffer so the per-key layer can be   |
+    | laid down fresh. Running it again on a later frame throws away  |
+    | everything painted since. Once per claim, and no more.          |
+    \*--------------------------------------------------------------*/
+    bool            NeedsPrepSequence() const  { return sw_control_needs_upgrade_to_5 && !prep_applied; }
+    void            MarkPrepApplied()          { prep_applied = true; }
+
+    /*--------------------------------------------------------------*\
+    | True from the claim until the per-key layer takes the screen.  |
+    | This is the first-paint window: the animation is not yet       |
+    | guaranteed to drive another frame, so a partial commit has to  |
+    | be retried rather than left for the next tick.                 |
+    \*--------------------------------------------------------------*/
+    bool            AwaitingSWControlUpgrade() const { return sw_control_needs_upgrade_to_5; }
 
     /*--------------------------------------------------*\
     | Per-key retry scheduling. Called by the RGB        |
@@ -734,6 +749,7 @@ private:
     bool                        initialized;
     bool                        sw_control_claimed;
     bool                        sw_control_needs_upgrade_to_5;
+    bool                        prep_applied;       /* prep has run for the current claim */
     uint32_t                    frame_counter;
 
     /*--------------------------------------------------*\
@@ -875,6 +891,14 @@ private:
     void            ReadActiveProfileSector();
     void            ReprobeSubDevice();
     void            ReconnectDevice();
+
+    /*----------------------------------------------------*\
+    | Take software control and keep trying until it       |
+    | sticks. A device that has just come back is booting  |
+    | its onboard profile and drops a claim that arrives   |
+    | too early, silently.                                 |
+    \*----------------------------------------------------*/
+    bool            ReclaimSWControl(const char* reason);
     void            RediscoverFeatures();
 
     /*----------------------------------------------------*\

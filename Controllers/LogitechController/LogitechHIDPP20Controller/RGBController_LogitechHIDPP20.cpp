@@ -1313,9 +1313,19 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         | probe.                                                  |
         \*-------------------------------------------------------*/
         bool needs_prep = controller->NeedsPrepSequence();
+        bool prep_ran   = false;
 
         if(needs_prep && caps.has_zone_effects)
         {
+            prep_ran = true;
+
+            /*--------------------------------------------------*\
+            | Once per claim. The prep wipes the per-key buffer, |
+            | so running it again on a later frame throws away   |
+            | everything painted since.                          |
+            \*--------------------------------------------------*/
+            controller->MarkPrepApplied();
+
             bool shape_matches_keyboard_family =
                 caps.idx_disable_keys_by_usage != 0
                 && caps.idx_perkey_v2 != 0
@@ -1395,8 +1405,23 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         /*------------------------------------------------------*\
         | Compute delta against last committed state.            |
         | First call (sent_colors empty) sends everything.       |
+        |                                                        |
+        | A frame that ran the prep sends everything too. The    |
+        | prep wipes the device's per-key buffer, so what        |
+        | sent_colors calls committed is no longer on the        |
+        | device, and a delta against it paints only whatever    |
+        | happened to change. On a frame where nothing changed   |
+        | the delta is empty and we return below without         |
+        | painting at all — having just wiped the device.        |
+        |                                                        |
+        | That is a trap with no way out: no frame means no      |
+        | commit, no commit means the flags 6 -> 5 upgrade never |
+        | fires, and while it has not fired the prep runs again  |
+        | on the next frame. The device sits wiped, in per-key   |
+        | mode with nothing in its per-key buffer, and the retry |
+        | paint keeps it there.                                  |
         \*------------------------------------------------------*/
-        bool full_update = (sent_colors.size() != snapshot.size());
+        bool full_update = (sent_colors.size() != snapshot.size()) || prep_ran;
 
         std::map<RGBColor, std::vector<uint8_t>> color_to_zones;
 
@@ -1557,71 +1582,6 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 
         PerKeyFrameResult commit = controller->PerKeyFrameEnd();
 
-        /*-----------------------------------------------------*\
-        | A frame is "fully committed" only if FrameEnd ACKed   |
-        | AND every attempted zone also ACKed. FrameEnd alone   |
-        | is not enough — the firmware happily ACKs FrameEnd    |
-        | even when prior per-key writes were silently dropped  |
-        | (observed on G502 X PLUS during wireless reconnect    |
-        | transients, where the Set* writes return no response  |
-        | but FrameEnd still lands cleanly).                    |
-        \*-----------------------------------------------------*/
-        bool full_commit = commit.frame_end_acked
-                         && (commit.acked_zones.size()
-                             == commit.attempted_zones.size());
-
-        /*-----------------------------------------------------*\
-        | Upgrade SW control flags from 6 → 5 once the per-key  |
-        | layer is populated. ClaimSWControlIfNeeded leaves the |
-        | device at flags=6 (effect engine still autonomous) to |
-        | avoid the onboard→host transition flash; now that the |
-        | per-key layer is masking zone output, it's safe (and  |
-        | required for idle/wake event generation) to claim the |
-        | effect bit. No-op if the upgrade has already happened |
-        | or if claim itself hasn't occurred.                   |
-        |                                                       |
-        | Gated on full_commit: upgrading into flags=5 with an  |
-        | empty per-key buffer would leave the firmware with    |
-        | nothing to render and expose its default LED buffer   |
-        | (warm-white on the G502 X PLUS).                      |
-        \*-----------------------------------------------------*/
-        if(full_commit)
-        {
-            controller->UpgradeSwControlAfterFirstPaint();
-        }
-
-        /*------------------------------------------------------*\
-        | Retry scheduling — ONLY on the critical first paint    |
-        | after a fresh claim (needs_prep == true). Streaming    |
-        | animation frames regularly partial-commit due to       |
-        | fire-and-forget timing, and the delta carry-over       |
-        | (HIDPP20_UNCOMMITTED) already handles missed zones on  |
-        | the next animation tick. Scheduling retries on every   |
-        | partial streaming frame causes the power thread's      |
-        | TickRetryPaintIfPending to fire request_repaint_fn     |
-        | between animation frames, colliding with the animation |
-        | loop and producing visible stalls.                     |
-        |                                                        |
-        | For the first-paint-after-claim case (needs_prep),     |
-        | there IS no "next animation frame" guaranteed, so the  |
-        | retry is the only mechanism to recover from a partial  |
-        | commit during the reconnect-transient window.          |
-        |                                                        |
-        | TODO: the first frame on G515/G915 still sometimes     |
-        | loads slowly or looks off — the partial-commit window  |
-        | here isn't fully smoothed (the official app hits the   |
-        | same problem). Worth looking into a cleaner first-     |
-        | paint someday; the retry above is a mitigation, not a  |
-        | full fix.                                              |
-        \*------------------------------------------------------*/
-        if(full_commit || !needs_prep)
-        {
-            controller->CancelRetryPaint();
-        }
-        else
-        {
-            controller->ScheduleRetryPaint();
-        }
 
         /*-------------------------------------------------------*\
         | Ensure sent_colors is sized to the snapshot before      |
@@ -1693,6 +1653,86 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
             }
         }
 
+        /*-------------------------------------------------------*\
+        | Upgrade SW control 6 -> 5 once the per-key buffer holds |
+        | a complete picture — and not one frame before.          |
+        |                                                         |
+        | At flags=5 the per-key layer masks the zone layer, so   |
+        | whatever is in that buffer is what the device shows. Do |
+        | it while the buffer is half painted and the keys we     |
+        | have not written yet render as the wipe left them:      |
+        | black.                                                  |
+        |                                                         |
+        | "Every zone this frame attempted also ACKed" does not   |
+        | mean the buffer is full — a two-key delta frame that    |
+        | lands cleanly satisfies it, and if the prep has just    |
+        | wiped the buffer that upgrades a device holding two     |
+        | keys and 93 blanks.                                     |
+        |                                                         |
+        | sent_colors already knows: an LED is HIDPP20_UNCOMMITTED|
+        | until a frame commits its colour. When none of the      |
+        | mapped LEDs are uncommitted, the device is holding the  |
+        | whole picture. That is reachable across several frames  |
+        | — stragglers get re-sent by the next delta — where one  |
+        | perfect frame on a 95-key board is not.                 |
+        \*-------------------------------------------------------*/
+        /*-------------------------------------------------------*\
+        | Is the device holding the whole picture?                |
+        |                                                         |
+        | An LED stays HIDPP20_UNCOMMITTED until a frame commits  |
+        | its colour, so this asks the buffer directly rather     |
+        | than asking whether one frame happened to go perfectly. |
+        | It is reachable across several frames; a perfect frame  |
+        | on a 95-key board is not.                               |
+        \*-------------------------------------------------------*/
+        bool buffer_complete = commit.frame_end_acked;
+
+        for(size_t i = 0; buffer_complete && i < sent_colors.size() && i < led_to_zone_id.size(); i++)
+        {
+            if(led_to_zone_id[i] == 0 || led_to_zone_id[i] > 255)
+            {
+                continue;
+            }
+
+            if(sent_colors[i] == HIDPP20_UNCOMMITTED)
+            {
+                buffer_complete = false;
+            }
+        }
+
+        if(buffer_complete)
+        {
+            /*---------------------------------------------------*\
+            | Now, and not one frame before. At flags=5 the       |
+            | per-key layer masks the zone layer, so whatever is  |
+            | in that buffer is what the device shows — hand it   |
+            | the screen while it is half painted and the keys we |
+            | have not written render as the prep left them.      |
+            \*---------------------------------------------------*/
+            controller->UpgradeSwControlAfterFirstPaint();
+
+            controller->CancelRetryPaint();
+        }
+        else if(controller->AwaitingSWControlUpgrade())
+        {
+            /*---------------------------------------------------*\
+            | First paint after a claim. There is no guaranteed   |
+            | next animation frame to carry the missed zones — a  |
+            | static colour never calls us again — so retry until |
+            | the buffer completes.                               |
+            |                                                     |
+            | Only in this window. A streaming animation frame    |
+            | partial-commits routinely and its stragglers ride   |
+            | the next tick's delta; retrying those would have    |
+            | the power thread firing repaints between animation  |
+            | frames and stalling the animation.                  |
+            \*---------------------------------------------------*/
+            controller->ScheduleRetryPaint();
+        }
+        else
+        {
+            controller->CancelRetryPaint();
+        }
     }
 }
 
