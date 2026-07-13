@@ -29,6 +29,8 @@ public:
 
     bool        ReapplyActiveMode();
 
+    LogitechHIDPP20Controller*  GetController() const   { return controller; }
+
 private:
     LogitechHIDPP20Controller*    controller;
 

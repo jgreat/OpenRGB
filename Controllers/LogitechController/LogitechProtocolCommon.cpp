@@ -151,9 +151,9 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
 
     /*-----------------------------------------------------------------*\
     | GET_LONG_REGISTER 0xB5 (receiver info), sub 0x40 + N - 1 =        |
-    | extended pairing info: the codename the receiver stores for the   |
-    | paired device. Answered by the receiver itself, so it works even  |
-    | when the device is asleep.                                        |
+    | device name: the codename the receiver stores for the paired      |
+    | device. Answered by the receiver itself, so it works even when     |
+    | the device is asleep.                                             |
     \*-----------------------------------------------------------------*/
     shortFAPrequest get_name;
     get_name.init(LOGITECH_RECEIVER_DEVICE_INDEX, LOGITECH_GET_LONG_REGISTER_REQUEST);
@@ -218,6 +218,81 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
         }
 
         return name;
+    }
+
+    return "";
+}
+
+/*---------------------------------------------------------------------*\
+| Receiver-stored serial for a paired slot.                             |
+|                                                                       |
+| GET_LONG_REGISTER 0xB5 (receiver info), sub 0x30 + N - 1 = extended   |
+| pairing info. Bytes 1..4 are the device's serial, which is the same   |
+| value the device itself reports as its unit id over HID++ 2.0.        |
+|                                                                       |
+| The receiver answers this out of its own pairing registers, so it     |
+| works while the device is asleep, switched off, plugged in over USB   |
+| with its radio muted, or talking to another host. That is what makes  |
+| it usable as a device identity: it does not require the device to be  |
+| reachable, and it is the same string whichever link we later meet the |
+| device on.                                                            |
+\*---------------------------------------------------------------------*/
+std::string getWirelessDeviceSerial(usages device_usages, uint8_t device_index)
+{
+    usages::iterator find_usage = device_usages.find(1);
+
+    if(find_usage == device_usages.end() || device_index < 1)
+    {
+        return "";
+    }
+
+    hid_device* dev_use1 = find_usage->second;
+
+    shortFAPrequest get_serial;
+    get_serial.init(LOGITECH_RECEIVER_DEVICE_INDEX, LOGITECH_GET_LONG_REGISTER_REQUEST);
+    get_serial.feature_command = 0xB5;
+    get_serial.data[0]         = (uint8_t)(0x30 + device_index - 1);
+
+    hid_write(dev_use1, get_serial.buffer, get_serial.size());
+
+    for(int reads = 0; reads < 8; reads++)
+    {
+        blankFAPmessage response;
+        response.init();
+
+        int rd = hid_read_timeout(dev_use1, response.buffer, response.size(), LOGITECH_PROTOCOL_TIMEOUT);
+
+        if(rd <= 0)
+        {
+            break;
+        }
+
+        if(response.feature_index   != LOGITECH_GET_LONG_REGISTER_REQUEST ||
+           response.feature_command != 0xB5                               ||
+           response.data[0]         != (uint8_t)(0x30 + device_index - 1))
+        {
+            continue;
+        }
+
+        char serial[9];
+
+        snprintf(serial, sizeof(serial), "%02X%02X%02X%02X",
+                 response.data[1], response.data[2], response.data[3], response.data[4]);
+
+        std::string serial_str(serial);
+
+        LOG_DEBUG("Pairing serial reply idx=%u serial=%s", device_index, serial_str.c_str());
+
+        /*-----------------------------------------------------------------*\
+        | An all-zero serial is the receiver saying it has none. Useless as  |
+        | an identity — callers must not treat it as one.                    |
+        \*-----------------------------------------------------------------*/
+        if(serial_str == "00000000")
+        {
+            return "";
+        }
+
+        return serial_str;
     }
 
     return "";
