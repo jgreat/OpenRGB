@@ -3805,20 +3805,38 @@ void LogitechHIDPP20Controller::SendPerKeyData
     )
 {
     /*-----------------------------------------------------------*\
-    | Pipelined within the frame: packets go out back-to-back,    |
-    | nothing waits per packet. A serialized wait per packet is   |
-    | sound too, but costs a link round trip per packet — on the  |
-    | receiver link that inverts with effect speed (busier frame, |
-    | more packets, lower FPS). PerKeyFrameEnd attributes ACKs    |
-    | back to these packets by payload echo.                      |
+    | Pipelined within the frame, paced by the device's own ACK   |
+    | stream: at most HIDPP20_PERKEY_WINDOW packets may be in     |
+    | flight unacked. On the radio link the ~3ms/packet write     |
+    | pacing keeps the window slack; on USB this is the flow      |
+    | control that stops the firmware from dropping responses.    |
+    | If the stream stalls, the frame aborts — remaining zones    |
+    | stay unacked and ride the next delta instead of piling      |
+    | more writes onto a device that stopped answering.           |
     \*-----------------------------------------------------------*/
-    if(frame_attempted_zones.empty())
+    if(frame_attempted_zones.empty() && frame_packets.empty())
     {
         frame_first_write = std::chrono::steady_clock::now();
     }
 
     frame_attempted_zones.insert(frame_attempted_zones.end(),
                                  zone_ids.begin(), zone_ids.end());
+
+    if(frame_aborted)
+    {
+        return;
+    }
+
+    while(frame_packets.size() - frame_responses_seen >= perkey_window)
+    {
+        if(ProcessOnePerKeyResponse(HIDPP20_PERKEY_ACK_WAIT_MS, perkey_idx) <= 0)
+        {
+            LOG_DEBUG("%s per-key ACK stream stalled (%zu in flight) — aborting frame",
+                      LOG_TAG, frame_packets.size() - frame_responses_seen);
+            frame_aborted = true;
+            return;
+        }
+    }
 
     int send_result = SendMessage(perkey_idx, function, data, len);
 
@@ -3843,6 +3861,89 @@ void LogitechHIDPP20Controller::SendPerKeyData
     memcpy(packet.payload, data, packet.len);
 
     frame_packets.push_back(std::move(packet));
+    fe_staged_zones += zone_ids.size();
+}
+
+int LogitechHIDPP20Controller::ProcessOnePerKeyResponse(int timeout_ms, uint8_t perkey_idx)
+{
+    uint8_t resp_feat = 0;
+    uint8_t resp_func = 0;
+    uint8_t resp_data[60] = {};
+
+    int rd = ReadMessage(&resp_feat, &resp_func, resp_data, sizeof(resp_data), timeout_ms);
+
+    if(rd <= 0)
+    {
+        return rd;
+    }
+
+    /*---------------------------------------------------------*\
+    | HID++ error frame: feat=0xFF, func=err_feat,              |
+    | data[0]=err_func, data[1]=err_code.                       |
+    \*---------------------------------------------------------*/
+    if(resp_feat == 0xFF)
+    {
+        uint8_t err_feat = resp_func;
+        uint8_t err_func = resp_data[0];
+        uint8_t err_code = resp_data[1];
+
+        if(err_feat == perkey_idx && (err_func & 0x0F) == HIDPP20_SW_ID &&
+           (err_func & 0xF0) != FN_8081_FRAME_END)
+        {
+            /*---------------------------------------------------*\
+            | A write was rejected outright. It answered, but     |
+            | nothing it carried committed.                       |
+            \*---------------------------------------------------*/
+            LOG_DEBUG("%s per-key write error 0x%02X func=0x%02X",
+                      LOG_TAG, err_code, err_func);
+            frame_responses_seen++;
+        }
+
+        return 1;
+    }
+
+    if(resp_feat != perkey_idx || (resp_func & 0x0F) != HIDPP20_SW_ID ||
+       (resp_func & 0xF0) == FN_8081_FRAME_END)
+    {
+        return 1;
+    }
+
+    frame_responses_seen++;
+
+    if(MatchPerKeyAck(resp_func & 0xF0, resp_data, frame_acked_zones) >= 0)
+    {
+        frame_exact_acks++;
+    }
+    else
+    {
+        /*-------------------------------------------------------*\
+        | Echo format unknown for this function — count it toward |
+        | the group, and log the payload so a real run teaches us |
+        | what the firmware echoes.                               |
+        \*-------------------------------------------------------*/
+        frame_unmatched_acks[resp_func & 0xF0]++;
+
+        char hex[16 * 3 + 1];
+        for(int b = 0; b < 16; b++)
+        {
+            snprintf(&hex[b * 3], 4, "%02X ", resp_data[b]);
+        }
+        LOG_TRACE("%s per-key ACK echo unmatched func=0x%02X data=[%s]",
+                  LOG_TAG, resp_func, hex);
+    }
+
+    return 1;
+}
+
+void LogitechHIDPP20Controller::ResetPerKeyFrameState()
+{
+    frame_attempted_zones.clear();
+    frame_packets.clear();
+    frame_acked_zones.clear();
+    frame_unmatched_acks.clear();
+    frame_responses_seen = 0;
+    frame_exact_acks     = 0;
+    frame_aborted        = false;
 }
 
 void LogitechHIDPP20Controller::DrainStaleResponses()
@@ -4112,237 +4213,256 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
     result.frame_end_acked = false;
     result.attempted_zones = std::move(frame_attempted_zones);
 
-    std::vector<PerKeyPacket> packets = std::move(frame_packets);
-
-    frame_attempted_zones.clear();
-    frame_packets.clear();
-
-    if(!device_online.load())
-    {
-        return result;
-    }
-
     uint8_t perkey_idx = (caps.idx_perkey_v2 != 0) ? caps.idx_perkey_v2 : caps.idx_perkey_v1;
 
-    if(perkey_idx == 0)
+    if(!device_online.load() || perkey_idx == 0)
     {
+        result.acked_zones = std::move(frame_acked_zones);
+        ResetPerKeyFrameState();
         return result;
     }
-
-    frame_packets = std::move(packets);
 
     std::chrono::steady_clock::time_point send_done = std::chrono::steady_clock::now();
 
-    /*---------------------------------------------------------*\
-    | Phase A: collect the write ACKs first. They arrive as a   |
-    | burst once the firmware drains its write queue; sending   |
-    | FrameEnd before that burst just buys a BUSY and a 30ms+   |
-    | backoff dance on every dense frame — observed on every    |
-    | frame of a 26-packet Starry Night run. Waiting for the    |
-    | burst costs nothing extra (the ACKs gate the frame        |
-    | accounting anyway) and lets FrameEnd land first try.      |
-    \*---------------------------------------------------------*/
-    std::map<uint8_t, size_t> unmatched_acks;
-    size_t exact_acks     = 0;
-    size_t responses_seen = 0;
-
-    std::chrono::steady_clock::time_point ack_deadline =
-        send_done + std::chrono::milliseconds(250);
-
-    while(responses_seen < frame_packets.size())
+    if(!frame_aborted)
     {
-        int remaining = (int)std::chrono::duration_cast<std::chrono::milliseconds>(
-                              ack_deadline - std::chrono::steady_clock::now()).count();
-
-        if(remaining <= 0)
-        {
-            break;
-        }
-
-        uint8_t resp_feat = 0;
-        uint8_t resp_func = 0;
-        uint8_t resp_data[60] = {};
-
-        int rd = ReadMessage(&resp_feat, &resp_func,
-                             resp_data, sizeof(resp_data), remaining);
-
-        if(rd < 0)
-        {
-            LOG_DEBUG("%s per-key ACK read error (result=%d)", LOG_TAG, rd);
-            break;
-        }
-
-        if(rd == 0)
-        {
-            break;
-        }
-
         /*-------------------------------------------------------*\
-        | HID++ error frame: feat=0xFF, func=err_feat,            |
-        | data[0]=err_func, data[1]=err_code.                     |
+        | Phase A: collect the remaining write ACKs. The window   |
+        | in SendPerKeyData keeps the outstanding count small, so |
+        | this is a short tail, not a batch wait. The per-read    |
+        | timeout is a quiet guard: a dropped ACK is never        |
+        | coming, and waiting the frame deadline for it is what   |
+        | used to pin USB at 3 FPS.                               |
         \*-------------------------------------------------------*/
-        if(resp_feat == 0xFF)
-        {
-            uint8_t err_feat = resp_func;
-            uint8_t err_func = resp_data[0];
-            uint8_t err_code = resp_data[1];
+        std::chrono::steady_clock::time_point ack_deadline =
+            send_done + std::chrono::milliseconds(250);
 
-            if(err_feat == perkey_idx && (err_func & 0x0F) == HIDPP20_SW_ID &&
-               (err_func & 0xF0) != FN_8081_FRAME_END)
+        while(frame_responses_seen < frame_packets.size())
+        {
+            int remaining = (int)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  ack_deadline - std::chrono::steady_clock::now()).count();
+
+            if(remaining <= 0)
             {
-                /*---------------------------------------------*\
-                | A write was rejected outright. It answered,   |
-                | but nothing it carried committed.             |
-                \*---------------------------------------------*/
-                LOG_DEBUG("%s per-key write error 0x%02X func=0x%02X",
-                          LOG_TAG, err_code, err_func);
-                responses_seen++;
+                break;
             }
 
-            continue;
-        }
-
-        if(resp_feat != perkey_idx || (resp_func & 0x0F) != HIDPP20_SW_ID ||
-           (resp_func & 0xF0) == FN_8081_FRAME_END)
-        {
-            continue;
-        }
-
-        responses_seen++;
-
-        if(MatchPerKeyAck(resp_func & 0xF0, resp_data, result.acked_zones) >= 0)
-        {
-            exact_acks++;
-        }
-        else
-        {
-            /*---------------------------------------------------*\
-            | Echo format unknown for this function — count it    |
-            | toward the group, and log the payload so a real     |
-            | run teaches us what the firmware echoes.            |
-            \*---------------------------------------------------*/
-            unmatched_acks[resp_func & 0xF0]++;
-
-            char hex[16 * 3 + 1];
-            for(int b = 0; b < 16; b++)
+            if(remaining > (int)HIDPP20_PERKEY_ACK_TAIL_MS)
             {
-                snprintf(&hex[b * 3], 4, "%02X ", resp_data[b]);
+                remaining = (int)HIDPP20_PERKEY_ACK_TAIL_MS;
             }
-            LOG_TRACE("%s per-key ACK echo unmatched func=0x%02X data=[%s]",
-                      LOG_TAG, resp_func, hex);
+
+            if(ProcessOnePerKeyResponse(remaining, perkey_idx) <= 0)
+            {
+                break;
+            }
         }
     }
 
     std::chrono::steady_clock::time_point acks_done = std::chrono::steady_clock::now();
 
+    int      busy_polls   = 0;
+    uint16_t predicted_ms = 0;
+    bool     fe_probe     = false;
+
     /*---------------------------------------------------------*\
     | Phase B: commit the frame. Format (matches observed wire  |
     | capture): LONG message (0x11), 16 bytes of zeros.         |
     | Firmware expects long-format FrameEnd — short-format hits |
-    | intermittent BUSY. The write queue is drained by now, so  |
-    | BUSY is the exception path, not the every-frame toll.     |
+    | intermittent BUSY. Skipped when the frame aborted: the    |
+    | writes that landed sit in staging and latch with the next |
+    | frame's FrameEnd.                                         |
+    |                                                           |
+    | BUSY here is the device's frame-rate backpressure, not a  |
+    | failure: the commit stays not-ready for a window that     |
+    | scales with how many keys the frame carried. Sleep the    |
+    | learned prediction of that window first — the link stays  |
+    | free for input reports — then poll for the remainder.     |
+    | Either way the wait is the frame cadence, and it paces    |
+    | the sender loop (never the effect engine, which is on its |
+    | own thread painting the buffer).                          |
     \*---------------------------------------------------------*/
-    uint8_t data[16] = {};
-    int send_result = SendMessage(perkey_idx, FN_8081_FRAME_END, data, sizeof(data));
+    size_t commit_zones = fe_staged_zones;
 
-    if(send_result < 0)
+    if(!frame_aborted)
     {
-        LOG_DEBUG("%s FrameEnd wire send failed (result=%d)", LOG_TAG, send_result);
-    }
-    else
-    {
-        std::chrono::steady_clock::time_point fe_deadline =
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
-        int busy_retries = 0;
+        float predicted = fe_busy_us_per_zone * (float)commit_zones / 1000.0f;
 
-        while(!result.frame_end_acked)
+        if(predicted > 100.0f)
         {
-            int remaining = (int)std::chrono::duration_cast<std::chrono::milliseconds>(
-                                  fe_deadline - std::chrono::steady_clock::now()).count();
+            predicted = 100.0f;
+        }
 
-            if(remaining <= 0)
+        predicted_ms = (uint16_t)predicted;
+
+        /*-------------------------------------------------------*\
+        | Probe: every so often, sleep deliberately short to test |
+        | whether the device got faster. A miss costs a few ms    |
+        | (ready is within the shaved step — the NEAR poll picks  |
+        | it up); a clean accept adopts the shorter window.       |
+        \*-------------------------------------------------------*/
+        if(predicted_ms > HIDPP20_FE_PROBE_STEP_MS &&
+           ++fe_frames_since_probe >= HIDPP20_FE_PROBE_INTERVAL)
+        {
+            fe_frames_since_probe = 0;
+            predicted_ms -= HIDPP20_FE_PROBE_STEP_MS;
+            fe_probe = true;
+        }
+
+        if(predicted_ms > 0)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(predicted_ms));
+        }
+
+        uint8_t data[16] = {};
+        int send_result = SendMessage(perkey_idx, FN_8081_FRAME_END, data, sizeof(data));
+
+        if(send_result < 0)
+        {
+            LOG_DEBUG("%s FrameEnd wire send failed (result=%d)", LOG_TAG, send_result);
+        }
+        else
+        {
+            std::chrono::steady_clock::time_point fe_deadline =
+                std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+
+            while(!result.frame_end_acked)
             {
-                LOG_DEBUG("%s FrameEnd timed out waiting for ACK", LOG_TAG);
-                break;
-            }
+                int remaining = (int)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                      fe_deadline - std::chrono::steady_clock::now()).count();
 
-            uint8_t resp_feat = 0;
-            uint8_t resp_func = 0;
-            uint8_t resp_data[60] = {};
+                if(remaining <= 0)
+                {
+                    LOG_DEBUG("%s FrameEnd timed out waiting for ACK", LOG_TAG);
+                    break;
+                }
 
-            int rd = ReadMessage(&resp_feat, &resp_func,
-                                 resp_data, sizeof(resp_data), remaining);
+                uint8_t resp_feat = 0;
+                uint8_t resp_func = 0;
+                uint8_t resp_data[60] = {};
 
-            if(rd < 0)
-            {
-                LOG_DEBUG("%s FrameEnd read error (result=%d)", LOG_TAG, rd);
-                break;
-            }
+                int rd = ReadMessage(&resp_feat, &resp_func,
+                                     resp_data, sizeof(resp_data), remaining);
 
-            if(rd == 0)
-            {
-                LOG_DEBUG("%s FrameEnd timed out waiting for ACK", LOG_TAG);
-                break;
-            }
+                if(rd < 0)
+                {
+                    LOG_DEBUG("%s FrameEnd read error (result=%d)", LOG_TAG, rd);
+                    break;
+                }
 
-            if(resp_feat == 0xFF)
-            {
-                uint8_t err_feat = resp_func;
-                uint8_t err_func = resp_data[0];
-                uint8_t err_code = resp_data[1];
+                if(rd == 0)
+                {
+                    LOG_DEBUG("%s FrameEnd timed out waiting for ACK", LOG_TAG);
+                    break;
+                }
 
-                if(err_feat != perkey_idx || (err_func & 0x0F) != HIDPP20_SW_ID)
+                if(resp_feat == 0xFF)
+                {
+                    uint8_t err_feat = resp_func;
+                    uint8_t err_func = resp_data[0];
+                    uint8_t err_code = resp_data[1];
+
+                    if(err_feat != perkey_idx || (err_func & 0x0F) != HIDPP20_SW_ID)
+                    {
+                        continue;
+                    }
+
+                    if((err_func & 0xF0) != FN_8081_FRAME_END)
+                    {
+                        LOG_DEBUG("%s per-key write error 0x%02X func=0x%02X",
+                                  LOG_TAG, err_code, err_func);
+                        frame_responses_seen++;
+                        continue;
+                    }
+
+                    if(err_code == 0x08)
+                    {
+                        busy_polls++;
+                        std::this_thread::sleep_for(std::chrono::milliseconds(
+                            (predicted_ms > 0) ? HIDPP20_FRAME_END_BUSY_POLL_NEAR_MS
+                                               : HIDPP20_FRAME_END_BUSY_POLL_MS));
+                        SendMessage(perkey_idx, FN_8081_FRAME_END, data, sizeof(data));
+                        continue;
+                    }
+
+                    LOG_DEBUG("%s FrameEnd error 0x%02X (polls=%d)",
+                              LOG_TAG, err_code, busy_polls);
+                    break;
+                }
+
+                if(resp_feat != perkey_idx || (resp_func & 0x0F) != HIDPP20_SW_ID)
                 {
                     continue;
                 }
 
-                if((err_func & 0xF0) != FN_8081_FRAME_END)
+                if((resp_func & 0xF0) == FN_8081_FRAME_END)
                 {
-                    continue;
+                    result.frame_end_acked = true;
+                    break;
                 }
 
-                size_t max_busy_retries =
-                    sizeof(HIDPP20_FRAME_END_BUSY_BACKOFF_MS) / sizeof(uint16_t);
+                /*-----------------------------------------------*\
+                | A straggler write ACK — attribute it.           |
+                \*-----------------------------------------------*/
+                frame_responses_seen++;
 
-                if(err_code == 0x08 && (size_t)busy_retries < max_busy_retries)
+                if(MatchPerKeyAck(resp_func & 0xF0, resp_data, frame_acked_zones) >= 0)
                 {
-                    uint16_t delay_ms = HIDPP20_FRAME_END_BUSY_BACKOFF_MS[busy_retries];
-                    busy_retries++;
-                    LOG_TRACE("%s FrameEnd BUSY, re-sending (retry %d, delay %ums)",
-                              LOG_TAG, busy_retries, delay_ms);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
-                    SendMessage(perkey_idx, FN_8081_FRAME_END, data, sizeof(data));
-                    continue;
+                    frame_exact_acks++;
                 }
-
-                LOG_DEBUG("%s FrameEnd error 0x%02X (retries=%d)",
-                          LOG_TAG, err_code, busy_retries);
-                break;
+                else
+                {
+                    frame_unmatched_acks[(uint8_t)(resp_func & 0xF0)]++;
+                }
             }
+        }
+    }
 
-            if(resp_feat != perkey_idx || (resp_func & 0x0F) != HIDPP20_SW_ID)
+    /*---------------------------------------------------------*\
+    | Learn the busy window from what actually happened. The    |
+    | time from the last write ACK to the accepted FrameEnd is  |
+    | the device's not-ready window (plus one round trip and up |
+    | to one poll interval of overshoot).                       |
+    |                                                           |
+    | Probe frame, clean accept  -> the device really is faster |
+    |                               — adopt the shorter window. |
+    | Probe frame, BUSY          -> the miss was deliberate and |
+    |                               teaches nothing; no update. |
+    | Normal frame, BUSY         -> prediction ran short — pull |
+    |                               toward the measurement.     |
+    \*---------------------------------------------------------*/
+    if(result.frame_end_acked)
+    {
+        /*-------------------------------------------------------*\
+        | Committed — the staging is latched and the next commit  |
+        | starts from empty.                                      |
+        \*-------------------------------------------------------*/
+        fe_staged_zones = 0;
+    }
+
+    if(result.frame_end_acked && commit_zones > 0)
+    {
+        float zones = (float)commit_zones;
+
+        if(fe_probe)
+        {
+            if(busy_polls == 0)
             {
-                continue;
+                fe_busy_us_per_zone = 0.7f * fe_busy_us_per_zone
+                                    + 0.3f * ((float)predicted_ms * 1000.0f / zones);
             }
+        }
+        else if(busy_polls > 0)
+        {
+            int ready_ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - acks_done).count();
 
-            if((resp_func & 0xF0) == FN_8081_FRAME_END)
-            {
-                result.frame_end_acked = true;
-                break;
-            }
+            fe_busy_us_per_zone = 0.7f * fe_busy_us_per_zone
+                                + 0.3f * ((float)ready_ms * 1000.0f / zones);
 
-            /*---------------------------------------------------*\
-            | A straggler write ACK from phase A — attribute it.  |
-            \*---------------------------------------------------*/
-            responses_seen++;
-
-            if(MatchPerKeyAck(resp_func & 0xF0, resp_data, result.acked_zones) >= 0)
+            if(fe_busy_us_per_zone > 2000.0f)
             {
-                exact_acks++;
-            }
-            else
-            {
-                unmatched_acks[resp_func & 0xF0]++;
+                fe_busy_us_per_zone = 2000.0f;
             }
         }
     }
@@ -4352,7 +4472,7 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
     | failed the echo compare, commit the group's unacked       |
     | packets only if the response count covers all of them.    |
     \*---------------------------------------------------------*/
-    for(std::pair<const uint8_t, size_t>& group : unmatched_acks)
+    for(std::pair<const uint8_t, size_t>& group : frame_unmatched_acks)
     {
         size_t unacked = 0;
 
@@ -4371,11 +4491,56 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
                 if(!packet.acked && packet.function == group.first)
                 {
                     packet.acked = true;
-                    result.acked_zones.insert(result.acked_zones.end(),
-                                              packet.zone_ids.begin(),
-                                              packet.zone_ids.end());
+                    frame_acked_zones.insert(frame_acked_zones.end(),
+                                             packet.zone_ids.begin(),
+                                             packet.zone_ids.end());
                 }
             }
+        }
+    }
+
+    result.acked_zones = std::move(frame_acked_zones);
+
+    /*---------------------------------------------------------*\
+    | Adapt the write window. ACK loss is backpressure too: a   |
+    | sent packet that never answered means this link outran    |
+    | the device's response generation — halve the window. A    |
+    | run of loss-free frames earns it back one step at a time. |
+    \*---------------------------------------------------------*/
+    if(!frame_packets.empty())
+    {
+        size_t lost = 0;
+
+        for(const PerKeyPacket& packet : frame_packets)
+        {
+            if(!packet.acked)
+            {
+                lost++;
+            }
+        }
+
+        if(lost > 0)
+        {
+            perkey_clean_frames = 0;
+
+            if(perkey_window > HIDPP20_PERKEY_WINDOW_MIN)
+            {
+                perkey_window /= 2;
+
+                if(perkey_window < HIDPP20_PERKEY_WINDOW_MIN)
+                {
+                    perkey_window = HIDPP20_PERKEY_WINDOW_MIN;
+                }
+
+                LOG_DEBUG("%s %zu write ACK(s) lost — write window now %zu",
+                          LOG_TAG, lost, perkey_window);
+            }
+        }
+        else if(perkey_window < HIDPP20_PERKEY_WINDOW_MAX &&
+                ++perkey_clean_frames >= HIDPP20_PERKEY_WINDOW_GROW_AFTER)
+        {
+            perkey_clean_frames = 0;
+            perkey_window++;
         }
     }
 
@@ -4405,28 +4570,33 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
         if(complete)
         {
             LOG_TRACE("%s frame committed: %zu zones, %zu packets (%zu echo-matched) "
-                      "send=%dms ack=%dms fe=%dms",
+                      "send=%dms ack=%dms fe=%dms pred=%ums busy=%d win=%zu",
                       LOG_TAG, result.attempted_zones.size(), frame_packets.size(),
-                      exact_acks, send_ms, ack_ms, fe_ms);
+                      frame_exact_acks, send_ms, ack_ms, fe_ms, predicted_ms, busy_polls,
+                      perkey_window);
         }
         else
         {
-            LOG_DEBUG("%s frame partial: %zu/%zu zones acked (%zu packets, %zu echo-matched), "
-                      "frame_end=%d, send=%dms ack=%dms fe=%dms",
-                      LOG_TAG, result.acked_zones.size(), result.attempted_zones.size(),
-                      frame_packets.size(), exact_acks,
-                      (int)result.frame_end_acked, send_ms, ack_ms, fe_ms);
+            LOG_DEBUG("%s frame %s: %zu/%zu zones acked (%zu packets, %zu echo-matched), "
+                      "frame_end=%d, send=%dms ack=%dms fe=%dms pred=%ums busy=%d win=%zu",
+                      LOG_TAG, frame_aborted ? "aborted" : "partial",
+                      result.acked_zones.size(), result.attempted_zones.size(),
+                      frame_packets.size(), frame_exact_acks,
+                      (int)result.frame_end_acked, send_ms, ack_ms, fe_ms, predicted_ms,
+                      busy_polls, perkey_window);
         }
     }
 
-    frame_packets.clear();
+    ResetPerKeyFrameState();
 
     /*---------------------------------------------------------*\
     | Deep-sleep detection. If FrameEnd failed (no ACK) while   |
     | we're in the SLEEPING state, the device may have finished |
     | its firmware fade and entered deep sleep. Track           |
     | consecutive failures; once we hit the threshold, suppress |
-    | further frame sends until Wake() clears the flag.         |
+    | further frame sends until Wake() clears the flag. An      |
+    | aborted frame counts as a failure — a stalled ACK stream  |
+    | and a sleeping device look the same from here.            |
     |                                                           |
     | A successful ACK resets the counter — transient BUSY      |
     | bursts during the fade don't accumulate.                  |
@@ -5206,8 +5376,10 @@ void LogitechHIDPP20Controller::UseTransport
     retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
     retry_paint_attempt_.store(0);
     frame_counter = 0;
-    frame_attempted_zones.clear();
-    frame_packets.clear();
+    ResetPerKeyFrameState();
+    fe_staged_zones     = 0;
+    perkey_window       = HIDPP20_PERKEY_WINDOW_MAX;
+    perkey_clean_frames = 0;
 
     {
         std::lock_guard<std::mutex> lock(power_mutex);
