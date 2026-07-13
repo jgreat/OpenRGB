@@ -610,6 +610,29 @@ public:
     void            SetPairingName(const std::string& name);   /* receiver-stored codename; watcher label + name-read fallback */
 
     /*--------------------------------------------------------------*\
+    | One wire transaction at a time.                                |
+    |                                                                |
+    | Responses land in a single queue, and SendAcked empties that   |
+    | queue at the start of every call and discards whatever it does |
+    | not recognize. That is only safe while nothing else has a      |
+    | transaction in flight — and a per-key frame is a long one: a   |
+    | prep, a run of writes, and a FrameEnd that matches the ACKs    |
+    | back against them, all reading the same queue.                 |
+    |                                                                |
+    | The power thread sends on its own schedule (battery, power     |
+    | config, firmware timers) and does not know a frame is running. |
+    | Without this it reaches in mid-frame, takes the frame's ACKs   |
+    | for stale traffic and throws them away: the writes read as     |
+    | uncommitted, their keys go dark until a later frame's delta    |
+    | picks them up, and FrameEnd waits for an ACK that is already   |
+    | gone.                                                          |
+    |                                                                |
+    | Held for the whole of a SendAcked, and by the RGB controller   |
+    | across an entire frame. Recursive because a frame sends.       |
+    \*--------------------------------------------------------------*/
+    std::recursive_mutex&   TransactionMutex()  { return transaction_mutex; }
+
+    /*--------------------------------------------------------------*\
     | Transports                                                     |
     |                                                                |
     | A device can be reachable over its receiver and over USB at    |
@@ -702,6 +725,7 @@ private:
     std::thread*                state_thread;
     std::atomic<bool>           state_running;
     std::mutex                  transport_mutex;    /* guards the pending change and the link fields */
+    std::recursive_mutex        transaction_mutex;  /* one wire transaction at a time — see TransactionMutex() */
 
     bool                        wireless;
     std::shared_ptr<std::mutex> mutex;
@@ -981,7 +1005,9 @@ private:
     /*-------------------------------------------------*\
     | Per-key write tracking (per active frame)         |
     | Populated by SendPerKeyData, drained by           |
-    | PerKeyFrameEnd. Single-threaded — only the RGB    |
+    | PerKeyFrameEnd. Guarded by transaction_mutex,    |
+    | which the RGB controller holds across a whole    |
+    | frame; only the RGB                              |
     | controller thread touches per-key state.          |
     \*-------------------------------------------------*/
     std::vector<OutstandingPerKeyWrite> outstanding_writes;

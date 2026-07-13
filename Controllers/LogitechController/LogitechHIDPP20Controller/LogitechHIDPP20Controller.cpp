@@ -431,6 +431,13 @@ int LogitechHIDPP20Controller::SendAcked
     |      - non-matching, non-error frame     -> discard        |
     |      - read timeout (0)                  -> retry the send |
     \*----------------------------------------------------------*/
+    /*----------------------------------------------------------*\
+    | The flush below empties the shared response queue, so this |
+    | call must be the only transaction on the wire while it     |
+    | runs. See TransactionMutex().                              |
+    \*----------------------------------------------------------*/
+    std::lock_guard<std::recursive_mutex> transaction_guard(transaction_mutex);
+
     if(hidpp20_error_out)
     {
         *hidpp20_error_out = 0;
@@ -549,7 +556,8 @@ int LogitechHIDPP20Controller::SendAcked
                 \*-----------------------------------------------*/
                 bool is_our_error =
                     (err_feat == feat_idx &&
-                     (err_func & 0xF0) == (function & 0xF0))
+                     (err_func & 0xF0) == (function & 0xF0) &&
+                     (err_func & 0x0F) == HIDPP20_SW_ID)
                  || (transport.bridge_feat_idx != 0 &&
                      err_feat == transport.bridge_feat_idx);
 
@@ -584,10 +592,23 @@ int LogitechHIDPP20Controller::SendAcked
             }
 
             /*-------------------------------------------------*\
-            | Match our expected response                       |
+            | Match our expected response.                      |
+            |                                                   |
+            | The software id in the low nibble is the only     |
+            | thing that ties a HID++ reply to the request that |
+            | provoked it, and it is why every piece of HID++   |
+            | software picks a different one. Ignore it and any |
+            | other program talking to this device — Solaar     |
+            | cycles 0x02..0x0F — has its replies accepted as   |
+            | ours: same feature, same function, and we cannot  |
+            | tell the difference. The reader thread has always |
+            | checked this; the synchronous path, which is what |
+            | Probe and GetFeatureIndex use before that thread  |
+            | exists, did not.                                  |
             \*-------------------------------------------------*/
             if(resp_feat == feat_idx &&
-               (resp_func & 0xF0) == (function & 0xF0))
+               (resp_func & 0xF0) == (function & 0xF0) &&
+               (resp_func & 0x0F) == HIDPP20_SW_ID)
             {
                 if(recv_data && recv_max > 0)
                 {
@@ -1518,7 +1539,17 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
 
     if(feat_idx == 0)
     {
-        caps.device_name = HIDPP20_NAME_PLACEHOLDER_STD;
+        /*------------------------------------------------------*\
+        | No name feature, or the lookup for it failed. Either   |
+        | way the receiver has already told us what this device  |
+        | is called — use that before falling back to a name that |
+        | tells the user nothing.                                |
+        \*------------------------------------------------------*/
+        caps.device_name = HIDPP20NameLooksReal(pairing_name) ? pairing_name
+                                                              : HIDPP20_NAME_PLACEHOLDER_STD;
+
+        LOG_WARNING("%s DeviceNameType (0x0005) not available, using '%s'",
+                    LOG_TAG, caps.device_name.c_str());
         return;
     }
 
