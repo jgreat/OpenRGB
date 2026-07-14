@@ -97,15 +97,13 @@
 #define FN_8081_SET_SINGLE_VALUE            0x60
 #define FN_8081_FRAME_END                   0x70
 
-/*-----------------------------------------------------*\
-| Feature 0x8080 functions (Per Key Lighting)           |
-|                                                       |
-| A separate feature from 0x8081 ("V2" is Logitech's    |
-| feature name, not a version). Addresses keys by a     |
-| (keyType u16 BE, keyId u8 = USB HID usage code) pair. |
-| fn3 SetKeyColors rides the 0x12 very-long report on a |
-| second HID handle; all other functions ride 0x11.     |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Feature 0x8080 functions. A separate feature from 0x8081  |
+| ("V2" is Logitech's feature name, not a version). Keys    |
+| are (keyType u16 BE, keyId u8 = USB HID usage); fn3 rides |
+| the 0x12 very-long report on a second handle, everything  |
+| else rides 0x11.                                          |
+\*---------------------------------------------------------*/
 #define FN_8080_GET_INFO                    0x00
 #define FN_8080_GET_KEY_TYPE_INFO           0x10
 #define FN_8080_GET_KEY_COLORS              0x20
@@ -113,11 +111,11 @@
 #define FN_8080_SET_ALL_KEYS                0x40
 #define FN_8080_FLUSH_LEDS                  0x50
 
-/*-----------------------------------------------------*\
-| 0x8080 carries up to 14 (keyId,R,G,B) tuples in one   |
-| very-long (report 0x12) frame, and GetKeyColors       |
-| paginates its readback by the same count.             |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| 0x8080 carries up to 14 (keyId,R,G,B) tuples in one       |
+| very-long (report 0x12) frame, and GetKeyColors           |
+| paginates its readback by the same count.                 |
+\*---------------------------------------------------------*/
 #define HIDPP20_8080_KEYS_PER_FRAME         14
 
 /*-----------------------------------------------------*\
@@ -168,14 +166,13 @@ struct HIDPP20ZoneCluster
     std::vector<HIDPP20Effect>    effects;
 };
 
-/*-----------------------------------------------------*\
-| One confirmed Feature 0x8080 keyType and the keyIds   |
-| enumerated under it. keyType is a zone selector       |
-| (KEYBOARD=0x01, MEDIA=0x02, GKEYS=0x04, LOGO=0x10,    |
-| INDICATORS=0x40); keyIds are USB HID usage codes on   |
-| the keyboard keyType and vendor-local indices on the  |
-| others. Populated by DiscoverPerKey8080().            |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| One confirmed 0x8080 keyType and its enumerated keyIds.   |
+| keyType selects a zone (KEYBOARD 0x01, MEDIA 0x02, GKEYS  |
+| 0x04, LOGO 0x10, INDICATORS 0x40); keyIds are HID usages  |
+| on KEYBOARD, vendor-local elsewhere. Populated by         |
+| DiscoverPerKey8080().                                     |
+\*---------------------------------------------------------*/
 struct HIDPP20PerKey8080Type
 {
     uint16_t                    key_type;
@@ -319,11 +316,11 @@ struct HIDPP20DeviceCapabilities
     bool                            has_perkey;
     bool                            has_zone_effects;
 
-    /*-------------------------------------------------*\
-    | Feature 0x8080 (Per Key Lighting) enumeration.    |
-    | Populated by DiscoverPerKey8080() entirely from   |
-    | runtime probing (fn0 GetInfo + fn1/fn2 sweep).    |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Feature 0x8080 (Per Key Lighting) enumeration.        |
+    | Populated by DiscoverPerKey8080() entirely from       |
+    | runtime probing (fn0 GetInfo + fn1/fn2 sweep).        |
+    \*-----------------------------------------------------*/
     bool                            has_perkey_8080;
     uint16_t                        perkey_8080_type_flags;
     uint16_t                        perkey_8080_type_count;     /* fn0 keyTypeCount — completeness oracle */
@@ -599,21 +596,21 @@ public:
     \*-----------------------------------------------------*/
     std::string     ProbeIdentity();
 
-    /*-------------------------------------------------*\
-    | The name the device answers with, or "" when it   |
-    | has none we can trust — a placeholder, or bytes   |
-    | that don't read as a name. Callers persist this,  |
-    | so a guess is worse than nothing. Run after       |
-    | ProbeIdentity, on the same probe object.          |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | The name the device answers with, or "" when it       |
+    | has none we can trust — a placeholder, or bytes       |
+    | that don't read as a name. Callers persist this,      |
+    | so a guess is worse than nothing. Run after           |
+    | ProbeIdentity, on the same probe object.              |
+    \*-----------------------------------------------------*/
     std::string     ProbeName();
 
-    /*-------------------------------------------------*\
-    | Does this read as a name a device gave us, rather |
-    | than as whatever was left in the buffer? Public   |
-    | because a receiver's stored pairing names get the |
-    | same doubt as the ones devices answer with.       |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Does this read as a name a device gave us, rather     |
+    | than as whatever was left in the buffer? Public       |
+    | because a receiver's stored pairing names get the     |
+    | same doubt as the ones devices answer with.           |
+    \*-----------------------------------------------------*/
     static bool     NameLooksReal(const std::string& name);
 
     void            Initialize();
@@ -660,15 +657,12 @@ public:
                                      const std::vector<uint8_t>& zone_ids);
     PerKeyFrameResult PerKeyFrameEnd();
 
-    /*--------------------------------------------------*\
-    | Per-key lighting (0x8080 — separate feature)       |
-    |                                                    |
-    | Addresses keys by (keyType, keyId). fn3            |
-    | SetKeyColors rides the 0x12 very-long report on    |
-    | dev_perkey_vl; fn5 FlushLEDS commits on dev. The   |
-    | keyType/keyId set is discovered at probe time      |
-    | (DiscoverPerKey8080) — never hardcoded.            |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key lighting (0x8080). Addresses (keyType, keyId);|
+    | fn3 rides the 0x12 report on dev_perkey_vl, fn5       |
+    | FlushLEDS commits on dev. The key set comes from      |
+    | DiscoverPerKey8080 — never hardcoded.                 |
+    \*-----------------------------------------------------*/
     void              SetPerKey8080(const std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>>& by_type);
     void              PerKeyCommit8080();
 
@@ -960,13 +954,13 @@ private:
                                         uint8_t* data_out, size_t data_max,
                                         int timeout_ms);
 
-    /*--------------------------------------------------*\
-    | Feature 0x8080 very-long (0x12) frame transport.   |
-    | Writes a 64-byte report to dev_perkey_vl; the ACK  |
-    | lands on dev and is drained by the reader thread.  |
-    | Fire-and-forget — do NOT route through SendStandard|
-    | (which caps at the 0x11 long report).              |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Feature 0x8080 very-long (0x12) frame transport.      |
+    | Writes a 64-byte report to dev_perkey_vl; the ACK     |
+    | lands on dev and is drained by the reader thread.     |
+    | Fire-and-forget — do NOT route through SendStandard   |
+    | (which caps at the 0x11 long report).                 |
+    \*-----------------------------------------------------*/
     int             SendVeryLongFrame(uint8_t feat_idx, uint8_t function,
                                       const uint8_t* data, size_t len);
 

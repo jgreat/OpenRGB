@@ -40,14 +40,11 @@ private:
     LogitechHIDPP20Controller*    controller;
 
     /*---------------------------------------------------------*\
-    | A frame is one wire transaction, held from the prep       |
-    | through the writes to the FrameEnd that matches their     |
-    | ACKs back. The lock lives on the controller, because the  |
-    | power thread sends on its own schedule and must wait for  |
-    | the frame rather than cut into it — see TransactionMutex. |
-    |                                                           |
-    | Recursive: the mode and zone entry points call the LED    |
-    | one, and the frame itself sends.                          |
+    | A frame is one wire transaction, prep through FrameEnd;   |
+    | the lock lives on the controller so the power thread waits|
+    | for the frame rather than cutting into it (see            |
+    | TransactionMutex). Recursive: the mode and zone entry     |
+    | points call the LED one, and the frame itself sends.      |
     \*---------------------------------------------------------*/
 
     /*---------------------------------------------------------*\
@@ -57,27 +54,21 @@ private:
     \*---------------------------------------------------------*/
     void                        OnRepaintRequest();
 
-    /*---------------------------------------------------------*\
-    | Per-key frame body. Registered with the controller as the |
-    | frame sender callback and invoked from its sender thread  |
-    | with the newest submitted snapshot: diffs it against      |
-    | sent_colors and puts the differences on the wire.         |
-    \*---------------------------------------------------------*/
+    /*--------------------------------------------------------*\
+    | Per-key frame body. Registered with the controller as the|
+    | frame sender callback and invoked from its sender thread |
+    | with the newest submitted snapshot: diffs it against     |
+    | sent_colors and puts the differences on the wire.        |
+    \*--------------------------------------------------------*/
     void                        SendPerKeyFrame(std::vector<RGBColor>& snapshot);
 
     /*---------------------------------------------------------*\
     | Build one matrix (map != nullptr) or linear zone from a   |
-    | name + geometry + (led name, wire value) list, appending  |
-    | to zones / leds / led_to_zone_id. Shared by the static-   |
-    | table layout paths (mouse, headset).                      |
-    |                                                           |
-    | TODO: once the G522 and the 0x8080 keyboards are both     |
-    | hardware-confirmed working as-is, fold the per-type       |
-    | layout tables (MouseLayout / HeadsetLayout / keyboard)    |
-    | into one generic DeviceLayout table + resolver keyed by   |
-    | name|PID, with a feature tag selecting the wire-address   |
-    | interpretation. Deferred to avoid disturbing the tested   |
-    | wire paths during a refactor.                             |
+    | name + geometry + (led name, wire value) list. Shared by  |
+    | the static-table layout paths (mouse, headset).           |
+    | TODO: fold the per-type layout tables into one generic    |
+    | DeviceLayout table + resolver once the G522 and the 0x8080|
+    | keyboards are hardware-confirmed as-is.                   |
     \*---------------------------------------------------------*/
     void                        AddLayoutZone(const std::string&                                   zone_name,
                                               zone_type                                            type,
@@ -126,25 +117,21 @@ private:
     \*-----------------------------------------------------*/
     size_t                      resync_cursor = 0;
 
-    /*---------------------------------------------------------*\
-    | Zones the firmware refuses. Surfacing unknown zones means |
-    | some may be positions the device rejects or never ACKs —  |
-    | left in the delta they would re-send every frame and hold |
-    | the buffer-complete gate open forever. A zone that misses |
-    | its ACK too many times in a row is muted: kept in the UI, |
-    | dropped from the wire and the gate. Reset on reinit, in   |
-    | case the firmware behaves differently on a new claim.     |
-    \*---------------------------------------------------------*/
+    /*-------------------------------------------------------*\
+    | Zones the firmware refuses: surfaced unknowns may never |
+    | ACK, and left in the delta they re-send every frame and |
+    | hold the buffer-complete gate open. Too many consecutive|
+    | misses mutes the zone — kept in the UI, dropped from the|
+    | wire and the gate. Reset on reinit.                     |
+    \*-------------------------------------------------------*/
     std::map<uint16_t, uint8_t> zone_miss_counts;
     std::set<uint16_t>          dead_zones;
 
     /*---------------------------------------------------------*\
-    | Feature 0x8080 per-key addressing: maps OpenRGB LED       |
-    | index -> (keyType, keyId) wire pair. Built in SetupZones  |
-    | from the runtime enumeration; an entry with keyType 0 +   |
-    | keyId 0 marks an LED that the device did not enumerate    |
-    | (present in the matrix but unaddressable). Parallel to    |
-    | led_to_zone_id, used only on the 0x8080 path.             |
+    | 0x8080 addressing: LED index -> (keyType, keyId), built in|
+    | SetupZones from the enumeration. keyType 0 + keyId 0 marks|
+    | a matrix LED the device did not enumerate. Parallel to    |
+    | led_to_zone_id; 0x8080 path only.                         |
     \*---------------------------------------------------------*/
     std::vector<std::pair<uint16_t, uint8_t>> led_to_keytype_keyid_8080;
 };
