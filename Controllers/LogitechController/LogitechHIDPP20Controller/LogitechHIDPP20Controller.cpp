@@ -943,16 +943,12 @@ int LogitechHIDPP20Controller::SendStandard
 }
 
 /*---------------------------------------------------------*\
-| Feature 0x8080 very-long (report 0x12) frame.             |
-|                                                           |
-| The G810/G910 keyboard family carries fn3 SetKeyColors    |
-| on a 64-byte report 0x12 that the Windows HIDClass splits |
-| onto a second Top-Level-Collection (usage 0x0604). That   |
-| handle is dev_perkey_vl; everything else (IRoot, reads,   |
-| commit, ACK) stays on dev. Frame layout matches the long  |
-| report — [0x12, device_index, feat_idx, fn|swid, data…] — |
-| just on the wider report. Fire-and-forget: the firmware   |
-| ACKs on dev where the reader thread drains it.            |
+| Feature 0x8080 very-long (report 0x12) frame: fn3         |
+| SetKeyColors rides a 64-byte report that Windows HIDClass |
+| splits onto a second Top-Level-Collection (usage 0x0604) —|
+| that handle is dev_perkey_vl; everything else stays on    |
+| dev. Layout matches the long report, just wider.          |
+| Fire-and-forget: the ACK lands on dev.                    |
 \*---------------------------------------------------------*/
 int LogitechHIDPP20Controller::SendVeryLongFrame
     (
@@ -1822,12 +1818,12 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
             name.pop_back();
         }
 
-        /*------------------------------------------------------*\
-        | A garbled read can return the right length but junk    |
-        | bytes. Require printable ASCII, otherwise the device   |
-        | registers under an unprintable name that reads as      |
-        | blank and never matches a saved profile.               |
-        \*------------------------------------------------------*/
+        /*---------------------------------------------------*\
+        | A garbled read can return the right length but junk |
+        | bytes. Require printable ASCII, otherwise the device|
+        | registers under an unprintable name that reads as   |
+        | blank and never matches a saved profile.            |
+        \*---------------------------------------------------*/
         if(!complete || !LogitechHIDPP20Controller::NameLooksReal(name))
         {
             LOG_DEBUG("%s Device name read attempt %d unusable (len=%zu), retrying",
@@ -1840,10 +1836,10 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
         return;
     }
 
-    /*----------------------------------------------------------*\
-    | Prefer the receiver-stored pairing codename over the       |
-    | generic placeholder when the FAP name read keeps failing.  |
-    \*----------------------------------------------------------*/
+    /*--------------------------------------------------------*\
+    | Prefer the receiver-stored pairing codename over the     |
+    | generic placeholder when the FAP name read keeps failing.|
+    \*--------------------------------------------------------*/
     caps.device_name = LogitechHIDPP20Controller::NameLooksReal(pairing_name) ? pairing_name
                                                           : HIDPP20_NAME_PLACEHOLDER_STD;
     LOG_WARNING("%s Device name discovery failed after retries, using '%s'",
@@ -2928,12 +2924,10 @@ void LogitechHIDPP20Controller::DiscoverPerKeyZones()
 }
 
 /*---------------------------------------------------------*\
-| fn2 GetKeyColors readback for one keyType, paginated by   |
-| HIDPP20_8080_KEYS_PER_FRAME. Skips the 4-byte header,     |
-| drops keyId==0 padding, appends the live keyIds to        |
-| out_ids (optionally logging current colors), and returns  |
-| the number collected. Used both for the enumeration       |
-| cross-check and for the full per-keyType key sweep.       |
+| fn2 GetKeyColors readback for one keyType, paginated.     |
+| Skips the 4-byte header, drops keyId==0 padding, appends  |
+| live keyIds to out_ids, returns the count. Used for the   |
+| enumeration cross-check and the full key sweep.           |
 \*---------------------------------------------------------*/
 size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
     (
@@ -3013,27 +3007,18 @@ size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
 }
 
 /*---------------------------------------------------------*\
-| Feature 0x8080 (Per Key Lighting) discovery + enumeration |
-|                                                           |
-| 0x8080 is a separate feature from 0x8081 — it addresses   |
-| keys by a (keyType u16 BE, keyId u8 = USB HID usage code) |
-| pair and carries SetKeyColors on the 0x12 very-long       |
-| report. There is NO device call that lists the keyTypes:  |
-| fn0 GetInfo returns only a keyTypeCount and a typeFlags   |
-| word. G HUB knows its keyTypes from shipped config and    |
-| reads each with fn2 GetKeyColors; with no config we sweep |
-| candidate keyTypes (low byte 0x00..0xFF plus the u16      |
-| high-bit values) and confirm each the same way G HUB does:|
-| fn2 GetKeyColors returns >= 1 real keyId. fn1             |
-| GetKeyTypeInfo is advisory only (its 3 param bytes feed   |
-| the dump) — it is NOT a gate, because V1 firmware such as |
-| the G810 errors on fn1 yet drives per-key fine via fn2/fn3.|
-| typeFlags is logged and used only as a completeness oracle,|
-| never to restrict the candidate set (so the C32B typeFlags|
-| mask cannot drop the G910's media keyType).               |
-|                                                           |
-| Read-only: this only issues fn0/fn1/fn2 (GetInfo /        |
-| GetKeyTypeInfo / GetKeyColors). All reads ride dev.       |
+| Feature 0x8080 (Per Key Lighting) discovery. Separate from|
+| 0x8081: keys are (keyType u16 BE, keyId u8 = USB HID      |
+| usage); SetKeyColors rides the 0x12 very-long report.     |
+| Nothing lists the keyTypes — fn0 GetInfo returns only a   |
+| count and a typeFlags word — so sweep candidates (low byte|
+| 0x00..0xFF plus the u16 high-bit values) and confirm each |
+| the way the official app does: fn2 GetKeyColors returning |
+| >= 1 real keyId. fn1 GetKeyTypeInfo is advisory, never a  |
+| gate — V1 firmware (G810) errors on fn1 yet drives per-key|
+| fine. typeFlags is a completeness oracle only and must not|
+| restrict the sweep (the C32B mask would drop the G910's   |
+| media keyType). Read-only: fn0/fn1/fn2, all on dev.       |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20Controller::DiscoverPerKey8080()
 {
@@ -3096,14 +3081,13 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
     LOG_DEBUG("%s   idx=0x%02X  typeFlags=0x%04X  keyTypeCount=%u  maxKeyCount=%u",
               LOG_TAG, idx, type_flags, key_type_count, max_key_count);
 
-    /*-----------------------------------------------------*\
-    | Build the candidate keyType list: full low byte       |
-    | 0x00..0xFF (covers the whole family: 0x01 keyboard,   |
-    | 0x02 media, 0x04 G-keys, 0x10 logo, 0x40 indicators), |
-    | then the u16 high-bit candidates 0x0100..0x8000. Every|
-    | candidate is confirmed via fn2; typeFlags never       |
-    | restricts this set.                                   |
-    \*-----------------------------------------------------*/
+    /*-------------------------------------------------------*\
+    | Candidate keyTypes: the full low byte 0x00..0xFF (0x01  |
+    | keyboard, 0x02 media, 0x04 G-keys, 0x10 logo, 0x40      |
+    | indicators) plus the u16 high-bit values 0x0100..0x8000.|
+    | Every candidate is confirmed via fn2; typeFlags never   |
+    | restricts the set.                                      |
+    \*-------------------------------------------------------*/
     std::vector<uint16_t> candidates;
     for(uint16_t low = 0x0000; low <= 0x00FF; low++)
     {
@@ -3114,9 +3098,9 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
         candidates.push_back((uint16_t)(1u << bit));
     }
 
-    /*-----------------------------------------------------*\
+    /*------------------------------------------------------*\
     | Sweep candidates, confirming each via fn2 GetKeyColors.|
-    \*-----------------------------------------------------*/
+    \*------------------------------------------------------*/
     for(uint16_t key_type : candidates)
     {
         if(key_type == 0)
@@ -3127,8 +3111,8 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
         /*-------------------------------------------------*\
         | fn2 GetKeyColors is the confirmation: a keyType   |
         | is real on this device iff it returns >= 1 keyId  |
-        | != 0. This is how G HUB walks its keyType list,   |
-        | and it needs no fn1 echo.                         |
+        | != 0 — how the official app walks its keyType     |
+        | list, and it needs no fn1 echo.                   |
         \*-------------------------------------------------*/
         std::vector<uint8_t> key_ids;
         size_t live = ReadPerKey8080Colors(idx, key_type, max_key_count, key_ids, true);
@@ -3183,14 +3167,13 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
         }
     }
 
-    /*-----------------------------------------------------*\
-    | Completeness oracle (diagnostic only — discovery does |
-    | not depend on it): typeFlags is the advertised keyType|
-    | bitmask, so its set-bit count is how many keyTypes to |
-    | expect. Logging it against what fn2 confirmed answers |
-    | per run whether typeFlags maps 1:1 to keyTypes (the   |
-    | doc's open question, and the C32B/G910 media case).   |
-    \*-----------------------------------------------------*/
+    /*--------------------------------------------------------*\
+    | Completeness oracle (diagnostic only): typeFlags' set-bit|
+    | count is how many keyTypes to expect. Logging it against |
+    | what fn2 confirmed answers whether typeFlags maps 1:1 to |
+    | keyTypes (the doc's open question; the C32B/G910 media   |
+    | case).                                                   |
+    \*--------------------------------------------------------*/
     unsigned int flag_count = 0;
 
     for(int bit = 0; bit < 16; bit++)
@@ -3580,13 +3563,13 @@ std::string LogitechHIDPP20Controller::ProbeName()
 {
     DiscoverDeviceName();
 
-    /*----------------------------------------------------------*\
-    | DiscoverDeviceName falls back to a placeholder when the    |
-    | device has nothing to say. Placeholders are for the device |
-    | list, where they are replaced the moment a real name       |
-    | turns up. They are not identities: a caller writing one    |
-    | into settings would leave behind an entry naming nothing.  |
-    \*----------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | DiscoverDeviceName falls back to a placeholder when the   |
+    | device has nothing to say. Placeholders are for the device|
+    | list, where they are replaced the moment a real name      |
+    | turns up. They are not identities: a caller writing one   |
+    | into settings would leave behind an entry naming nothing. |
+    \*---------------------------------------------------------*/
     if(caps.device_name == HIDPP20_NAME_PLACEHOLDER_STD
     || caps.device_name == HIDPP20_NAME_PLACEHOLDER_CENTURION
     || !LogitechHIDPP20Controller::NameLooksReal(caps.device_name))
@@ -3809,18 +3792,15 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
         return true;
     }
 
-    /*----------------------------------------------------------*\
-    | 0x8070 PER-KEY keyboards (those exposing 0x8080: G810      |
-    | family) write per-key directly with NO claim, like the     |
-    | legacy controllers.                                        |
-    |                                                            |
-    | FIXME: a partial SetSWControl claim breaks per-key on the  |
-    | G810; the full sequence is host-mode -> SetSWControl(1,1)  |
-    | -> SetZoneEffect off per zone -> per-key. TODO: test on    |
-    | real G810/G610/G910 which parts each supports and use the  |
-    | full claim where valid so we keep control if other host    |
-    | software moved the device out of its default state.        |
-    \*----------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | 0x8070 per-key keyboards (those exposing 0x8080: G810     |
+    | family) write per-key directly with NO claim, like the    |
+    | legacy controllers. FIXME: a partial SetSWControl claim   |
+    | breaks per-key on the G810; the full sequence is host-mode|
+    | -> SetSWControl(1,1) -> SetZoneEffect off per zone ->     |
+    | per-key. Test on real hardware which parts each model     |
+    | supports before claiming here.                            |
+    \*---------------------------------------------------------*/
     if(caps.rgb_feature_page == HIDPP20_FEAT_COLOR_LED_EFFECTS
        && caps.idx_perkey_8080 != 0)
     {
@@ -5288,14 +5268,11 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
 }
 
 /*---------------------------------------------------------*\
-| Feature 0x8080 (Per Key Lighting) set + commit            |
-|                                                           |
-| fn3 SetKeyColors rides the 0x12 very-long report on       |
-| dev_perkey_vl. Payload:                                   |
-|   [keyType u16 BE, count u16 BE, (keyId,R,G,B) x count]   |
-| <=14 tuples per packet (60-byte payload cap). Larger      |
-| groups are split. Colors do not appear until fn5          |
-| FlushLEDS commits.                                        |
+| Feature 0x8080 set + commit: fn3 SetKeyColors on the 0x12 |
+| very-long report via dev_perkey_vl, payload [keyType u16  |
+| BE, count u16 BE, (keyId,R,G,B) x count], <=14 tuples per |
+| packet (larger groups split). Colors appear only after fn5|
+| FlushLEDS.                                                |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20Controller::SetPerKey8080
     (
@@ -5314,10 +5291,10 @@ void LogitechHIDPP20Controller::SetPerKey8080
         uint16_t key_type = by_type[t].first;
         const std::vector<std::pair<uint8_t, RGBColor>>& src_keys = by_type[t].second;
 
-        /*-----------------------------------------------------*\
-        | G410 keyType 0x40 accepts only keyId 1 and 2; drop    |
-        | any others before encoding.                           |
-        \*-----------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | G410 keyType 0x40 accepts only keyId 1 and 2; drop|
+        | any others before encoding.                       |
+        \*-------------------------------------------------*/
         std::vector<std::pair<uint8_t, RGBColor>>          filtered;
         const std::vector<std::pair<uint8_t, RGBColor>>*     keys = &src_keys;
 
@@ -5341,11 +5318,11 @@ void LogitechHIDPP20Controller::SetPerKey8080
                 count = HIDPP20_8080_KEYS_PER_FRAME;
             }
 
-            /*-------------------------------------------------*\
-            | Payload: keyType(u16 BE) + count(u16 BE) +        |
-            | count x (keyId, R, G, B). SendVeryLongFrame       |
-            | prepends the 4-byte HID++ header.                 |
-            \*-------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Payload: keyType(u16 BE) + count(u16 BE) +    |
+            | count x (keyId, R, G, B). SendVeryLongFrame   |
+            | prepends the 4-byte HID++ header.             |
+            \*---------------------------------------------*/
             uint8_t payload[LOGITECH_VERY_LONG_MESSAGE_LEN - 4];
             memset(payload, 0, sizeof(payload));
 

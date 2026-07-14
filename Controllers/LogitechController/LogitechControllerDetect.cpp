@@ -814,16 +814,15 @@ usages BundleLogitechUsages(hid_device_info* info)
     return temp_usages;
 }
 
-/*-------------------------------------------------------------------------------------------------*\
-| Paired slots owned by a legacy controller, by the virtual PID the receiver reports for the slot,  |
-| mapped to the name its legacy detector registers under.                                           |
-|                                                                                                   |
-| A slot is left to its legacy controller only while that controller is enabled. Turn it off in     |
-| Settings and the slot comes here on the next detection — the same hand-over the wired nodes get   |
-| from DetectionManager, which is how a device gets tried on this controller without a code change. |
-|                                                                                                   |
-| A wireless PID with no legacy detector does not belong here: nothing would own the slot.          |
-\*-------------------------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Paired slots owned by a legacy controller: the virtual PID|
+| the receiver reports for the slot, mapped to the name its |
+| legacy detector registers under. A slot is left to legacy |
+| only while that detector is enabled — turn it off in      |
+| Settings and the slot comes here on the next detection,   |
+| same as the wired nodes. A wireless PID with no legacy    |
+| detector does not belong here.                            |
+\*---------------------------------------------------------*/
 static const std::map<uint16_t, const char*> hidpp20_legacy_wireless_pids =
 {
     { 0x4053, "Logitech G900 Wireless Gaming Mouse"      },
@@ -839,7 +838,7 @@ static const std::map<uint16_t, const char*> hidpp20_legacy_wireless_pids =
 
 /*-------------------------------------------------------------------------------------------------*\
 | Is the legacy controller that owns this slot still enabled? Detectors are enabled unless Settings |
-| says otherwise, which is also what DetectionManager assumes for a detector it has not seen before. |
+| says otherwise, which is also what DetectionManager assumes for a detector it has not seen before.|
 \*-------------------------------------------------------------------------------------------------*/
 static bool HIDPP20SlotOwnedByLegacy(uint16_t dev_pid, std::string& detector_name)
 {
@@ -863,15 +862,13 @@ static bool HIDPP20SlotOwnedByLegacy(uint16_t dev_pid, std::string& detector_nam
     return(true);
 }
 
-/*-------------------------------------------------------------------------------------------------*\
-| A paired slot on a receiver.                                                                      |
-|                                                                                                   |
-| Keyed by the serial the receiver stores for the slot — which is the same string the device reports  |
-| as its unit id once it can be reached, so a device found over its cable and the same device found |
-| behind its receiver land on the same identity without either one having to be awake for the other.  |
-|                                                                                                   |
-| Slots on one receiver share a node, so they share the mutex that serializes it.                   |
-\*-------------------------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| A paired slot on a receiver, keyed by the serial the      |
+| receiver stores for it — the same string the device       |
+| reports as its unit id, so cable and receiver sightings   |
+| land on one identity without either being awake. Slots    |
+| share the receiver's node and the mutex serializing it.   |
+\*---------------------------------------------------------*/
 class HIDPP20Slot
 {
 public:
@@ -889,7 +886,7 @@ static bool                                                     hidpp20_hook_reg
 
 /*-------------------------------------------------------------------------------------------------*\
 | What each device calls itself, by unit id. Only names the device (or the receiver that paired it) |
-| gave us: these become entries in the detector list, and an entry outlives the device that made it.  |
+| gave us: these become entries in the detector list, and an entry outlives the device that made it.|
 | A device we cannot name is simply absent here — HIDPP20Label answers "" and it stays enabled.     |
 \*-------------------------------------------------------------------------------------------------*/
 static std::map<std::string, std::string>                       hidpp20_device_names;
@@ -964,9 +961,9 @@ static void HIDPP20ShutdownWatchers()
     dead.clear();
 }
 
-/*-------------------------------------------------------------------------------------------------*\
-| Remember what a device is called, if it is worth remembering.                                     |
-\*-------------------------------------------------------------------------------------------------*/
+/*------------------------------------------------------------*\
+| Remember what a device is called, if it is worth remembering.|
+\*------------------------------------------------------------*/
 static void HIDPP20RecordName(const std::string& device_id, const std::string& name)
 {
     if(device_id.empty() || name.empty())
@@ -979,15 +976,14 @@ static void HIDPP20RecordName(const std::string& device_id, const std::string& n
     hidpp20_device_names[device_id] = name;
 }
 
-/*-------------------------------------------------------------------------------------------------*\
-| How this device appears in the detector list, so one device can be disabled without disabling the |
-| detector that finds all of them. The unit id is what makes it this device and not another of the  |
-| same model — it is also how the device is recognized across its links, so the entry follows the   |
-| device from cable to receiver.                                                                    |
-|                                                                                                   |
-| "" for a device we have no trustworthy name for: DetectionManager then leaves it enabled and writes |
-| nothing, rather than leaving a permanent entry nobody can match to hardware.                      |
-\*-------------------------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| How this device appears in the detector list, so one      |
+| device can be disabled without disabling the detector. The|
+| unit id makes it this device and not another of the same  |
+| model, and follows it across its links. "" = no           |
+| trustworthy name: DetectionManager leaves it enabled and  |
+| writes nothing.                                           |
+\*---------------------------------------------------------*/
 static std::string HIDPP20Label(const std::string& device_id)
 {
     std::string name;
@@ -1547,31 +1543,27 @@ static HIDLinkedDeviceCallbacks HIDPP20LinkedCallbacks()
     return callbacks;
 }
 
-/*-------------------------------------------------------------------------------------------------------------------------------------------------*\
-| Unified HID++ 2.0 — generic detection                                                                                                             |
-| VID/PID-generic registrations: DetectionManager only runs these for a device with no *enabled* VID/PID-specific detector, so every unclaimed      |
-| Logitech device falls through — and turning a legacy controller off in Settings hands its hardware to this controller on the next detection.      |
-| That is the migration path: no code change to try a device here, and no risk to a device whose legacy controller is still enabled.                |
-|                                                                                                                                                   |
-| The registrations cover every transport signature the Logitech controllers are registered on, so any of their devices can be handed over:         |
-| any interface, 0xFF00 usage 2    standard HID++ long report — modern keyboards and mice, receivers, G915 family, wired Lightspeed mice.           |
-| Interface-agnostic on purpose: the legacy wired G502/G703 HERO hooks don't pin one either. Usage 2 is the                                         |
-| long-report collection, which is the one we write to — and on Windows, the only one that accepts our writes.                                      |
-| interface 1, 0xFF43 any usage    keyboards (G213/G512/G610/G810/G813/G815/G910/G Pro): usage varies by model, so the legacy hooks don't pin it    |
-| interface 1, 0xFF00 any usage    older mice (G203/G303/G403 HERO/G Pro) whose HID++ collection is not the usage-2 one                             |
-| interface 2, 0xFF43 usage 514    G560 speaker                                                                                                     |
-| interface 3, 0xFF43 usage 514    G933 headset                                                                                                     |
-| any interface, 0xFFA0 usage 1    Centurion (G522, PRO X 2)                                                                                        |
-|                                                                                                                                                   |
-| Not covered, deliberately: the G600 (page 0xFF80) and the X56 (its own VID) are not HID++ 2.0 devices and are not migration candidates. A node    |
-| these do match but that turns out not to speak HID++ 2.0 costs one failed probe and is dropped — ProbeIdentity changes nothing on the device.     |
-|                                                                                                                                                   |
-| Receivers are recognized at runtime — the device probe fails and the pairing table answers instead. Paired slots follow the same enabled/         |
-| disabled rule as the nodes here: see hidpp20_legacy_wireless_pids.                                                                                |
-|                                                                                                                                                   |
-| udev metadata for the rules generator (VID/PID-generic registrations carry no ids of their own):                                                  |
-| DUMMY_DEVICE_DETECTOR("Logitech HID++ 2.0", DetectLogitechHIDPP20, 0x046D, 0xC547 )                                                               |
-\*-------------------------------------------------------------------------------------------------------------------------------------------------*/
+/*-------------------------------------------------------------------------------------------------------------------------------------*\
+| Unified HID++ 2.0 — generic detection. These run only for devices with no *enabled* VID/PID-specific detector — disabling a legacy    |
+| controller in Settings hands its hardware over on the next detection. That is the migration path: no code change, and no risk to a    |
+| device whose legacy controller stays enabled.                                                                                         |
+|                                                                                                                                       |
+| The registrations cover every legacy transport signature:                                                                             |
+|  any interface, 0xFF00 usage 2    standard HID++ long report (modern keyboards/mice, receivers, G915 family, wired Lightspeed mice).  |
+|                                   Usage 2 is the collection we write to — on Windows, the only one that accepts our writes.           |
+|  interface 1, 0xFF43 any usage    keyboards (G213/G512/G610/G810/G813/G815/G910/G Pro); usage varies by model                         |
+|  interface 1, 0xFF00 any usage    older mice whose HID++ collection is not the usage-2 one                                            |
+|  interface 2, 0xFF43 usage 514    G560 speaker                                                                                        |
+|  interface 3, 0xFF43 usage 514    G933 headset                                                                                        |
+|  any interface, 0xFFA0 usage 1    Centurion (G522, PRO X 2)                                                                           |
+|                                                                                                                                       |
+| Not covered, deliberately: the G600 (page 0xFF80) and the X56 (own VID) are not HID++ 2.0. A matching non-HID++ node costs one failed |
+| probe — ProbeIdentity changes nothing on the device. Receivers are recognized at runtime: the device probe fails and the pairing table|
+| answers; paired slots follow the same enabled/disabled rule (hidpp20_legacy_wireless_pids).                                           |
+|                                                                                                                                       |
+| udev metadata for the rules generator (VID/PID-generic registrations carry no ids of their own):                                      |
+| DUMMY_DEVICE_DETECTOR("Logitech HID++ 2.0", DetectLogitechHIDPP20, 0x046D, 0xC547 )                                                   |
+\*-------------------------------------------------------------------------------------------------------------------------------------*/
 REGISTER_HID_LINKED_DETECTOR_PU_ONLY ("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 0xFF00, 2);
 REGISTER_HID_LINKED_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 1, 0xFF43, HID_USAGE_ANY);
 REGISTER_HID_LINKED_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 1, 0xFF00, HID_USAGE_ANY);

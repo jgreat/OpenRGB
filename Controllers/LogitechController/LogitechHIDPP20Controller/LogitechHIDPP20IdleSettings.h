@@ -42,9 +42,13 @@ public:
     bool                               forceHostMode() const { return force_host_mode; }
     void                               setForceHostMode(bool v);
 
-    /* Surface every unclaimed zone the classification would suppress (defined-but-unstuffed
-       positions, per-board phantoms) in the Unmapped zone. For boards that actually stuff a
-       position no KLM layout places (F13, Keypad =). Applied at device rescan. */
+    /*-----------------------------------------------------*\
+    | Surface every unclaimed zone the classification would |
+    | suppress (defined-but-unstuffed positions, per-board  |
+    | phantoms) in the Unmapped zone. For boards that       |
+    | actually stuff a position no KLM layout places (F13,  |
+    | Keypad =). Applied at device rescan.                  |
+    \*-----------------------------------------------------*/
     bool                               showUnmapped() const { return show_unmapped; }
     void                               setShowUnmapped(bool v);
 
