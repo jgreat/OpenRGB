@@ -29,12 +29,10 @@
 std::string LogitechHIDPP20Controller::GetCenturionSubDeviceName(const std::string& path)
 {
     /*--------------------------------------------------------*\
-    | Prefer the USB product string (the source Solaar uses)   |
-    | — cleaner than HID_NAME, which carries a "Logitech "     |
-    | prefix. `path` is a hidraw dev path like /dev/hidraw5;   |
-    | the USB device string is at                              |
-    | /sys/class/hidraw/<hidrawN>/device/../../product, with   |
-    | HID_NAME from the hidraw uevent as the fallback.         |
+    | Prefer the USB product string (Solaar's source) over     |
+    | HID_NAME's "Logitech " prefix: read                      |
+    | /sys/class/hidraw/<N>/device/../../product, with HID_NAME|
+    | from the hidraw uevent as the fallback.                  |
     \*--------------------------------------------------------*/
     std::string name;
     size_t pos = path.rfind("hidraw");
