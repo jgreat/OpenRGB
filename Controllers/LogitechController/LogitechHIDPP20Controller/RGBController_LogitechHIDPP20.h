@@ -19,6 +19,8 @@ public:
     ~RGBController_LogitechHIDPP20();
 
     void        SetupZones();
+    void        SetupZones8080();
+    bool        PerKey8080Capable() const;
 
     void        DeviceUpdateLEDs();
     void        DeviceUpdateZoneLEDs(int zone);
@@ -34,14 +36,16 @@ public:
 private:
     LogitechHIDPP20Controller*    controller;
 
-    /*-----------------------------------------------------*\
-    | A frame is one wire transaction, prep through         |
-    | FrameEnd; the lock lives on the controller so         |
-    | the power thread waits for the frame rather           |
-    | than cutting into it (see TransactionMutex).          |
-    | Recursive: the mode and zone entry points             |
-    | call the LED one, and the frame itself sends.         |
-    \*-----------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | A frame is one wire transaction, held from the prep       |
+    | through the writes to the FrameEnd that matches their     |
+    | ACKs back. The lock lives on the controller, because the  |
+    | power thread sends on its own schedule and must wait for  |
+    | the frame rather than cut into it — see TransactionMutex. |
+    |                                                           |
+    | Recursive: the mode and zone entry points call the LED    |
+    | one, and the frame itself sends.                          |
+    \*---------------------------------------------------------*/
 
     /*---------------------------------------------------------*\
     | Repaint callback handler. Registered with the controller  |
@@ -50,24 +54,28 @@ private:
     \*---------------------------------------------------------*/
     void                        OnRepaintRequest();
 
-    /*-----------------------------------------------------*\
-    | Per-key frame body. Registered with the               |
-    | controller as the frame sender callback and           |
-    | invoked from its sender thread with the newest        |
-    | submitted snapshot: diffs it against sent_colors      |
-    | and puts the differences on the wire.                 |
-    \*-----------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | Per-key frame body. Registered with the controller as the |
+    | frame sender callback and invoked from its sender thread  |
+    | with the newest submitted snapshot: diffs it against      |
+    | sent_colors and puts the differences on the wire.         |
+    \*---------------------------------------------------------*/
     void                        SendPerKeyFrame(std::vector<RGBColor>& snapshot);
 
-    /*-----------------------------------------------------*\
-    | Build one matrix (map != nullptr) or linear           |
-    | zone from a name + geometry + (led name, wire         |
-    | value) list. Shared by the static-table layout        |
-    | paths (mouse, headset). TODO: fold the per-type       |
-    | layout tables into one generic DeviceLayout           |
-    | table + resolver once the G522 and the ported         |
-    | keyboards are hardware-confirmed as-is.               |
-    \*-----------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | Build one matrix (map != nullptr) or linear zone from a   |
+    | name + geometry + (led name, wire value) list, appending  |
+    | to zones / leds / led_to_zone_id. Shared by the static-   |
+    | table layout paths (mouse, headset).                      |
+    |                                                           |
+    | TODO: once the G522 and the 0x8080 keyboards are both     |
+    | hardware-confirmed working as-is, fold the per-type       |
+    | layout tables (MouseLayout / HeadsetLayout / keyboard)    |
+    | into one generic DeviceLayout table + resolver keyed by   |
+    | name|PID, with a feature tag selecting the wire-address   |
+    | interpretation. Deferred to avoid disturbing the tested   |
+    | wire paths during a refactor.                             |
+    \*---------------------------------------------------------*/
     void                        AddLayoutZone(const std::string&                                   zone_name,
                                               zone_type                                            type,
                                               unsigned int                                         rows,
@@ -115,4 +123,13 @@ private:
     \*-----------------------------------------------------*/
     size_t                      resync_cursor = 0;
 
+    /*---------------------------------------------------------*\
+    | Feature 0x8080 per-key addressing: maps OpenRGB LED       |
+    | index -> (keyType, keyId) wire pair. Built in SetupZones  |
+    | from the runtime enumeration; an entry with keyType 0 +   |
+    | keyId 0 marks an LED that the device did not enumerate    |
+    | (present in the matrix but unaddressable). Parallel to    |
+    | led_to_zone_id, used only on the 0x8080 path.             |
+    \*---------------------------------------------------------*/
+    std::vector<std::pair<uint16_t, uint8_t>> led_to_keytype_keyid_8080;
 };

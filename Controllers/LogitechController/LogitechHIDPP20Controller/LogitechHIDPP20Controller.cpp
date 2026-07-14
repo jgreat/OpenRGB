@@ -942,6 +942,68 @@ int LogitechHIDPP20Controller::SendStandard
     return result;
 }
 
+/*---------------------------------------------------------*\
+| Feature 0x8080 very-long (report 0x12) frame.             |
+|                                                           |
+| The G810/G910 keyboard family carries fn3 SetKeyColors    |
+| on a 64-byte report 0x12 that the Windows HIDClass splits |
+| onto a second Top-Level-Collection (usage 0x0604). That   |
+| handle is dev_perkey_vl; everything else (IRoot, reads,   |
+| commit, ACK) stays on dev. Frame layout matches the long  |
+| report — [0x12, device_index, feat_idx, fn|swid, data…] — |
+| just on the wider report. Fire-and-forget: the firmware   |
+| ACKs on dev where the reader thread drains it.            |
+\*---------------------------------------------------------*/
+int LogitechHIDPP20Controller::SendVeryLongFrame
+    (
+    uint8_t         feat_idx,
+    uint8_t         function,
+    const uint8_t*  data,
+    size_t          len
+    )
+{
+    const size_t max_payload = LOGITECH_VERY_LONG_MESSAGE_LEN - 4;
+
+    if(dev_perkey_vl == nullptr)
+    {
+        return -1;
+    }
+
+    uint8_t buf[LOGITECH_VERY_LONG_MESSAGE_LEN];
+    memset(buf, 0, sizeof(buf));
+
+    buf[0] = LOGITECH_VERY_LONG_MESSAGE;
+    buf[1] = device_index;
+    buf[2] = feat_idx;
+    buf[3] = function | HIDPP20_SW_ID;
+
+    if(data && len > 0)
+    {
+        size_t copy_len = (len > max_payload) ? max_payload : len;
+        memcpy(buf + 4, data, copy_len);
+    }
+
+    int result;
+
+    if(mutex)
+    {
+        std::lock_guard<std::mutex> lock(*mutex);
+        result = hid_write(dev_perkey_vl, buf, sizeof(buf));
+    }
+    else
+    {
+        result = hid_write(dev_perkey_vl, buf, sizeof(buf));
+    }
+
+    if(result < 0)
+    {
+        LOG_DEBUG("%s 0x8080 very-long frame write failed (result=%d) "
+                  "feat=0x%02X func=0x%02X", LOG_TAG, result, feat_idx, function);
+    }
+
+    return result;
+}
+
 int LogitechHIDPP20Controller::ReadStandardDirect
     (
     uint8_t*    feat_idx_out,
@@ -2866,6 +2928,296 @@ void LogitechHIDPP20Controller::DiscoverPerKeyZones()
                 caps.has_numpad ? "yes" : "no");
 }
 
+/*---------------------------------------------------------*\
+| fn2 GetKeyColors readback for one keyType, paginated by   |
+| HIDPP20_8080_KEYS_PER_FRAME. Skips the 4-byte header,     |
+| drops keyId==0 padding, appends the live keyIds to        |
+| out_ids (optionally logging current colors), and returns  |
+| the number collected. Used both for the enumeration       |
+| cross-check and for the full per-keyType key sweep.       |
+\*---------------------------------------------------------*/
+size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
+    (
+    uint8_t                 feat_idx,
+    uint16_t                key_type,
+    uint16_t                max_key_count,
+    std::vector<uint8_t>&     out_ids,
+    bool                    log_colors
+    )
+{
+    size_t start_index = 0;
+
+    /*-----------------------------------------------------*\
+    | The found==0 break is the real terminator; guard_pages|
+    | only bounds the loop. maxKeyCount can be misreported  |
+    | as 0 (seen on the G810), which would collapse the     |
+    | guard to ~4 pages and truncate a full keyboard, so    |
+    | floor it at 16 pages (224 keys).                      |
+    \*-----------------------------------------------------*/
+    size_t guard_pages = (max_key_count / HIDPP20_8080_KEYS_PER_FRAME) + 4;
+
+    if(guard_pages < 16)
+    {
+        guard_pages = 16;
+    }
+
+    for(size_t page = 0; page < guard_pages; page++)
+    {
+        uint8_t query[5] =
+        {
+            (uint8_t)(key_type    >> 8), (uint8_t)(key_type    & 0xFF),
+            (uint8_t)(start_index >> 8), (uint8_t)(start_index & 0xFF),
+            0x00    /* persistenceOptions — default volatile */
+        };
+
+        uint8_t recv[60] = {};
+        int     result   = SendAcked(feat_idx, FN_8080_GET_KEY_COLORS, query, 5,
+                                     recv, sizeof(recv), HIDPP20_POLICY_PROBE);
+
+        if(result <= 4)
+        {
+            break;          /* header only / error / empty */
+        }
+
+        size_t entries = ((size_t)result - 4) / 4;
+        size_t found   = 0;
+
+        for(size_t e = 0; e < entries; e++)
+        {
+            const uint8_t* entry  = recv + 4 + e * 4;
+            uint8_t        key_id = entry[0];
+
+            if(key_id == 0)
+            {
+                continue;   /* padding / empty slot */
+            }
+
+            out_ids.push_back(key_id);
+            found++;
+
+            if(log_colors)
+            {
+                LOG_DEBUG("%s     keyType 0x%04X keyId 0x%02X = RGB(%02X,%02X,%02X)",
+                          LOG_TAG, key_type, key_id, entry[1], entry[2], entry[3]);
+            }
+        }
+
+        if(found == 0)
+        {
+            break;          /* exhausted this keyType */
+        }
+
+        start_index += HIDPP20_8080_KEYS_PER_FRAME;
+    }
+
+    return out_ids.size();
+}
+
+/*---------------------------------------------------------*\
+| Feature 0x8080 (Per Key Lighting) discovery + enumeration |
+|                                                           |
+| 0x8080 is a separate feature from 0x8081 — it addresses   |
+| keys by a (keyType u16 BE, keyId u8 = USB HID usage code) |
+| pair and carries SetKeyColors on the 0x12 very-long       |
+| report. There is NO device call that lists the keyTypes:  |
+| fn0 GetInfo returns only a keyTypeCount and a typeFlags   |
+| word. G HUB knows its keyTypes from shipped config and    |
+| reads each with fn2 GetKeyColors; with no config we sweep |
+| candidate keyTypes (low byte 0x00..0xFF plus the u16      |
+| high-bit values) and confirm each the same way G HUB does:|
+| fn2 GetKeyColors returns >= 1 real keyId. fn1             |
+| GetKeyTypeInfo is advisory only (its 3 param bytes feed   |
+| the dump) — it is NOT a gate, because V1 firmware such as |
+| the G810 errors on fn1 yet drives per-key fine via fn2/fn3.|
+| typeFlags is logged and used only as a completeness oracle,|
+| never to restrict the candidate set (so the C32B typeFlags|
+| mask cannot drop the G910's media keyType).               |
+|                                                           |
+| Read-only: this only issues fn0/fn1/fn2 (GetInfo /        |
+| GetKeyTypeInfo / GetKeyColors). All reads ride dev.       |
+\*---------------------------------------------------------*/
+void LogitechHIDPP20Controller::DiscoverPerKey8080()
+{
+    caps.idx_perkey_8080           = 0;
+    caps.has_perkey_8080           = false;
+    caps.perkey_8080_type_flags    = 0;
+    caps.perkey_8080_type_count    = 0;
+    caps.perkey_8080_max_key_count = 0;
+    caps.perkey_8080_types.clear();
+
+    /*-----------------------------------------------------*\
+    | Discovery via IRoot — any version, no hardcoded index |
+    | fallback. If the device doesn't advertise 0x8080 the  |
+    | path simply doesn't engage.                           |
+    \*-----------------------------------------------------*/
+    uint8_t idx = GetFeatureIndex(HIDPP20_FEAT_PER_KEY_LIGHTING_V1);
+
+    if(idx == 0)
+    {
+        LOG_DEBUG("%s 0x8080 Per Key Lighting not advertised by this device", LOG_TAG);
+        return;
+    }
+
+    caps.idx_perkey_8080 = idx;
+
+    /*-----------------------------------------------------*\
+    | fn0 GetInfo: typeFlags(u16 BE)@0, reserved@2,         |
+    | keyTypeCount(u16 BE)@3, maxKeyCount(u16 BE)@5.        |
+    \*-----------------------------------------------------*/
+    uint8_t info[20] = {};
+    int r0 = SendAcked(idx, FN_8080_GET_INFO, nullptr, 0,
+                       info, sizeof(info), HIDPP20_POLICY_RELIABLE);
+
+    if(r0 <= 0)
+    {
+        LOG_DEBUG("%s 0x8080 idx=0x%02X fn0 GetInfo failed (r=%d) — "
+                  "feature advertised but unreadable", LOG_TAG, idx, r0);
+        return;
+    }
+
+    uint16_t type_flags     = (uint16_t)((info[0] << 8) | info[1]);
+    uint16_t key_type_count = (uint16_t)((info[3] << 8) | info[4]);
+    uint16_t max_key_count  = (uint16_t)((info[5] << 8) | info[6]);
+
+    /*-----------------------------------------------------*\
+    | G910 over-reports typeFlags bit 0x2; mask the logged  |
+    | / oracle value only. The candidate sweep still probes |
+    | media keyType 0x02 and confirms it via fn2.           |
+    \*-----------------------------------------------------*/
+    if(caps.quirks & HIDPP20_QUIRK_8080_OVERREPORTS_MEDIA)
+    {
+        type_flags &= ~0x0002;
+    }
+
+    caps.perkey_8080_type_flags    = type_flags;
+    caps.perkey_8080_type_count    = key_type_count;
+    caps.perkey_8080_max_key_count = max_key_count;
+
+    LOG_DEBUG("%s ===== 0x8080 Per Key Lighting structure dump =====", LOG_TAG);
+    LOG_DEBUG("%s   idx=0x%02X  typeFlags=0x%04X  keyTypeCount=%u  maxKeyCount=%u",
+              LOG_TAG, idx, type_flags, key_type_count, max_key_count);
+
+    /*-----------------------------------------------------*\
+    | Build the candidate keyType list: full low byte       |
+    | 0x00..0xFF (covers the whole family: 0x01 keyboard,   |
+    | 0x02 media, 0x04 G-keys, 0x10 logo, 0x40 indicators), |
+    | then the u16 high-bit candidates 0x0100..0x8000. Every|
+    | candidate is confirmed via fn2; typeFlags never       |
+    | restricts this set.                                   |
+    \*-----------------------------------------------------*/
+    std::vector<uint16_t> candidates;
+    for(uint16_t low = 0x0000; low <= 0x00FF; low++)
+    {
+        candidates.push_back(low);
+    }
+    for(int bit = 8; bit <= 15; bit++)
+    {
+        candidates.push_back((uint16_t)(1u << bit));
+    }
+
+    /*-----------------------------------------------------*\
+    | Sweep candidates, confirming each via fn2 GetKeyColors.|
+    \*-----------------------------------------------------*/
+    for(uint16_t key_type : candidates)
+    {
+        if(key_type == 0)
+        {
+            continue;           /* 0x0000 is not a real keyType */
+        }
+
+        /*-------------------------------------------------*\
+        | fn2 GetKeyColors is the confirmation: a keyType   |
+        | is real on this device iff it returns >= 1 keyId  |
+        | != 0. This is how G HUB walks its keyType list,   |
+        | and it needs no fn1 echo.                         |
+        \*-------------------------------------------------*/
+        std::vector<uint8_t> key_ids;
+        size_t live = ReadPerKey8080Colors(idx, key_type, max_key_count, key_ids, true);
+
+        if(live == 0)
+        {
+            continue;           /* not a keyType on this device */
+        }
+
+        /*-------------------------------------------------*\
+        | fn1 GetKeyTypeInfo is advisory — capture the 3    |
+        | param bytes for the dump when the device          |
+        | implements it, but never gate on it (V1 firmware  |
+        | like the G810 errors here yet drives per-key).    |
+        \*-------------------------------------------------*/
+        uint8_t q1[2]     = { (uint8_t)(key_type >> 8), (uint8_t)(key_type & 0xFF) };
+        uint8_t resp1[16] = {};
+        int  r1     = SendAcked(idx, FN_8080_GET_KEY_TYPE_INFO, q1, 2,
+                                resp1, sizeof(resp1), HIDPP20_POLICY_PROBE);
+        bool fn1_ok = (r1 >= 4)
+                   && (((uint16_t)((resp1[0] << 8) | resp1[1])) == key_type);
+
+        HIDPP20PerKey8080Type entry;
+        entry.key_type = key_type;
+        entry.param[0] = fn1_ok ? resp1[2] : 0;
+        entry.param[1] = fn1_ok ? resp1[3] : 0;
+        entry.param[2] = fn1_ok ? resp1[4] : 0;
+        entry.key_ids  = key_ids;
+        caps.perkey_8080_types.push_back(entry);
+
+        LOG_DEBUG("%s   CONFIRMED keyType 0x%04X with %zu keyId(s)%s",
+                  LOG_TAG, key_type, key_ids.size(),
+                  fn1_ok ? "" : " (fn1 unsupported; fn2-confirmed)");
+    }
+
+    caps.has_perkey_8080 = !caps.perkey_8080_types.empty();
+
+    /*-----------------------------------------------------*\
+    | Numpad presence: full-size if any standard numpad HID |
+    | usage (0x53 NumLock .. 0x63 Keypad .) was enumerated; |
+    | drives FULL vs TKL matrix sizing in SetupZones8080.   |
+    \*-----------------------------------------------------*/
+    for(size_t t = 0; t < caps.perkey_8080_types.size() && !caps.has_numpad; t++)
+    {
+        for(uint8_t key_id : caps.perkey_8080_types[t].key_ids)
+        {
+            if(key_id >= 0x53 && key_id <= 0x63)
+            {
+                caps.has_numpad = true;
+                break;
+            }
+        }
+    }
+
+    /*-----------------------------------------------------*\
+    | Completeness oracle (diagnostic only — discovery does |
+    | not depend on it): typeFlags is the advertised keyType|
+    | bitmask, so its set-bit count is how many keyTypes to |
+    | expect. Logging it against what fn2 confirmed answers |
+    | per run whether typeFlags maps 1:1 to keyTypes (the   |
+    | doc's open question, and the C32B/G910 media case).   |
+    \*-----------------------------------------------------*/
+    unsigned int flag_count = 0;
+
+    for(int bit = 0; bit < 16; bit++)
+    {
+        if(type_flags & (1u << bit))
+        {
+            flag_count++;
+        }
+    }
+
+    if(caps.perkey_8080_types.size() != flag_count)
+    {
+        LOG_DEBUG("%s 0x8080 confirmed %zu keyType(s); typeFlags=0x%04X "
+                  "advertises %u. The CONFIRMED lines above are authoritative "
+                  "(fn2 read real keyIds); a mismatch means typeFlags is not a "
+                  "1:1 keyType bitmask on this device.",
+                  LOG_TAG, caps.perkey_8080_types.size(), type_flags, flag_count);
+    }
+
+    LOG_DEBUG("%s 0x8080 enumeration: %zu keyType(s) confirmed, has_perkey_8080=%s%s",
+              LOG_TAG, caps.perkey_8080_types.size(),
+              caps.has_perkey_8080 ? "yes" : "no",
+              (dev_perkey_vl == nullptr)
+                ? " (NOTE: no 0x12 very-long handle — read-only, cannot paint)" : "");
+}
+
 void LogitechHIDPP20Controller::DiscoverKeyboardLayout()
 {
     uint8_t idx = GetFeatureIndex(HIDPP20_FEAT_KEYBOARD_LAYOUT);
@@ -3140,6 +3492,7 @@ bool LogitechHIDPP20Controller::Probe()
         DiscoverHeadsetRGBHostmode();
     }
     DiscoverPerKeyZones();
+    DiscoverPerKey8080();
     DiscoverKeyboardLayout();
 
     /*---------------------------------------------------------*\
@@ -3158,7 +3511,7 @@ bool LogitechHIDPP20Controller::Probe()
     \*-----------------------------------------------------*/
     LogFeatureSummary();
 
-    if(!caps.has_zone_effects && !caps.has_perkey)
+    if(!caps.has_zone_effects && !caps.has_perkey && !caps.has_perkey_8080)
     {
         LOG_DEBUG("%s %s: no RGB features found", LOG_TAG, caps.device_name.c_str());
 
@@ -3433,6 +3786,24 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
 
         sw_control_claimed = true;
         LOG_DEBUG("%s 0x0620 host mode claimed", LOG_TAG);
+        return true;
+    }
+
+    /*----------------------------------------------------------*\
+    | 0x8070 PER-KEY keyboards (those exposing 0x8080: G810      |
+    | family) write per-key directly with NO claim, like the     |
+    | legacy controllers.                                        |
+    |                                                            |
+    | FIXME: a partial SetSWControl claim breaks per-key on the  |
+    | G810; the full sequence is host-mode -> SetSWControl(1,1)  |
+    | -> SetZoneEffect off per zone -> per-key. TODO: test on    |
+    | real G810/G610/G910 which parts each supports and use the  |
+    | full claim where valid so we keep control if other host    |
+    | software moved the device out of its default state.        |
+    \*----------------------------------------------------------*/
+    if(caps.rgb_feature_page == HIDPP20_FEAT_COLOR_LED_EFFECTS
+       && caps.idx_perkey_8080 != 0)
+    {
         return true;
     }
 
@@ -4897,6 +5268,111 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
 }
 
 /*---------------------------------------------------------*\
+| Feature 0x8080 (Per Key Lighting) set + commit            |
+|                                                           |
+| fn3 SetKeyColors rides the 0x12 very-long report on       |
+| dev_perkey_vl. Payload:                                   |
+|   [keyType u16 BE, count u16 BE, (keyId,R,G,B) x count]   |
+| <=14 tuples per packet (60-byte payload cap). Larger      |
+| groups are split. Colors do not appear until fn5          |
+| FlushLEDS commits.                                        |
+\*---------------------------------------------------------*/
+void LogitechHIDPP20Controller::SetPerKey8080
+    (
+    const std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>>& by_type
+    )
+{
+    if(caps.idx_perkey_8080 == 0 || dev_perkey_vl == nullptr)
+    {
+        return;
+    }
+
+    bool kt40_id12_only = (caps.quirks & HIDPP20_QUIRK_8080_KEYTYPE40_ID12_ONLY) != 0;
+
+    for(size_t t = 0; t < by_type.size(); t++)
+    {
+        uint16_t key_type = by_type[t].first;
+        const std::vector<std::pair<uint8_t, RGBColor>>& src_keys = by_type[t].second;
+
+        /*-----------------------------------------------------*\
+        | G410 keyType 0x40 accepts only keyId 1 and 2; drop    |
+        | any others before encoding.                           |
+        \*-----------------------------------------------------*/
+        std::vector<std::pair<uint8_t, RGBColor>>          filtered;
+        const std::vector<std::pair<uint8_t, RGBColor>>*     keys = &src_keys;
+
+        if(kt40_id12_only && key_type == 0x40)
+        {
+            for(size_t k = 0; k < src_keys.size(); k++)
+            {
+                if(src_keys[k].first == 1 || src_keys[k].first == 2)
+                {
+                    filtered.push_back(src_keys[k]);
+                }
+            }
+            keys = &filtered;
+        }
+
+        for(size_t off = 0; off < keys->size(); off += HIDPP20_8080_KEYS_PER_FRAME)
+        {
+            size_t count = keys->size() - off;
+            if(count > HIDPP20_8080_KEYS_PER_FRAME)
+            {
+                count = HIDPP20_8080_KEYS_PER_FRAME;
+            }
+
+            /*-------------------------------------------------*\
+            | Payload: keyType(u16 BE) + count(u16 BE) +        |
+            | count x (keyId, R, G, B). SendVeryLongFrame       |
+            | prepends the 4-byte HID++ header.                 |
+            \*-------------------------------------------------*/
+            uint8_t payload[LOGITECH_VERY_LONG_MESSAGE_LEN - 4];
+            memset(payload, 0, sizeof(payload));
+
+            payload[0] = (uint8_t)(key_type >> 8);
+            payload[1] = (uint8_t)(key_type & 0xFF);
+            payload[2] = (uint8_t)(count    >> 8);
+            payload[3] = (uint8_t)(count    & 0xFF);
+
+            size_t pos = 4;
+            for(size_t k = 0; k < count; k++)
+            {
+                RGBColor color = (*keys)[off + k].second;
+                payload[pos++] = (*keys)[off + k].first;     /* keyId (USB HID usage) */
+                payload[pos++] = RGBGetRValue(color);
+                payload[pos++] = RGBGetGValue(color);
+                payload[pos++] = RGBGetBValue(color);
+            }
+
+            SendVeryLongFrame(caps.idx_perkey_8080, FN_8080_SET_KEY_COLORS,
+                              payload, pos);
+        }
+    }
+}
+
+/*---------------------------------------------------------*\
+| fn5 FlushLEDS — commit. Empty body (persist = default),   |
+| sent on the 0x11 long report via dev.                     |
+\*---------------------------------------------------------*/
+void LogitechHIDPP20Controller::PerKeyCommit8080()
+{
+    if(caps.idx_perkey_8080 == 0)
+    {
+        return;
+    }
+
+    uint8_t recv[20] = {};
+    int     result   = SendAcked(caps.idx_perkey_8080, FN_8080_FLUSH_LEDS, nullptr, 0,
+                                 recv, sizeof(recv), HIDPP20_POLICY_RELIABLE);
+
+    if(result <= 0)
+    {
+        LOG_DEBUG("%s 0x8080 FlushLEDS commit not acked (result=%d) — "
+                  "colors may not have latched", LOG_TAG, result);
+    }
+}
+
+/*---------------------------------------------------------*\
 | Zone effects (0x8071 / 0x8070)                            |
 \*---------------------------------------------------------*/
 
@@ -5385,9 +5861,10 @@ void LogitechHIDPP20Controller::ReprobeSubDevice()
         DiscoverHeadsetRGBHostmode();
     }
     DiscoverPerKeyZones();
+    DiscoverPerKey8080();
     DiscoverKeyboardLayout();
 
-    if(!caps.has_zone_effects && !caps.has_perkey)
+    if(!caps.has_zone_effects && !caps.has_perkey && !caps.has_perkey_8080)
     {
         LOG_DEBUG("%s Sub-device has no RGB features", LOG_TAG);
         return;
@@ -5618,6 +6095,7 @@ void LogitechHIDPP20Controller::RediscoverFeatures()
         DiscoverHeadsetRGBHostmode();
     }
     DiscoverPerKeyZones();
+    DiscoverPerKey8080();
     DiscoverKeyboardLayout();
 
     /*-----------------------------------------------------*\

@@ -332,6 +332,198 @@ static const std::map<uint16_t, std::string> hidpp20_extras_zone_name =
 };
 
 /*---------------------------------------------------------*\
+| Keyboard layout edits: KLM key_set overlays applied on top|
+| of the base KeyboardLayoutManager layout for boards that  |
+| place media/logo/brightness keys in a row above the F-row |
+| (or otherwise differ from the stock layout). The keyboard_|
+| led.value field carries the HID++ per-key zone id, read   |
+| back via GetKeyValueAt so renumbered boards address the   |
+| right LED without a special-case in the commit path. Keyed|
+| by PID; matches pid_wired or pid_wireless.                |
+| (F-row columns: ESC=0, F1..F12 = 2..13, PrtSc/etc 14-16.) |
+\*---------------------------------------------------------*/
+struct KbLayoutEdit
+{
+    uint16_t             pid;
+    const keyboard_led*  keys;
+    size_t               key_count;
+};
+
+/*---------------------------------------------------------*\
+| PRO X RAPID top strip. INSERT_ROW adds a new row 0 above  |
+| the F-row; the rest INSERT_SHIFT_RIGHT into it. Zone ids  |
+| hardware-probed on this board. Game Mode (F3) is a non-RGB|
+| toggle. No Logo: this model has no separately addressable |
+| logo LED (no reported zone lights it, unlit in product    |
+| photos), so it is intentionally omitted.                  |
+\*---------------------------------------------------------*/
+static const keyboard_led proxrapid_top_strip[] =
+{
+    { 0, 0, 5,  150, "Brightness",       KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_ROW         },   /* above F4  */
+    { 0, 0, 10, 155, "Media Previous",   KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },   /* above F9  */
+    { 0, 0, 11, 152, "Media Play/Pause", KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },   /* above F10 */
+    { 0, 0, 12, 154, "Media Next",       KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },   /* above F11 */
+    { 0, 0, 13, 153, "Media Mute",       KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },   /* above F12 */
+};
+
+static const KbLayoutEdit known_kb_layout_edits[] =
+{
+    { 0xC35B, proxrapid_top_strip, 5 },   /* PRO X RAPID */
+};
+
+static key_set FindKbLayoutEdit(uint16_t pid_wired, uint16_t pid_wireless)
+{
+    for(const KbLayoutEdit& e : known_kb_layout_edits)
+    {
+        if(e.pid == pid_wired || e.pid == pid_wireless)
+        {
+            return key_set(e.keys, e.keys + e.key_count);
+        }
+    }
+
+    return key_set();
+}
+
+/*---------------------------------------------------------*\
+| Maps OpenRGB key name -> USB HID Keyboard/Keypad usage    |
+| code (HID Usage Tables page 0x07). Used by the 0x8080     |
+| Per Key Lighting path, whose keyIds ARE these standard    |
+| usage codes — sibling to hidpp20_key_name_to_zone above,  |
+| which carries the 0x8081 sequential zone numbering        |
+| instead. This is the HID specification, not a device      |
+| table.                                                    |
+\*---------------------------------------------------------*/
+static const std::map<std::string, unsigned int> hidpp20_key_name_to_usage =
+{
+    { KEY_EN_A,                 0x04 },
+    { KEY_EN_B,                 0x05 },
+    { KEY_EN_C,                 0x06 },
+    { KEY_EN_D,                 0x07 },
+    { KEY_EN_E,                 0x08 },
+    { KEY_EN_F,                 0x09 },
+    { KEY_EN_G,                 0x0A },
+    { KEY_EN_H,                 0x0B },
+    { KEY_EN_I,                 0x0C },
+    { KEY_EN_J,                 0x0D },
+    { KEY_EN_K,                 0x0E },
+    { KEY_EN_L,                 0x0F },
+    { KEY_EN_M,                 0x10 },
+    { KEY_EN_N,                 0x11 },
+    { KEY_EN_O,                 0x12 },
+    { KEY_EN_P,                 0x13 },
+    { KEY_EN_Q,                 0x14 },
+    { KEY_EN_R,                 0x15 },
+    { KEY_EN_S,                 0x16 },
+    { KEY_EN_T,                 0x17 },
+    { KEY_EN_U,                 0x18 },
+    { KEY_EN_V,                 0x19 },
+    { KEY_EN_W,                 0x1A },
+    { KEY_EN_X,                 0x1B },
+    { KEY_EN_Y,                 0x1C },
+    { KEY_EN_Z,                 0x1D },
+    { KEY_EN_1,                 0x1E },
+    { KEY_EN_2,                 0x1F },
+    { KEY_EN_3,                 0x20 },
+    { KEY_EN_4,                 0x21 },
+    { KEY_EN_5,                 0x22 },
+    { KEY_EN_6,                 0x23 },
+    { KEY_EN_7,                 0x24 },
+    { KEY_EN_8,                 0x25 },
+    { KEY_EN_9,                 0x26 },
+    { KEY_EN_0,                 0x27 },
+    { KEY_EN_ANSI_ENTER,        0x28 },
+    { KEY_EN_ESCAPE,            0x29 },
+    { KEY_EN_BACKSPACE,         0x2A },
+    { KEY_EN_TAB,               0x2B },
+    { KEY_EN_SPACE,             0x2C },
+    { KEY_EN_MINUS,             0x2D },
+    { KEY_EN_EQUALS,            0x2E },
+    { KEY_EN_LEFT_BRACKET,      0x2F },
+    { KEY_EN_RIGHT_BRACKET,     0x30 },
+    { KEY_EN_ANSI_BACK_SLASH,   0x31 },     /* ANSI */
+    { KEY_EN_POUND,             0x32 },     /* ISO  */
+    { KEY_EN_SEMICOLON,         0x33 },
+    { KEY_EN_QUOTE,             0x34 },
+    { KEY_EN_BACK_TICK,         0x35 },
+    { KEY_EN_COMMA,             0x36 },
+    { KEY_EN_PERIOD,            0x37 },
+    { KEY_EN_FORWARD_SLASH,     0x38 },
+    { KEY_EN_CAPS_LOCK,         0x39 },
+    { KEY_EN_F1,                0x3A },
+    { KEY_EN_F2,                0x3B },
+    { KEY_EN_F3,                0x3C },
+    { KEY_EN_F4,                0x3D },
+    { KEY_EN_F5,                0x3E },
+    { KEY_EN_F6,                0x3F },
+    { KEY_EN_F7,                0x40 },
+    { KEY_EN_F8,                0x41 },
+    { KEY_EN_F9,                0x42 },
+    { KEY_EN_F10,               0x43 },
+    { KEY_EN_F11,               0x44 },
+    { KEY_EN_F12,               0x45 },
+    { KEY_EN_PRINT_SCREEN,      0x46 },
+    { KEY_EN_SCROLL_LOCK,       0x47 },
+    { KEY_EN_PAUSE_BREAK,       0x48 },
+    { KEY_EN_INSERT,            0x49 },
+    { KEY_EN_HOME,              0x4A },
+    { KEY_EN_PAGE_UP,           0x4B },
+    { KEY_EN_DELETE,            0x4C },
+    { KEY_EN_END,               0x4D },
+    { KEY_EN_PAGE_DOWN,         0x4E },
+    { KEY_EN_RIGHT_ARROW,       0x4F },
+    { KEY_EN_LEFT_ARROW,        0x50 },
+    { KEY_EN_DOWN_ARROW,        0x51 },
+    { KEY_EN_UP_ARROW,          0x52 },
+    { KEY_EN_NUMPAD_LOCK,       0x53 },
+    { KEY_EN_NUMPAD_DIVIDE,     0x54 },
+    { KEY_EN_NUMPAD_TIMES,      0x55 },
+    { KEY_EN_NUMPAD_MINUS,      0x56 },
+    { KEY_EN_NUMPAD_PLUS,       0x57 },
+    { KEY_EN_NUMPAD_ENTER,      0x58 },
+    { KEY_EN_NUMPAD_1,          0x59 },
+    { KEY_EN_NUMPAD_2,          0x5A },
+    { KEY_EN_NUMPAD_3,          0x5B },
+    { KEY_EN_NUMPAD_4,          0x5C },
+    { KEY_EN_NUMPAD_5,          0x5D },
+    { KEY_EN_NUMPAD_6,          0x5E },
+    { KEY_EN_NUMPAD_7,          0x5F },
+    { KEY_EN_NUMPAD_8,          0x60 },
+    { KEY_EN_NUMPAD_9,          0x61 },
+    { KEY_EN_NUMPAD_0,          0x62 },
+    { KEY_EN_NUMPAD_PERIOD,     0x63 },
+    { KEY_EN_ISO_BACK_SLASH,    0x64 },     /* ISO */
+    { KEY_EN_MENU,              0x65 },
+    { KEY_EN_LEFT_CONTROL,      0xE0 },
+    { KEY_EN_LEFT_SHIFT,        0xE1 },
+    { KEY_EN_LEFT_ALT,          0xE2 },
+    { KEY_EN_LEFT_WINDOWS,      0xE3 },
+    { KEY_EN_RIGHT_CONTROL,     0xE4 },
+    { KEY_EN_RIGHT_SHIFT,       0xE5 },
+    { KEY_EN_RIGHT_ALT,         0xE6 },
+    { KEY_EN_RIGHT_WINDOWS,     0xE7 },
+    { KEY_EN_RIGHT_FUNCTION,    0xE7 },     /* boards that place Fn where Right GUI sits (G Pro) */
+};
+
+/*---------------------------------------------------------*\
+| Reverse lookup over hidpp20_key_name_to_usage: HID usage  |
+| code -> key name, or nullptr when the code is not a       |
+| standard keyboard key (a vendor-local logo / G-key /      |
+| indicator id).                                            |
+\*---------------------------------------------------------*/
+static const char* hidpp20_key_name_for_usage(unsigned int usage)
+{
+    for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_usage)
+    {
+        if(kv.second == usage)
+        {
+            return kv.first.c_str();
+        }
+    }
+
+    return nullptr;
+}
+
+/*---------------------------------------------------------*\
 | Mouse LED layout table                                    |
 | Each entry defines a matrix layout for a known mouse.     |
 | Looked up by substring match on device name.              |
@@ -448,6 +640,445 @@ static const HeadsetLayout* FindHeadsetLayout(uint16_t pid_wireless, uint16_t pi
     return nullptr;
 }
 
+/*---------------------------------------------------------*\
+| Keyboard per-key layout table (Feature 0x8080)            |
+| Mirrors the mouse layout table above: matched by device   |
+| name substring, each entry supplies the physical matrix   |
+| (which the device cannot report) plus, per LED, the wire  |
+| (keyType, keyId) that 0x8080 SetKeyColors addresses.      |
+| Ported from the legacy G810/G910/G Pro controllers — the  |
+| keyType values are the zones KEYBOARD 0x01 / MEDIA 0x02 / |
+| GKEYS 0x04 / LOGO 0x10 / INDICATORS 0x40.                 |
+\*---------------------------------------------------------*/
+#define KB_NA 0xFFFFFFFF
+
+struct KbLed
+{
+    const char*     name;
+    unsigned short  key_type;
+    unsigned char   key_id;
+};
+
+static const unsigned int g810_kbd_map[7 * 23] =
+{
+      111, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA,   116,   114,   115, KB_NA,   113, KB_NA,   112,   110, KB_NA, KB_NA, KB_NA,
+       37, KB_NA,    54,    55,    56,    57, KB_NA,    58,    59,    60,    61, KB_NA,    62,    63,    64,    65,    66,    67,    68,   109,   108,   107,   106,
+       49,    26,    27,    28,    29,    30,    31,    32,    33,    34,    35, KB_NA,    41,    42,    38, KB_NA,    69,    70,    71,    79,    80,    81,    82,
+       39, KB_NA,    16,    22,     4,    17, KB_NA,    19,    24,    20,     8,    14,    15,    43,    44,    45,    72,    73,    74,    91,    92,    93,    83,
+       53, KB_NA,     0,    18,     3,     5, KB_NA,     6,     7,     9,    10,    11,    47,    48,    46,    36, KB_NA, KB_NA, KB_NA,    88,    89,    90, KB_NA,
+       99,    96,    25,    23,     2,    21, KB_NA,     1, KB_NA,    13,    12,    50,    51,    52,   103, KB_NA, KB_NA,    78, KB_NA,    85,    86,    87,    84,
+       98,   101,   100, KB_NA, KB_NA, KB_NA, KB_NA,    40, KB_NA, KB_NA, KB_NA, KB_NA,   104,   105,    97,   102,    76,    77,    75,    94, KB_NA,    95, KB_NA,
+};
+
+static const KbLed g810_kbd_leds[] =
+{
+    { KEY_EN_A                  , 0x0001, 0x04 },
+    { KEY_EN_B                  , 0x0001, 0x05 },
+    { KEY_EN_C                  , 0x0001, 0x06 },
+    { KEY_EN_D                  , 0x0001, 0x07 },
+    { KEY_EN_E                  , 0x0001, 0x08 },
+    { KEY_EN_F                  , 0x0001, 0x09 },
+    { KEY_EN_G                  , 0x0001, 0x0A },
+    { KEY_EN_H                  , 0x0001, 0x0B },
+    { KEY_EN_I                  , 0x0001, 0x0C },
+    { KEY_EN_J                  , 0x0001, 0x0D },
+    { KEY_EN_K                  , 0x0001, 0x0E },
+    { KEY_EN_L                  , 0x0001, 0x0F },
+    { KEY_EN_M                  , 0x0001, 0x10 },
+    { KEY_EN_N                  , 0x0001, 0x11 },
+    { KEY_EN_O                  , 0x0001, 0x12 },
+    { KEY_EN_P                  , 0x0001, 0x13 },
+    { KEY_EN_Q                  , 0x0001, 0x14 },
+    { KEY_EN_R                  , 0x0001, 0x15 },
+    { KEY_EN_S                  , 0x0001, 0x16 },
+    { KEY_EN_T                  , 0x0001, 0x17 },
+    { KEY_EN_U                  , 0x0001, 0x18 },
+    { KEY_EN_V                  , 0x0001, 0x19 },
+    { KEY_EN_W                  , 0x0001, 0x1A },
+    { KEY_EN_X                  , 0x0001, 0x1B },
+    { KEY_EN_Y                  , 0x0001, 0x1C },
+    { KEY_EN_Z                  , 0x0001, 0x1D },
+    { KEY_EN_1                  , 0x0001, 0x1E },
+    { KEY_EN_2                  , 0x0001, 0x1F },
+    { KEY_EN_3                  , 0x0001, 0x20 },
+    { KEY_EN_4                  , 0x0001, 0x21 },
+    { KEY_EN_5                  , 0x0001, 0x22 },
+    { KEY_EN_6                  , 0x0001, 0x23 },
+    { KEY_EN_7                  , 0x0001, 0x24 },
+    { KEY_EN_8                  , 0x0001, 0x25 },
+    { KEY_EN_9                  , 0x0001, 0x26 },
+    { KEY_EN_0                  , 0x0001, 0x27 },
+    { KEY_EN_ANSI_ENTER         , 0x0001, 0x28 },
+    { KEY_EN_ESCAPE             , 0x0001, 0x29 },
+    { KEY_EN_BACKSPACE          , 0x0001, 0x2A },
+    { KEY_EN_TAB                , 0x0001, 0x2B },
+    { KEY_EN_SPACE              , 0x0001, 0x2C },
+    { KEY_EN_MINUS              , 0x0001, 0x2D },
+    { KEY_EN_EQUALS             , 0x0001, 0x2E },
+    { KEY_EN_LEFT_BRACKET       , 0x0001, 0x2F },
+    { KEY_EN_RIGHT_BRACKET      , 0x0001, 0x30 },
+    { KEY_EN_ANSI_BACK_SLASH    , 0x0001, 0x31 },
+    { KEY_EN_POUND              , 0x0001, 0x32 },
+    { KEY_EN_SEMICOLON          , 0x0001, 0x33 },
+    { KEY_EN_QUOTE              , 0x0001, 0x34 },
+    { KEY_EN_BACK_TICK          , 0x0001, 0x35 },
+    { KEY_EN_COMMA              , 0x0001, 0x36 },
+    { KEY_EN_PERIOD             , 0x0001, 0x37 },
+    { KEY_EN_FORWARD_SLASH      , 0x0001, 0x38 },
+    { KEY_EN_CAPS_LOCK          , 0x0001, 0x39 },
+    { KEY_EN_F1                 , 0x0001, 0x3A },
+    { KEY_EN_F2                 , 0x0001, 0x3B },
+    { KEY_EN_F3                 , 0x0001, 0x3C },
+    { KEY_EN_F4                 , 0x0001, 0x3D },
+    { KEY_EN_F5                 , 0x0001, 0x3E },
+    { KEY_EN_F6                 , 0x0001, 0x3F },
+    { KEY_EN_F7                 , 0x0001, 0x40 },
+    { KEY_EN_F8                 , 0x0001, 0x41 },
+    { KEY_EN_F9                 , 0x0001, 0x42 },
+    { KEY_EN_F10                , 0x0001, 0x43 },
+    { KEY_EN_F11                , 0x0001, 0x44 },
+    { KEY_EN_F12                , 0x0001, 0x45 },
+    { KEY_EN_PRINT_SCREEN       , 0x0001, 0x46 },
+    { KEY_EN_SCROLL_LOCK        , 0x0001, 0x47 },
+    { KEY_EN_PAUSE_BREAK        , 0x0001, 0x48 },
+    { KEY_EN_INSERT             , 0x0001, 0x49 },
+    { KEY_EN_HOME               , 0x0001, 0x4A },
+    { KEY_EN_PAGE_UP            , 0x0001, 0x4B },
+    { KEY_EN_DELETE             , 0x0001, 0x4C },
+    { KEY_EN_END                , 0x0001, 0x4D },
+    { KEY_EN_PAGE_DOWN          , 0x0001, 0x4E },
+    { KEY_EN_RIGHT_ARROW        , 0x0001, 0x4F },
+    { KEY_EN_LEFT_ARROW         , 0x0001, 0x50 },
+    { KEY_EN_DOWN_ARROW         , 0x0001, 0x51 },
+    { KEY_EN_UP_ARROW           , 0x0001, 0x52 },
+    { KEY_EN_NUMPAD_LOCK        , 0x0001, 0x53 },
+    { KEY_EN_NUMPAD_DIVIDE      , 0x0001, 0x54 },
+    { KEY_EN_NUMPAD_TIMES       , 0x0001, 0x55 },
+    { KEY_EN_NUMPAD_MINUS       , 0x0001, 0x56 },
+    { KEY_EN_NUMPAD_PLUS        , 0x0001, 0x57 },
+    { KEY_EN_NUMPAD_ENTER       , 0x0001, 0x58 },
+    { KEY_EN_NUMPAD_1           , 0x0001, 0x59 },
+    { KEY_EN_NUMPAD_2           , 0x0001, 0x5A },
+    { KEY_EN_NUMPAD_3           , 0x0001, 0x5B },
+    { KEY_EN_NUMPAD_4           , 0x0001, 0x5C },
+    { KEY_EN_NUMPAD_5           , 0x0001, 0x5D },
+    { KEY_EN_NUMPAD_6           , 0x0001, 0x5E },
+    { KEY_EN_NUMPAD_7           , 0x0001, 0x5F },
+    { KEY_EN_NUMPAD_8           , 0x0001, 0x60 },
+    { KEY_EN_NUMPAD_9           , 0x0001, 0x61 },
+    { KEY_EN_NUMPAD_0           , 0x0001, 0x62 },
+    { KEY_EN_NUMPAD_PERIOD      , 0x0001, 0x63 },
+    { KEY_EN_ISO_BACK_SLASH     , 0x0001, 0x64 },
+    { KEY_EN_MENU               , 0x0001, 0x65 },
+    { KEY_EN_LEFT_CONTROL       , 0x0001, 0xE0 },
+    { KEY_EN_LEFT_SHIFT         , 0x0001, 0xE1 },
+    { KEY_EN_LEFT_ALT           , 0x0001, 0xE2 },
+    { KEY_EN_LEFT_WINDOWS       , 0x0001, 0xE3 },
+    { KEY_EN_RIGHT_CONTROL      , 0x0001, 0xE4 },
+    { KEY_EN_RIGHT_SHIFT        , 0x0001, 0xE5 },
+    { KEY_EN_RIGHT_ALT          , 0x0001, 0xE6 },
+    { KEY_EN_RIGHT_WINDOWS      , 0x0001, 0xE7 },
+    { KEY_EN_MEDIA_NEXT         , 0x0002, 0xB5 },
+    { KEY_EN_MEDIA_PREVIOUS     , 0x0002, 0xB6 },
+    { KEY_EN_MEDIA_STOP         , 0x0002, 0xB7 },
+    { KEY_EN_MEDIA_PLAY_PAUSE   , 0x0002, 0xCD },
+    { KEY_EN_MEDIA_MUTE         , 0x0002, 0xE2 },
+    { "Logo"                    , 0x0010, 0x01 },
+    { "Lighting"                , 0x0040, 0x01 },
+    { "Game Mode"               , 0x0040, 0x02 },
+    { "Caps Lock Indicator"     , 0x0040, 0x03 },
+    { "Scroll Lock Indicator"   , 0x0040, 0x04 },
+    { "Num Lock Indicator"      , 0x0040, 0x05 },
+};
+// G810: 117 leds, matrix 7x23
+
+static const unsigned int g910_kbd_map[8 * 24] =
+{
+    KB_NA,   111,   112,   113,   114, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA,
+      115,    37, KB_NA,    54,    55,    56,    57, KB_NA,    58,    59,    60,    61, KB_NA,    62,    63,    64,    65,    66,    67,    68, KB_NA, KB_NA, KB_NA, KB_NA,
+      106,    49,    26,    27,    28,    29,    30,    31,    32,    33,    34,    35, KB_NA,    41,    42,    38, KB_NA,    69,    70,    71,    79,    80,    81,    82,
+      107,    39, KB_NA,    16,    22,     4,    17, KB_NA,    19,    24,    20,     8,    14,    15,    43,    44,    45,    72,    73,    74,    91,    92,    93,    83,
+      108,    53, KB_NA,     0,    18,     3,     5, KB_NA,     6,     7,     9,    10,    11,    47,    48,    46,    36, KB_NA, KB_NA, KB_NA,    88,    89,    90, KB_NA,
+      109,    99,    96,    25,    23,     2,    21, KB_NA,     1, KB_NA,    13,    12,    50,    51,    52,   103, KB_NA, KB_NA,    78, KB_NA,    85,    86,    87,    84,
+      110,    98,   101,   100, KB_NA, KB_NA, KB_NA, KB_NA,    40, KB_NA, KB_NA, KB_NA, KB_NA,   104,   105,    97,   102,    76,    77,    75,    94, KB_NA,    95, KB_NA,
+    KB_NA, KB_NA, KB_NA,   116, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA,
+};
+
+static const KbLed g910_kbd_leds[] =
+{
+    { KEY_EN_A                  , 0x0001, 0x04 },
+    { KEY_EN_B                  , 0x0001, 0x05 },
+    { KEY_EN_C                  , 0x0001, 0x06 },
+    { KEY_EN_D                  , 0x0001, 0x07 },
+    { KEY_EN_E                  , 0x0001, 0x08 },
+    { KEY_EN_F                  , 0x0001, 0x09 },
+    { KEY_EN_G                  , 0x0001, 0x0A },
+    { KEY_EN_H                  , 0x0001, 0x0B },
+    { KEY_EN_I                  , 0x0001, 0x0C },
+    { KEY_EN_J                  , 0x0001, 0x0D },
+    { KEY_EN_K                  , 0x0001, 0x0E },
+    { KEY_EN_L                  , 0x0001, 0x0F },
+    { KEY_EN_M                  , 0x0001, 0x10 },
+    { KEY_EN_N                  , 0x0001, 0x11 },
+    { KEY_EN_O                  , 0x0001, 0x12 },
+    { KEY_EN_P                  , 0x0001, 0x13 },
+    { KEY_EN_Q                  , 0x0001, 0x14 },
+    { KEY_EN_R                  , 0x0001, 0x15 },
+    { KEY_EN_S                  , 0x0001, 0x16 },
+    { KEY_EN_T                  , 0x0001, 0x17 },
+    { KEY_EN_U                  , 0x0001, 0x18 },
+    { KEY_EN_V                  , 0x0001, 0x19 },
+    { KEY_EN_W                  , 0x0001, 0x1A },
+    { KEY_EN_X                  , 0x0001, 0x1B },
+    { KEY_EN_Y                  , 0x0001, 0x1C },
+    { KEY_EN_Z                  , 0x0001, 0x1D },
+    { KEY_EN_1                  , 0x0001, 0x1E },
+    { KEY_EN_2                  , 0x0001, 0x1F },
+    { KEY_EN_3                  , 0x0001, 0x20 },
+    { KEY_EN_4                  , 0x0001, 0x21 },
+    { KEY_EN_5                  , 0x0001, 0x22 },
+    { KEY_EN_6                  , 0x0001, 0x23 },
+    { KEY_EN_7                  , 0x0001, 0x24 },
+    { KEY_EN_8                  , 0x0001, 0x25 },
+    { KEY_EN_9                  , 0x0001, 0x26 },
+    { KEY_EN_0                  , 0x0001, 0x27 },
+    { KEY_EN_ANSI_ENTER         , 0x0001, 0x28 },
+    { KEY_EN_ESCAPE             , 0x0001, 0x29 },
+    { KEY_EN_BACKSPACE          , 0x0001, 0x2A },
+    { KEY_EN_TAB                , 0x0001, 0x2B },
+    { KEY_EN_SPACE              , 0x0001, 0x2C },
+    { KEY_EN_MINUS              , 0x0001, 0x2D },
+    { KEY_EN_EQUALS             , 0x0001, 0x2E },
+    { KEY_EN_LEFT_BRACKET       , 0x0001, 0x2F },
+    { KEY_EN_RIGHT_BRACKET      , 0x0001, 0x30 },
+    { KEY_EN_ANSI_BACK_SLASH    , 0x0001, 0x31 },
+    { KEY_EN_POUND              , 0x0001, 0x32 },
+    { KEY_EN_SEMICOLON          , 0x0001, 0x33 },
+    { KEY_EN_QUOTE              , 0x0001, 0x34 },
+    { KEY_EN_BACK_TICK          , 0x0001, 0x35 },
+    { KEY_EN_COMMA              , 0x0001, 0x36 },
+    { KEY_EN_PERIOD             , 0x0001, 0x37 },
+    { KEY_EN_FORWARD_SLASH      , 0x0001, 0x38 },
+    { KEY_EN_CAPS_LOCK          , 0x0001, 0x39 },
+    { KEY_EN_F1                 , 0x0001, 0x3A },
+    { KEY_EN_F2                 , 0x0001, 0x3B },
+    { KEY_EN_F3                 , 0x0001, 0x3C },
+    { KEY_EN_F4                 , 0x0001, 0x3D },
+    { KEY_EN_F5                 , 0x0001, 0x3E },
+    { KEY_EN_F6                 , 0x0001, 0x3F },
+    { KEY_EN_F7                 , 0x0001, 0x40 },
+    { KEY_EN_F8                 , 0x0001, 0x41 },
+    { KEY_EN_F9                 , 0x0001, 0x42 },
+    { KEY_EN_F10                , 0x0001, 0x43 },
+    { KEY_EN_F11                , 0x0001, 0x44 },
+    { KEY_EN_F12                , 0x0001, 0x45 },
+    { KEY_EN_PRINT_SCREEN       , 0x0001, 0x46 },
+    { KEY_EN_SCROLL_LOCK        , 0x0001, 0x47 },
+    { KEY_EN_PAUSE_BREAK        , 0x0001, 0x48 },
+    { KEY_EN_INSERT             , 0x0001, 0x49 },
+    { KEY_EN_HOME               , 0x0001, 0x4A },
+    { KEY_EN_PAGE_UP            , 0x0001, 0x4B },
+    { KEY_EN_DELETE             , 0x0001, 0x4C },
+    { KEY_EN_END                , 0x0001, 0x4D },
+    { KEY_EN_PAGE_DOWN          , 0x0001, 0x4E },
+    { KEY_EN_RIGHT_ARROW        , 0x0001, 0x4F },
+    { KEY_EN_LEFT_ARROW         , 0x0001, 0x50 },
+    { KEY_EN_DOWN_ARROW         , 0x0001, 0x51 },
+    { KEY_EN_UP_ARROW           , 0x0001, 0x52 },
+    { KEY_EN_NUMPAD_LOCK        , 0x0001, 0x53 },
+    { KEY_EN_NUMPAD_DIVIDE      , 0x0001, 0x54 },
+    { KEY_EN_NUMPAD_TIMES       , 0x0001, 0x55 },
+    { KEY_EN_NUMPAD_MINUS       , 0x0001, 0x56 },
+    { KEY_EN_NUMPAD_PLUS        , 0x0001, 0x57 },
+    { KEY_EN_NUMPAD_ENTER       , 0x0001, 0x58 },
+    { KEY_EN_NUMPAD_1           , 0x0001, 0x59 },
+    { KEY_EN_NUMPAD_2           , 0x0001, 0x5A },
+    { KEY_EN_NUMPAD_3           , 0x0001, 0x5B },
+    { KEY_EN_NUMPAD_4           , 0x0001, 0x5C },
+    { KEY_EN_NUMPAD_5           , 0x0001, 0x5D },
+    { KEY_EN_NUMPAD_6           , 0x0001, 0x5E },
+    { KEY_EN_NUMPAD_7           , 0x0001, 0x5F },
+    { KEY_EN_NUMPAD_8           , 0x0001, 0x60 },
+    { KEY_EN_NUMPAD_9           , 0x0001, 0x61 },
+    { KEY_EN_NUMPAD_0           , 0x0001, 0x62 },
+    { KEY_EN_NUMPAD_PERIOD      , 0x0001, 0x63 },
+    { KEY_EN_ISO_BACK_SLASH     , 0x0001, 0x64 },
+    { KEY_EN_MENU               , 0x0001, 0x65 },
+    { KEY_EN_LEFT_CONTROL       , 0x0001, 0xE0 },
+    { KEY_EN_LEFT_SHIFT         , 0x0001, 0xE1 },
+    { KEY_EN_LEFT_ALT           , 0x0001, 0xE2 },
+    { KEY_EN_LEFT_WINDOWS       , 0x0001, 0xE3 },
+    { KEY_EN_RIGHT_CONTROL      , 0x0001, 0xE4 },
+    { KEY_EN_RIGHT_SHIFT        , 0x0001, 0xE5 },
+    { KEY_EN_RIGHT_ALT          , 0x0001, 0xE6 },
+    { KEY_EN_RIGHT_WINDOWS      , 0x0001, 0xE7 },
+    { "Key: G1"                 , 0x0004, 0x01 },
+    { "Key: G2"                 , 0x0004, 0x02 },
+    { "Key: G3"                 , 0x0004, 0x03 },
+    { "Key: G4"                 , 0x0004, 0x04 },
+    { "Key: G5"                 , 0x0004, 0x05 },
+    { "Key: G6"                 , 0x0004, 0x06 },
+    { "Key: G7"                 , 0x0004, 0x07 },
+    { "Key: G8"                 , 0x0004, 0x08 },
+    { "Key: G9"                 , 0x0004, 0x09 },
+    { "Logo"                    , 0x0010, 0x01 },
+    { "Nameplate"               , 0x0010, 0x02 },
+};
+// G910: 117 leds, matrix 8x24
+
+static const unsigned int gpro_kbd_map[7 * 19] =
+{
+       89, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA, KB_NA,    93,    92, KB_NA, KB_NA,    91, KB_NA,    90,
+       37, KB_NA,    54,    55,    56,    57, KB_NA,    58,    59,    60,    61, KB_NA,    62,    63,    64,    65,    66,    67,    68,
+       49,    26,    27,    28,    29,    30,    31,    32,    33,    34,    35, KB_NA,    41,    42,    38, KB_NA,    69,    70,    71,
+       39, KB_NA,    16,    22,     4,    17, KB_NA,    19,    24,    20,     8,    14,    15,    43,    44,    45,    72,    73,    74,
+       53, KB_NA,     0,    18,     3,     5, KB_NA,     6,     7,     9,    10,    11,    47,    48,    46,    36, KB_NA, KB_NA, KB_NA,
+       82,    79,    25,    23,     2,    21, KB_NA,     1, KB_NA,    13,    12,    50,    51,    52,    86, KB_NA, KB_NA,    78, KB_NA,
+       81,    84,    83, KB_NA, KB_NA, KB_NA, KB_NA,    40, KB_NA, KB_NA, KB_NA, KB_NA,    87,    88,    80,    85,    76,    77,    75,
+};
+
+static const KbLed gpro_kbd_leds[] =
+{
+    { KEY_EN_A                  , 0x0001, 0x04 },
+    { KEY_EN_B                  , 0x0001, 0x05 },
+    { KEY_EN_C                  , 0x0001, 0x06 },
+    { KEY_EN_D                  , 0x0001, 0x07 },
+    { KEY_EN_E                  , 0x0001, 0x08 },
+    { KEY_EN_F                  , 0x0001, 0x09 },
+    { KEY_EN_G                  , 0x0001, 0x0A },
+    { KEY_EN_H                  , 0x0001, 0x0B },
+    { KEY_EN_I                  , 0x0001, 0x0C },
+    { KEY_EN_J                  , 0x0001, 0x0D },
+    { KEY_EN_K                  , 0x0001, 0x0E },
+    { KEY_EN_L                  , 0x0001, 0x0F },
+    { KEY_EN_M                  , 0x0001, 0x10 },
+    { KEY_EN_N                  , 0x0001, 0x11 },
+    { KEY_EN_O                  , 0x0001, 0x12 },
+    { KEY_EN_P                  , 0x0001, 0x13 },
+    { KEY_EN_Q                  , 0x0001, 0x14 },
+    { KEY_EN_R                  , 0x0001, 0x15 },
+    { KEY_EN_S                  , 0x0001, 0x16 },
+    { KEY_EN_T                  , 0x0001, 0x17 },
+    { KEY_EN_U                  , 0x0001, 0x18 },
+    { KEY_EN_V                  , 0x0001, 0x19 },
+    { KEY_EN_W                  , 0x0001, 0x1A },
+    { KEY_EN_X                  , 0x0001, 0x1B },
+    { KEY_EN_Y                  , 0x0001, 0x1C },
+    { KEY_EN_Z                  , 0x0001, 0x1D },
+    { KEY_EN_1                  , 0x0001, 0x1E },
+    { KEY_EN_2                  , 0x0001, 0x1F },
+    { KEY_EN_3                  , 0x0001, 0x20 },
+    { KEY_EN_4                  , 0x0001, 0x21 },
+    { KEY_EN_5                  , 0x0001, 0x22 },
+    { KEY_EN_6                  , 0x0001, 0x23 },
+    { KEY_EN_7                  , 0x0001, 0x24 },
+    { KEY_EN_8                  , 0x0001, 0x25 },
+    { KEY_EN_9                  , 0x0001, 0x26 },
+    { KEY_EN_0                  , 0x0001, 0x27 },
+    { KEY_EN_ANSI_ENTER         , 0x0001, 0x28 },
+    { KEY_EN_ESCAPE             , 0x0001, 0x29 },
+    { KEY_EN_BACKSPACE          , 0x0001, 0x2A },
+    { KEY_EN_TAB                , 0x0001, 0x2B },
+    { KEY_EN_SPACE              , 0x0001, 0x2C },
+    { KEY_EN_MINUS              , 0x0001, 0x2D },
+    { KEY_EN_EQUALS             , 0x0001, 0x2E },
+    { KEY_EN_LEFT_BRACKET       , 0x0001, 0x2F },
+    { KEY_EN_RIGHT_BRACKET      , 0x0001, 0x30 },
+    { KEY_EN_ANSI_BACK_SLASH    , 0x0001, 0x31 },
+    { KEY_EN_POUND              , 0x0001, 0x32 },
+    { KEY_EN_SEMICOLON          , 0x0001, 0x33 },
+    { KEY_EN_QUOTE              , 0x0001, 0x34 },
+    { KEY_EN_BACK_TICK          , 0x0001, 0x35 },
+    { KEY_EN_COMMA              , 0x0001, 0x36 },
+    { KEY_EN_PERIOD             , 0x0001, 0x37 },
+    { KEY_EN_FORWARD_SLASH      , 0x0001, 0x38 },
+    { KEY_EN_CAPS_LOCK          , 0x0001, 0x39 },
+    { KEY_EN_F1                 , 0x0001, 0x3A },
+    { KEY_EN_F2                 , 0x0001, 0x3B },
+    { KEY_EN_F3                 , 0x0001, 0x3C },
+    { KEY_EN_F4                 , 0x0001, 0x3D },
+    { KEY_EN_F5                 , 0x0001, 0x3E },
+    { KEY_EN_F6                 , 0x0001, 0x3F },
+    { KEY_EN_F7                 , 0x0001, 0x40 },
+    { KEY_EN_F8                 , 0x0001, 0x41 },
+    { KEY_EN_F9                 , 0x0001, 0x42 },
+    { KEY_EN_F10                , 0x0001, 0x43 },
+    { KEY_EN_F11                , 0x0001, 0x44 },
+    { KEY_EN_F12                , 0x0001, 0x45 },
+    { KEY_EN_PRINT_SCREEN       , 0x0001, 0x46 },
+    { KEY_EN_SCROLL_LOCK        , 0x0001, 0x47 },
+    { KEY_EN_PAUSE_BREAK        , 0x0001, 0x48 },
+    { KEY_EN_INSERT             , 0x0001, 0x49 },
+    { KEY_EN_HOME               , 0x0001, 0x4A },
+    { KEY_EN_PAGE_UP            , 0x0001, 0x4B },
+    { KEY_EN_DELETE             , 0x0001, 0x4C },
+    { KEY_EN_END                , 0x0001, 0x4D },
+    { KEY_EN_PAGE_DOWN          , 0x0001, 0x4E },
+    { KEY_EN_RIGHT_ARROW        , 0x0001, 0x4F },
+    { KEY_EN_LEFT_ARROW         , 0x0001, 0x50 },
+    { KEY_EN_DOWN_ARROW         , 0x0001, 0x51 },
+    { KEY_EN_UP_ARROW           , 0x0001, 0x52 },
+    { KEY_EN_ISO_BACK_SLASH     , 0x0001, 0x64 },
+    { KEY_EN_MENU               , 0x0001, 0x65 },
+    { KEY_EN_LEFT_CONTROL       , 0x0001, 0xE0 },
+    { KEY_EN_LEFT_SHIFT         , 0x0001, 0xE1 },
+    { KEY_EN_LEFT_ALT           , 0x0001, 0xE2 },
+    { KEY_EN_LEFT_WINDOWS       , 0x0001, 0xE3 },
+    { KEY_EN_RIGHT_CONTROL      , 0x0001, 0xE4 },
+    { KEY_EN_RIGHT_SHIFT        , 0x0001, 0xE5 },
+    { KEY_EN_RIGHT_ALT          , 0x0001, 0xE6 },
+    { KEY_EN_RIGHT_FUNCTION     , 0x0001, 0xE7 },
+    { "Logo"                    , 0x0010, 0x01 },
+    { "Lighting"                , 0x0040, 0x01 },
+    { "Game Mode"               , 0x0040, 0x02 },
+    { "Caps Lock Indicator"     , 0x0040, 0x03 },
+    { "Scroll Lock Indicator"   , 0x0040, 0x04 },
+};
+// GProKeyboard: 94 leds, matrix 7x19
+
+struct KeyboardLayout
+{
+    unsigned short      pid;
+    unsigned int        rows;
+    unsigned int        cols;
+    unsigned int        led_count;
+    const unsigned int* map;
+    const KbLed*        leds;
+};
+
+/*---------------------------------------------------------*\
+| Matched on the firmware-reported PID (caps.pid_wired /    |
+| pid_wireless), so it is OS-independent and unaffected by  |
+| the Linux hid-logitech-dj virtual PIDs. G610/G512 share   |
+| the G810 layout; each model lists all of its PIDs.        |
+\*---------------------------------------------------------*/
+static const KeyboardLayout known_keyboard_layouts[] =
+{
+    { 0xC331, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G810           */
+    { 0xC337, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G810           */
+    { 0xC333, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G610           */
+    { 0xC338, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G610           */
+    { 0xC342, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G512           */
+    { 0xC33C, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G512 RGB       */
+    { 0xC32B, 8, 24, 117, g910_kbd_map, g910_kbd_leds },    /* G910 Orion Spark*/
+    { 0xC335, 8, 24, 117, g910_kbd_map, g910_kbd_leds },    /* G910           */
+    { 0xC339, 7, 19,  94, gpro_kbd_map, gpro_kbd_leds },    /* G Pro          */
+    { 0, 0, 0, 0, nullptr, nullptr }
+};
+
+static const KeyboardLayout* FindKeyboardLayout(unsigned short pid_wired, unsigned short pid_wireless)
+{
+    for(const KeyboardLayout* kl = known_keyboard_layouts; kl->pid != 0; kl++)
+    {
+        if(kl->pid == pid_wired || kl->pid == pid_wireless)
+        {
+            return kl;
+        }
+    }
+
+    return nullptr;
+}
+
 RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Controller* controller_ptr)
 {
     controller = controller_ptr;
@@ -515,10 +1146,23 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
     }
 
     /*----------------------------------------------------------*\
+    | Direct mode: per-key control via 0x8080 (separate feature) |
+    \*----------------------------------------------------------*/
+    if(PerKey8080Capable())
+    {
+        mode Direct;
+        Direct.name       = "Direct";
+        Direct.value      = 0;
+        Direct.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
+        Direct.color_mode = MODE_COLORS_PER_LED;
+        modes.push_back(Direct);
+    }
+
+    /*----------------------------------------------------------*\
     | Direct mode: zone-only devices (G560, G810 family). One    |
     | LED per cluster; colors ride per-zone Static writes.       |
     \*----------------------------------------------------------*/
-    if(caps.has_zone_effects && !caps.has_perkey
+    if(caps.has_zone_effects && !caps.has_perkey && !PerKey8080Capable()
        && !caps.is_headset_rgb_hostmode)
     {
         mode Direct;
@@ -1022,9 +1666,14 @@ void RGBController_LogitechHIDPP20::SetupZones()
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
 
     led_to_zone_id.clear();
+    led_to_keytype_keyid_8080.clear();
     sent_colors.clear();
 
-    if(caps.has_perkey)
+    if(PerKey8080Capable())
+    {
+        SetupZones8080();
+    }
+    else if(caps.has_perkey)
     {
         if(caps.device_type == LOGITECH_DEVICE_TYPE_KEYBOARD)
         {
@@ -1038,6 +1687,18 @@ void RGBController_LogitechHIDPP20::SetupZones()
             hidpp20_derive_keyboard_layout(caps, kb_size, kb_layout);
 
             KeyboardLayoutManager klm(kb_layout, kb_size);
+
+            /*--------------------------------------------------*\
+            | Apply any per-board layout edit (e.g. a top strip  |
+            | of media/logo keys above the F-row). KLM inserts   |
+            | the keys and re-derives dimensions, so the matrix  |
+            | build below needs no change.                       |
+            \*--------------------------------------------------*/
+            key_set kb_layout_edit = FindKbLayoutEdit(caps.pid_wired, caps.pid_wireless);
+            if(!kb_layout_edit.empty())
+            {
+                klm.ChangeKeys(kb_layout_edit);
+            }
 
             zone perkey_zone;
             perkey_zone.name       = ZONE_EN_KEYBOARD;
@@ -1100,7 +1761,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
             | physical LEDs behind them.                    |
             \*---------------------------------------------*/
             std::vector<std::pair<uint16_t, std::string>> extras;
-            for(uint16_t zid : caps.perkey_zone_ids)
+            for(uint16_t zid : (kb_layout_edit.empty() ? caps.perkey_zone_ids : std::vector<uint16_t>()))
             {
                 if(klm_claimed_zones.count(zid) != 0)
                 {
@@ -1288,6 +1949,265 @@ void RGBController_LogitechHIDPP20::SetupZones()
     SetupColors();
 }
 
+/*---------------------------------------------------------*\
+| Feature 0x8080 (Per Key Lighting) zone setup.             |
+|                                                           |
+| Fed entirely by the runtime enumeration in                |
+| DiscoverPerKey8080(): caps.perkey_8080_types holds the    |
+| confirmed keyTypes and their live keyIds. Nothing about   |
+| the key set is hardcoded.                                 |
+|                                                           |
+| For a keyboard we build the KeyboardLayoutManager matrix  |
+| and resolve each matrix key to a wire (keyType, keyId) by |
+| its standard HID keyboard usage code. The "keyboard"      |
+| keyType is identified as the enumerated keyType whose     |
+| keyIds best match the standard HID keyboard page — not by |
+| a hardcoded keyType value. Every enumerated (keyType,     |
+| keyId) the matrix doesn't claim is surfaced in an Extras  |
+| zone (logo, media, G-keys, indicators), named by the HID  |
+| usage where standard, generically otherwise.              |
+\*---------------------------------------------------------*/
+bool RGBController_LogitechHIDPP20::PerKey8080Capable() const
+{
+    const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
+
+    /*-----------------------------------------------------*\
+    | 0x8080 per-key is usable if fn2 enumeration confirmed |
+    | keyTypes, OR the device is a known keyboard model with|
+    | a ported layout that supplies keyType/keyId itself    |
+    | (so it works even when fn2 reads are unavailable).    |
+    \*-----------------------------------------------------*/
+    return caps.has_perkey_8080
+        || (caps.device_type == LOGITECH_DEVICE_TYPE_KEYBOARD
+         && caps.idx_perkey_8080 != 0
+         && FindKeyboardLayout(caps.pid_wired, caps.pid_wireless) != nullptr);
+}
+
+void RGBController_LogitechHIDPP20::SetupZones8080()
+{
+    const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
+
+    /*-----------------------------------------------------*\
+    | Known model: use the ported per-model layout (the     |
+    | legacy G810/G910/G Pro matrix positions + names +     |
+    | keyType/keyId). The device cannot report key geometry,|
+    | and this also supplies the wire addressing directly,  |
+    | so per-key works even if the firmware's fn2 reads are |
+    | unavailable. Unknown 0x8080 devices fall through to   |
+    | the enumeration-driven KLM + Extras build below.      |
+    \*-----------------------------------------------------*/
+    const KeyboardLayout* kbl = FindKeyboardLayout(caps.pid_wired, caps.pid_wireless);
+
+    if(kbl != nullptr)
+    {
+        zone kb_zone;
+        kb_zone.name       = ZONE_EN_KEYBOARD;
+        kb_zone.type       = ZONE_TYPE_MATRIX;
+        kb_zone.leds_min   = kbl->led_count;
+        kb_zone.leds_max   = kbl->led_count;
+        kb_zone.leds_count = kbl->led_count;
+
+        kb_zone.matrix_map.Set(kbl->rows, kbl->cols, (unsigned int*)kbl->map);
+        zones.push_back(kb_zone);
+
+        for(unsigned int i = 0; i < kbl->led_count; i++)
+        {
+            led new_led;
+            new_led.name  = kbl->leds[i].name;
+            new_led.value = ((uint32_t)kbl->leds[i].key_type << 8) | kbl->leds[i].key_id;
+            leds.push_back(new_led);
+            led_to_keytype_keyid_8080.emplace_back(kbl->leds[i].key_type, kbl->leds[i].key_id);
+        }
+
+        LOG_DEBUG("[%s] 0x8080 using ported layout for PID 0x%04X: %u LEDs, %ux%u matrix",
+                  caps.device_name.c_str(), kbl->pid,
+                  kbl->led_count, kbl->rows, kbl->cols);
+        return;
+    }
+
+    /*-----------------------------------------------------*\
+    | Identify the keyboard keyType: the enumerated keyType |
+    | whose keyIds overlap the standard HID keyboard page   |
+    | the most. Ties / no keyboard device -> none.          |
+    \*-----------------------------------------------------*/
+    int      kb_type_index   = -1;
+    size_t   kb_best_overlap = 0;
+
+    if(caps.device_type == LOGITECH_DEVICE_TYPE_KEYBOARD)
+    {
+        for(size_t t = 0; t < caps.perkey_8080_types.size(); t++)
+        {
+            size_t overlap = 0;
+
+            for(uint8_t key_id : caps.perkey_8080_types[t].key_ids)
+            {
+                if(hidpp20_key_name_for_usage(key_id) != nullptr)
+                {
+                    overlap++;
+                }
+            }
+
+            if(overlap > kb_best_overlap)
+            {
+                kb_best_overlap = overlap;
+                kb_type_index   = (int)t;
+            }
+        }
+    }
+
+    /*-----------------------------------------------------*\
+    | Track which (keyType, keyId) pairs the matrix claims  |
+    | so the Extras zone can pick up everything else.       |
+    \*-----------------------------------------------------*/
+    std::set<uint32_t> claimed;        /* (keyType << 8) | keyId */
+
+    size_t matrix_total  = 0;          /* KLM keys in the matrix       */
+    size_t matrix_mapped = 0;          /* matrix keys with a live keyId */
+
+    /*-----------------------------------------------------*\
+    | Keyboard matrix (when a keyboard keyType was found).  |
+    \*-----------------------------------------------------*/
+    if(kb_type_index >= 0)
+    {
+        const HIDPP20PerKey8080Type& kb_type = caps.perkey_8080_types[kb_type_index];
+
+        std::set<uint8_t> kb_key_ids(kb_type.key_ids.begin(), kb_type.key_ids.end());
+
+        KEYBOARD_SIZE   kb_size;
+        KEYBOARD_LAYOUT kb_layout;
+        hidpp20_derive_keyboard_layout(caps, kb_size, kb_layout);
+
+        KeyboardLayoutManager klm(kb_layout, kb_size);
+
+        zone perkey_zone;
+        perkey_zone.name       = ZONE_EN_KEYBOARD;
+        perkey_zone.type       = ZONE_TYPE_MATRIX;
+        perkey_zone.leds_min   = klm.GetKeyCount();
+        perkey_zone.leds_max   = klm.GetKeyCount();
+        perkey_zone.leds_count = klm.GetKeyCount();
+
+        perkey_zone.matrix_map = klm.GetKeyMap(KEYBOARD_MAP_FILL_TYPE_COUNT,
+                                               (uint8_t)klm.GetRowCount(),
+                                               (uint8_t)klm.GetColumnCount());
+        zones.push_back(perkey_zone);
+
+        matrix_total = klm.GetKeyCount();
+
+        for(unsigned int i = 0; i < klm.GetKeyCount(); i++)
+        {
+            std::string key_name = klm.GetKeyNameAt(i);
+
+            led new_led;
+            new_led.name = key_name;
+
+            uint16_t key_type = 0;
+            uint8_t  key_id   = 0;
+
+            /*-----------------------------------------*\
+            | Resolve the key's standard HID usage code |
+            | and keep it only if the device enumerated |
+            | that keyId on the keyboard keyType.       |
+            \*-----------------------------------------*/
+            std::map<std::string, unsigned int>::const_iterator it = hidpp20_key_name_to_usage.find(key_name);
+
+            if(it != hidpp20_key_name_to_usage.end()
+            && kb_key_ids.count((uint8_t)it->second) != 0)
+            {
+                key_type = kb_type.key_type;
+                key_id   = (uint8_t)it->second;
+                claimed.insert(((uint32_t)key_type << 8) | key_id);
+                matrix_mapped++;
+            }
+
+            new_led.value = ((uint32_t)key_type << 8) | key_id;
+            leds.push_back(new_led);
+            led_to_keytype_keyid_8080.emplace_back(key_type, key_id);
+        }
+    }
+
+    /*-----------------------------------------------------*\
+    | Extras: every enumerated (keyType, keyId) the matrix  |
+    | did not claim. Named by HID usage where the keyId is a|
+    | standard keyboard code, generically otherwise.        |
+    \*-----------------------------------------------------*/
+    std::vector<std::pair<uint16_t, uint8_t>> extras;
+
+    for(size_t t = 0; t < caps.perkey_8080_types.size(); t++)
+    {
+        uint16_t key_type = caps.perkey_8080_types[t].key_type;
+
+        for(uint8_t key_id : caps.perkey_8080_types[t].key_ids)
+        {
+            uint32_t pair_key = ((uint32_t)key_type << 8) | key_id;
+
+            if(claimed.count(pair_key) != 0)
+            {
+                continue;
+            }
+
+            extras.emplace_back(key_type, key_id);
+        }
+    }
+
+    if(!extras.empty())
+    {
+        zone extras_zone;
+        extras_zone.name       = "Extras";
+        extras_zone.type       = ZONE_TYPE_LINEAR;
+        extras_zone.leds_min   = (unsigned int)extras.size();
+        extras_zone.leds_max   = (unsigned int)extras.size();
+        extras_zone.leds_count = (unsigned int)extras.size();
+        extras_zone.matrix_map.Reset();
+        zones.push_back(extras_zone);
+
+        for(size_t i = 0; i < extras.size(); i++)
+        {
+            uint16_t    key_type = extras[i].first;
+            uint8_t     key_id   = extras[i].second;
+            const char* std_name = hidpp20_key_name_for_usage(key_id);
+
+            led new_led;
+
+            if(std_name != nullptr)
+            {
+                new_led.name = std_name;
+            }
+            else
+            {
+                char label[32];
+                snprintf(label, sizeof(label), "Zone 0x%04X Key 0x%02X",
+                         key_type, key_id);
+                new_led.name = label;
+            }
+
+            new_led.value = ((uint32_t)key_type << 8) | key_id;
+            leds.push_back(new_led);
+            led_to_keytype_keyid_8080.emplace_back(key_type, key_id);
+        }
+    }
+
+    /*-----------------------------------------------------*\
+    | One-shot summary of how the enumeration mapped onto   |
+    | the UI. If the structure dump looked right but nothing|
+    | lights, this line localises the break: no keyboard    |
+    | keyType, zero matrix keys mapped, or everything in    |
+    | Extras all point at distinct faults.                  |
+    \*-----------------------------------------------------*/
+    if(kb_type_index >= 0)
+    {
+        LOG_DEBUG("[LogitechHID++2.0 %s] 0x8080 zones: keyboard keyType 0x%04X, "
+                  "%zu/%zu matrix keys mapped, %zu extra LED(s)",
+                  name.c_str(), caps.perkey_8080_types[kb_type_index].key_type,
+                  matrix_mapped, matrix_total, extras.size());
+    }
+    else
+    {
+        LOG_DEBUG("[LogitechHID++2.0 %s] 0x8080 zones: no keyboard keyType "
+                  "identified, %zu extra LED(s) only",
+                  name.c_str(), extras.size());
+    }
+}
+
 void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 {
     /*-----------------------------------------------------*\
@@ -1312,7 +2232,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
     {
         const HIDPP20DeviceCapabilities& caps_pre = controller->GetCapabilities();
 
-        if(caps_pre.has_perkey && !caps_pre.is_headset_rgb_hostmode &&
+        if(caps_pre.has_perkey && !caps_pre.is_headset_rgb_hostmode && !PerKey8080Capable() &&
            (unsigned int)active_mode < modes.size() &&
            modes[active_mode].color_mode == MODE_COLORS_PER_LED &&
            controller->HasPerKeyFrameSender())
@@ -1381,6 +2301,69 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         return;
     }
 
+    /*----------------------------------------------------------*\
+    | Feature 0x8080 (Per Key Lighting). Full repaint grouped    |
+    | by keyType, then one FlushLEDS. led_to_keytype_keyid_8080  |
+    | (built in SetupZones8080) maps each LED to its wire        |
+    | (keyType, keyId).                                          |
+    \*----------------------------------------------------------*/
+    if(PerKey8080Capable() && (unsigned int)active_mode < modes.size() &&
+       modes[active_mode].color_mode == MODE_COLORS_PER_LED)
+    {
+        std::vector<RGBColor> snapshot(colors.begin(), colors.end());
+
+        int brightness = controller->GetDimBrightness();
+
+        /*------------------------------------------------------*\
+        | Group painted LEDs by keyType, preserving keyType      |
+        | order of first appearance. Skip unaddressable LEDs     |
+        | (keyType 0 + keyId 0 — present in the matrix but not   |
+        | enumerated on the device).                             |
+        \*------------------------------------------------------*/
+        std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>> by_type;
+        std::map<uint16_t, size_t> type_slot;
+
+        for(size_t i = 0; i < snapshot.size() && i < led_to_keytype_keyid_8080.size(); i++)
+        {
+            uint16_t key_type = led_to_keytype_keyid_8080[i].first;
+            uint8_t  key_id   = led_to_keytype_keyid_8080[i].second;
+
+            if(key_type == 0 && key_id == 0)
+            {
+                continue;
+            }
+
+            RGBColor color = snapshot[i];
+
+            if(brightness < 100)
+            {
+                uint8_t r = RGBGetRValue(color) * brightness / 100;
+                uint8_t g = RGBGetGValue(color) * brightness / 100;
+                uint8_t b = RGBGetBValue(color) * brightness / 100;
+                color = ToRGBColor(r, g, b);
+            }
+
+            std::map<uint16_t, size_t>::iterator slot = type_slot.find(key_type);
+
+            if(slot == type_slot.end())
+            {
+                type_slot[key_type] = by_type.size();
+                by_type.emplace_back(key_type, std::vector<std::pair<uint8_t, RGBColor>>());
+                slot = type_slot.find(key_type);
+            }
+
+            by_type[slot->second].second.emplace_back(key_id, color);
+        }
+
+        if(!by_type.empty())
+        {
+            controller->SetPerKey8080(by_type);
+            controller->PerKeyCommit8080();
+        }
+
+        return;
+    }
+
     if(caps.has_perkey && (unsigned int)active_mode < modes.size() &&
        modes[active_mode].color_mode == MODE_COLORS_PER_LED)
     {
@@ -1397,7 +2380,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
     | one LED per cluster. Re-issue the active effect on each  |
     | changed zone with that LED's color; Direct rides Static. |
     \*--------------------------------------------------------*/
-    if(caps.has_zone_effects && !caps.has_perkey &&
+    if(caps.has_zone_effects && !caps.has_perkey && !PerKey8080Capable() &&
        (unsigned int)active_mode < modes.size() &&
        modes[active_mode].color_mode == MODE_COLORS_PER_LED)
     {
@@ -2014,13 +2997,56 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
     sent_colors.clear();
 
-    /*-----------------------------------------------------*\
-    | Per-key devices: single-color non-animated modes      |
-    | (Off, Static) go through the per-key path so LEDs     |
-    | track the mode color; animated modes (HAS_SPEED)      |
-    | fall through to zone effects, which render fine       |
-    | alongside per-key on the devices we have data for.    |
-    \*-----------------------------------------------------*/
+    /*----------------------------------------------------------*\
+    | On per-key devices, single-color non-animated modes (Off,  |
+    | Static) are applied through the per-key path so the LEDs   |
+    | track the mode color cleanly. Animated effects (anything   |
+    | with HAS_SPEED — Breathing, Cycle, Wave, Ripple) fall      |
+    | through to the zone-effect path below; in practice zone    |
+    | effects render correctly alongside per-key on the devices  |
+    | we have data for.                                          |
+    \*----------------------------------------------------------*/
+    /*----------------------------------------------------------*\
+    | Feature 0x8080: Direct is handled above and Off blacks     |
+    | every enumerated key via the per-key path. Any other mode  |
+    | is a 0x8070/0x8071 zone effect (Static/Cycle/Breathing/..) |
+    | and falls through to the zone-effect path below. Those     |
+    | modes only exist when the device advertises a zone-effect  |
+    | feature, so there is nothing to fall through to otherwise. |
+    \*----------------------------------------------------------*/
+    if(PerKey8080Capable())
+    {
+        if(current.value == 0xFF)
+        {
+            std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>> by_type;
+
+            for(size_t t = 0; t < caps.perkey_8080_types.size(); t++)
+            {
+                std::vector<std::pair<uint8_t, RGBColor>> keys;
+
+                for(uint8_t key_id : caps.perkey_8080_types[t].key_ids)
+                {
+                    keys.emplace_back(key_id, ToRGBColor(0, 0, 0));
+                }
+
+                by_type.emplace_back(caps.perkey_8080_types[t].key_type, keys);
+            }
+
+            if(!by_type.empty())
+            {
+                controller->SetPerKey8080(by_type);
+                controller->PerKeyCommit8080();
+            }
+
+            return;
+        }
+
+        /*------------------------------------------------------*\
+        | Any other mode is a zone effect — fall through to the  |
+        | SetZoneEffect path below.                              |
+        \*------------------------------------------------------*/
+    }
+
     if(caps.has_perkey)
     {
         /*------------------------------------------------------*\
