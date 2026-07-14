@@ -94,6 +94,7 @@ void LogitechHIDPP20IdleSettings::load()
     {
         configured      = false;
         force_host_mode = false;
+        show_unmapped   = false;
         on_battery      = LogitechHIDPP20IdleProfile{};
         plugged_in      = LogitechHIDPP20IdleProfile{};
         return;
@@ -103,6 +104,9 @@ void LogitechHIDPP20IdleSettings::load()
 
     force_host_mode = settings.contains("force_host_mode")
                     ? (bool)settings["force_host_mode"] : false;
+
+    show_unmapped   = settings.contains("show_unmapped_leds")
+                    ? (bool)settings["show_unmapped_leds"] : false;
 
     if(settings.contains("on_battery"))
     {
@@ -129,7 +133,8 @@ void LogitechHIDPP20IdleSettings::save()
 
     settings["on_battery"]      = ProfileToJson(on_battery);
     settings["plugged_in"]      = ProfileToJson(plugged_in);
-    settings["force_host_mode"] = force_host_mode;
+    settings["force_host_mode"]    = force_host_mode;
+    settings["show_unmapped_leds"] = show_unmapped;
 
     SettingsManager* mgr = ResourceManager::get()->GetSettingsManager();
     mgr->SetSettings(SETTINGS_KEY, settings);
@@ -142,6 +147,12 @@ void LogitechHIDPP20IdleSettings::setForceHostMode(bool v)
 {
     force_host_mode = v;
     configured      = true;
+}
+
+void LogitechHIDPP20IdleSettings::setShowUnmapped(bool v)
+{
+    show_unmapped = v;
+    configured    = true;
 }
 
 void LogitechHIDPP20IdleSettings::setOnBattery(const LogitechHIDPP20IdleProfile& p)
