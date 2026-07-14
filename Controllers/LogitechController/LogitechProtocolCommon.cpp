@@ -116,12 +116,12 @@ int getWirelessDevice(usages device_usages, uint16_t pid, wireless_map *wireless
                 {
                     wireless_devices->emplace(wireless_PID, devices.device_index);
 
-                    /*-----------------------------------------------------------------*\
-                    | data[0] bit 0x40 of the connection notification is the link flag:  |
-                    |    set means the device is paired but not currently linked (off /  |
-                    |    asleep). Record online state so callers can tell a sleeping     |
-                    |    device apart from an absent slot.                               |
-                    \*-----------------------------------------------------------------*/
+                    /*----------------------------------------------------------------*\
+                    | data[0] bit 0x40 of the connection notification is the link flag:|
+                    |    set means the device is paired but not currently linked (off /|
+                    |    asleep). Record online state so callers can tell a sleeping   |
+                    |    device apart from an absent slot.                             |
+                    \*----------------------------------------------------------------*/
                     if(online_out)
                     {
                         online_out->emplace(devices.device_index, !(devices.data[0] & 0x40));
@@ -149,12 +149,12 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
 
     hid_device* dev_use1 = find_usage->second;
 
-    /*-----------------------------------------------------------------*\
-    | GET_LONG_REGISTER 0xB5 (receiver info), sub 0x40 + N - 1 =        |
-    | device name: the codename the receiver stores for the paired      |
-    | device. Answered by the receiver itself, so it works even when     |
-    | the device is asleep.                                             |
-    \*-----------------------------------------------------------------*/
+    /*-------------------------------------------------------------*\
+    | GET_LONG_REGISTER 0xB5 (receiver info), sub 0x40 + N - 1 =    |
+    | device name: the codename the receiver stores for the paired  |
+    | device. Answered by the receiver itself, so it works even when|
+    | the device is asleep.                                         |
+    \*-------------------------------------------------------------*/
     shortFAPrequest get_name;
     get_name.init(LOGITECH_RECEIVER_DEVICE_INDEX, LOGITECH_GET_LONG_REGISTER_REQUEST);
     get_name.feature_command = 0xB5;
@@ -162,10 +162,10 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
 
     hid_write(dev_use1, get_name.buffer, get_name.size());
 
-    /*-----------------------------------------------------------------*\
-    | Read until the matching response; skip unrelated frames (link     |
-    | notifications etc.) up to a small budget.                          |
-    \*-----------------------------------------------------------------*/
+    /*------------------------------------------------------------*\
+    | Read until the matching response; skip unrelated frames (link|
+    | notifications etc.) up to a small budget.                    |
+    \*------------------------------------------------------------*/
     for(int reads = 0; reads < 8; reads++)
     {
         blankFAPmessage response;
@@ -204,10 +204,10 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
             name.pop_back();
         }
 
-        /*-----------------------------------------------------------------*\
-        | Reject a garbled read: right length, junk bytes. Callers treat an  |
-        | empty return as "no pairing name".                                 |
-        \*-----------------------------------------------------------------*/
+        /*----------------------------------------------------------------*\
+        | Reject a garbled read: right length, junk bytes. Callers treat an|
+        | empty return as "no pairing name".                               |
+        \*----------------------------------------------------------------*/
         for(unsigned char c : name)
         {
             if(c < 0x20 || c > 0x7E)
@@ -223,20 +223,14 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
     return "";
 }
 
-/*---------------------------------------------------------------------*\
-| Receiver-stored serial for a paired slot.                             |
-|                                                                       |
-| GET_LONG_REGISTER 0xB5 (receiver info), sub 0x30 + N - 1 = extended   |
-| pairing info. Bytes 1..4 are the device's serial, which is the same   |
-| value the device itself reports as its unit id over HID++ 2.0.        |
-|                                                                       |
-| The receiver answers this out of its own pairing registers, so it     |
-| works while the device is asleep, switched off, plugged in over USB   |
-| with its radio muted, or talking to another host. That is what makes  |
-| it usable as a device identity: it does not require the device to be  |
-| reachable, and it is the same string whichever link we later meet the |
-| device on.                                                            |
-\*---------------------------------------------------------------------*/
+/*----------------------------------------------------------*\
+| Receiver-stored serial for a paired slot: GET_LONG_REGISTER|
+| 0xB5 sub 0x30+N-1 (extended pairing info), bytes 1..4 — the|
+| same value the device reports as its HID++ 2.0 unit id.    |
+| Answered from the receiver's own registers, so it works    |
+| while the device is asleep, off, or away on its cable: a   |
+| device identity that needs no reachable device.            |
+\*----------------------------------------------------------*/
 std::string getWirelessDeviceSerial(usages device_usages, uint8_t device_index)
 {
     usages::iterator find_usage = device_usages.find(1);
@@ -283,10 +277,10 @@ std::string getWirelessDeviceSerial(usages device_usages, uint8_t device_index)
 
         LOG_DEBUG("Pairing serial reply idx=%u serial=%s", device_index, serial_str.c_str());
 
-        /*-----------------------------------------------------------------*\
-        | An all-zero serial is the receiver saying it has none. Useless as  |
-        | an identity — callers must not treat it as one.                    |
-        \*-----------------------------------------------------------------*/
+        /*----------------------------------------------------------------*\
+        | An all-zero serial is the receiver saying it has none. Useless as|
+        | an identity — callers must not treat it as one.                  |
+        \*----------------------------------------------------------------*/
         if(serial_str == "00000000")
         {
             return "";

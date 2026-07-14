@@ -51,10 +51,10 @@
 #define HIDPP20_FEAT_UNIFIED_BATTERY          0x1004
 #define HIDPP20_FEAT_WIRELESS_STATUS          0x1D4B
 
-/*-----------------------------------------------------*\
-| Placeholder device names. Centralized so the set      |
-| sites and the is-placeholder test can't drift.        |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Placeholder device names. Centralized so the set          |
+| sites and the is-placeholder test can't drift.            |
+\*---------------------------------------------------------*/
 #define HIDPP20_NAME_PLACEHOLDER_STD          "Logitech HID++ Device"
 #define HIDPP20_NAME_PLACEHOLDER_CENTURION    "Logitech Centurion Device"
 
@@ -326,16 +326,12 @@ struct HIDPP20RawMessage
     int     result;
 };
 
-/*------------------------------------------------------*\
-| One pipelined per-key write awaiting its ACK. The ACK  |
-| itself names no packet, but its payload echoes the     |
-| request — fn1 echoes the zone IDs positionally (0xFF   |
-| = zone rejected), other functions echo the request     |
-| bytes — so the full request is kept for the echo       |
-| compare. Host-side work is free next to a device       |
-| round trip; spending it here is what lets the wire     |
-| stay pipelined.                                        |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| One pipelined write awaiting its ACK. The ACK names no    |
+| packet, but its payload echoes the request (fn1: zone     |
+| IDs positionally, 0xFF = rejected), so the full request   |
+| is kept for the echo compare.                             |
+\*---------------------------------------------------------*/
 struct PerKeyPacket
 {
     uint8_t              function;      // FN_8081_* (high nibble carries the type)
@@ -345,18 +341,14 @@ struct PerKeyPacket
     bool                 acked;
 };
 
-/*-----------------------------------------------------*\
-| Result of a per-key frame commit. Writes pipeline     |
-| back-to-back; PerKeyFrameEnd attributes each ACK to   |
-| its packet by payload echo, falling back to per-      |
-| function count matching (that group then commits      |
-| all-or-nothing) when an echo format is unknown. The   |
-| caller uses these to update its delta-tracking state: |
-|   - frame_end_acked: did the FrameEnd packet ACK?     |
-|   - acked_zones:    zones whose packet (and, on fn1,  |
-|                     whose echoed zone entry) ACKed    |
-|   - attempted_zones: every zone written this frame    |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Result of a frame commit. ACKs are attributed to packets  |
+| by payload echo, falling back to per-function count       |
+| matching (that group commits all-or-nothing).             |
+|  frame_end_acked: did the FrameEnd packet ACK             |
+|  acked_zones:     zones proven committed                  |
+|  attempted_zones: every zone written this frame           |
+\*---------------------------------------------------------*/
 struct PerKeyFrameResult
 {
     bool                 frame_end_acked;
@@ -364,24 +356,14 @@ struct PerKeyFrameResult
     std::vector<uint8_t> attempted_zones;
 };
 
-/*-------------------------------------------------------*\
-| Retry policy for SendAcked.                             |
-|                                                         |
-| Controls the send/read/retry loop for a single HID++    |
-| request. Two canned policies cover all use cases:       |
-|                                                         |
-|   Reliable:  probe/discovery/set/get (~6s worst case)   |
-|   Probe:     is-this-HID++ checks    (~500ms worst)     |
-|                                                         |
-| Per-key frame traffic does not come through here — it   |
-| is pipelined and settled per frame by PerKeyFrameEnd.   |
-|                                                         |
-| backoff_ms[i] is the delay applied BEFORE the i-th      |
-| attempt. backoff_ms[0] is normally 0 (no delay before   |
-| the first send). The schedule mirrors the firmware's    |
-| own event burst pattern (63→125→250→500→1000→2000ms,    |
-| "catch at least one of N").                             |
-\*-------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Retry policy for one SendAcked request. Two canned        |
+| policies: Reliable (probe/discovery/set/get, ~6s worst)   |
+| and Probe (is-this-HID++ checks, ~500ms). Per-key frames  |
+| do not come through here. backoff_ms[i] is the delay      |
+| BEFORE attempt i (first = 0); the schedule mirrors the    |
+| firmware's own burst pattern (63→2000ms).                 |
+\*---------------------------------------------------------*/
 struct HIDPP20RetryPolicy
 {
     const uint16_t* backoff_ms;     // schedule[i] = delay before attempt i
@@ -412,51 +394,34 @@ static constexpr uint16_t HIDPP20_BACKOFF_PROBE[] =
 static constexpr uint16_t HIDPP20_RECLAIM_BACKOFF_MS[] =
     { 0, 20, 40, 80, 160, 320 };
 
-/*------------------------------------------------------*\
-| FrameEnd BUSY poll interval. BUSY (0x08) on FrameEnd   |
-| is not a failure — it is the device's backpressure:    |
-| the firmware meters frame commits, and the not-ready   |
-| window scales with how many keys the frame carried.    |
-| Poll patiently until it says ready; the wait IS the    |
-| frame cadence, and the sender's coalescing means the   |
-| next frame sent once it clears is the newest one.      |
-|                                                        |
-| NEAR variant: when a predicted sleep already covered   |
-| most of the window, any BUSY means ready is imminent — |
-| poll tight so the miss costs a few ms, not a poll      |
-| period.                                                |
-|                                                        |
-| Probe: every PROBE_INTERVAL predicted frames, sleep    |
-| PROBE_STEP_MS short on purpose to test whether the     |
-| device got faster. A clean accept adopts the shorter   |
-| window; a BUSY was expected and teaches nothing new.   |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| FrameEnd BUSY (0x08) is backpressure, not failure: the    |
+| not-ready window scales with keys written. Poll until     |
+| ready — the wait is the frame cadence, and coalescing     |
+| means the next frame sent is the newest one.              |
+| NEAR: after a predicted sleep any BUSY means ready is     |
+| imminent — poll tight.                                    |
+| Probe: every PROBE_INTERVAL frames sleep PROBE_STEP_MS    |
+| short to test whether the device got faster; a clean      |
+| accept adopts the shorter window.                         |
+\*---------------------------------------------------------*/
 static constexpr uint16_t HIDPP20_FRAME_END_BUSY_POLL_MS      = 10;
 static constexpr uint16_t HIDPP20_FRAME_END_BUSY_POLL_NEAR_MS = 3;
 static constexpr uint16_t HIDPP20_FE_PROBE_STEP_MS            = 5;
 static constexpr uint8_t  HIDPP20_FE_PROBE_INTERVAL           = 32;
 
-/*------------------------------------------------------*\
-| Per-key write flow control. The firmware generates     |
-| ACKs slower than USB accepts writes; past its limits   |
-| it silently drops responses and the zones can never    |
-| prove delivery (measured on G515 over USB: it answers  |
-| ~20 writes at full speed then drops the tail; the      |
-| radio link never shows this because its ~3ms/packet    |
-| write pacing is flow control by accident). Cap the     |
-| unacked in-flight count and let the device's ACK       |
-| stream pace the sends.                                 |
-|                                                        |
-| The cap is adaptive — ACK loss is backpressure too:    |
-| any sent packet that never answers halves the window   |
-| (floor MIN); a run of loss-free frames grows it back   |
-| (cap MAX). Each link teaches the device's real limit.  |
-|                                                        |
-| WAIT: mid-frame stall guard — no response this long    |
-| while the window is full means the link died; abort    |
-| the frame. TAIL: end-of-frame quiet guard — a dropped  |
-| ACK is never coming, stop waiting for it.              |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Per-key write flow control: past its limits the firmware  |
+| silently drops responses (G515 USB: ~20 writes then the   |
+| tail drops; the radio's ~3ms/packet pacing hides it       |
+| there). Cap unacked in-flight packets and let the ACK     |
+| stream pace the sends.                                    |
+| Adaptive: an unanswered packet halves the window (floor   |
+| MIN); loss-free frames grow it back (cap MAX).            |
+| WAIT: full-window stall this long = link died, abort the  |
+| frame. TAIL: end-of-frame quiet guard — a dropped ACK is  |
+| never coming.                                             |
+\*---------------------------------------------------------*/
 static constexpr size_t   HIDPP20_PERKEY_WINDOW_MAX  = 8;
 static constexpr size_t   HIDPP20_PERKEY_WINDOW_MIN  = 2;
 static constexpr uint16_t HIDPP20_PERKEY_ACK_WAIT_MS = 60;
@@ -549,17 +514,12 @@ public:
     \*-------------------------------------------------*/
     bool            Probe();
 
-    /*-------------------------------------------------*\
-    | Who is this? Transport framing, an IRoot ping and |
-    | the firmware's unit id — nothing else. Cheap      |
-    | enough to run on a node before deciding whether it|
-    | belongs to a device we already have, and it changes|
-    | nothing on the device, so it is safe to run against|
-    | hardware another controller is driving.           |
-    |                                                   |
-    | Empty return = not a HID++ 2.0 device, or one with|
-    | no unit id to identify it by.                     |
-    \*-------------------------------------------------*/
+    /*------------------------------------------------------*\
+    | Who is this? Transport framing, an IRoot ping, the unit|
+    | id — nothing else. Changes nothing on the device, so it|
+    | is safe against hardware another controller is driving.|
+    | Empty = not HID++ 2.0, or no unit id to identify it by.|
+    \*------------------------------------------------------*/
     std::string     ProbeIdentity();
 
     void            Initialize();
@@ -573,28 +533,22 @@ public:
     std::string     GetSerialString();
     uint32_t        GetInitGeneration() const;
 
-    /*--------------------------------------------------*\
-    | Per-key frame sender thread. The effect engine     |
-    | owns the color buffer and never blocks on the      |
-    | wire: SubmitPerKeyFrame stores a snapshot (newest  |
-    | wins) and returns; the sender thread hands it to   |
-    | the registered callback at the pace the link       |
-    | sustains, skipping snapshots it never got to.      |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Sender thread: SubmitPerKeyFrame stores a snapshot    |
+    | (newest wins) and returns; the sender hands it on at  |
+    | the pace the link sustains. The effect engine never   |
+    | blocks on the wire.                                   |
+    \*-----------------------------------------------------*/
     void SetPerKeyFrameSender(std::function<void(std::vector<RGBColor>&)> fn);
     void SubmitPerKeyFrame(const std::vector<RGBColor>& frame);
     bool HasPerKeyFrameSender() const;
 
-    /*--------------------------------------------------*\
-    | Per-key lighting (0x8081)                          |
-    |                                                    |
-    | SendPerKeyData pipelines packets back-to-back      |
-    | within a frame; PerKeyFrameEnd attributes each     |
-    | write ACK to its packet by payload echo and        |
-    | returns exactly which zones committed. Zones       |
-    | whose packet (or echoed entry) missed stay         |
-    | uncommitted and ride the next frame's delta.       |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key lighting (0x8081). Writes pipeline within a   |
+    | frame; PerKeyFrameEnd attributes ACKs by payload echo |
+    | and reports exactly which zones committed — misses    |
+    | ride the next frame's delta.                          |
+    \*-----------------------------------------------------*/
     void              SetPerKeyColors(const std::vector<std::pair<uint16_t, RGBColor>>& zone_colors);
     void              SetAllPerKeyColor(RGBColor color);
     void              SendPerKeyData(uint8_t perkey_idx, uint8_t function,
@@ -654,21 +608,21 @@ public:
     | push) without triggering the claim/prep sequence.  |
     \*--------------------------------------------------*/
     bool            ConsumeWakeFullRepaint();
-    /*--------------------------------------------------------------*\
-    | The prep is a claim-time operation, not a per-frame one: it    |
-    | wipes the device's per-key buffer so the per-key layer can be  |
-    | laid down fresh. Running it again on a later frame throws away |
-    | everything painted since. Once per claim, and no more.         |
-    \*--------------------------------------------------------------*/
+    /*-------------------------------------------------------------*\
+    | The prep is a claim-time operation, not a per-frame one: it   |
+    | wipes the device's per-key buffer so the per-key layer can be |
+    | laid down fresh. Running it again on a later frame throws away|
+    | everything painted since. Once per claim, and no more.        |
+    \*-------------------------------------------------------------*/
     bool            NeedsPrepSequence() const  { return sw_control_needs_upgrade_to_5 && !prep_applied; }
     void            MarkPrepApplied()          { prep_applied = true; }
 
-    /*--------------------------------------------------------------*\
-    | True from the claim until the per-key layer takes the screen.  |
-    | This is the first-paint window: the animation is not yet       |
-    | guaranteed to drive another frame, so a partial commit has to  |
-    | be retried rather than left for the next tick.                 |
-    \*--------------------------------------------------------------*/
+    /*------------------------------------------------------------*\
+    | True from the claim until the per-key layer takes the screen.|
+    | This is the first-paint window: the animation is not yet     |
+    | guaranteed to drive another frame, so a partial commit has to|
+    | be retried rather than left for the next tick.               |
+    \*------------------------------------------------------------*/
     bool            AwaitingSWControlUpgrade() const { return sw_control_needs_upgrade_to_5; }
 
     /*--------------------------------------------------*\
@@ -702,63 +656,43 @@ public:
     void            SetReapplyActiveModeCallback(std::function<bool()> cb);
     void            SetPairingName(const std::string& name);   /* receiver-stored codename; watcher label + name-read fallback */
 
-    /*--------------------------------------------------------------*\
-    | One wire transaction at a time.                                |
-    |                                                                |
-    | Responses land in a single queue, and SendAcked empties that   |
-    | queue at the start of every call and discards whatever it does |
-    | not recognize. That is only safe while nothing else has a      |
-    | transaction in flight — and a per-key frame is a long one: a   |
-    | prep, a run of writes, and a FrameEnd that matches the ACKs    |
-    | back against them, all reading the same queue.                 |
-    |                                                                |
-    | The power thread sends on its own schedule (battery, power     |
-    | config, firmware timers) and does not know a frame is running. |
-    | Without this it reaches in mid-frame, takes the frame's ACKs   |
-    | for stale traffic and throws them away: the writes read as     |
-    | uncommitted, their keys go dark until a later frame's delta    |
-    | picks them up, and FrameEnd waits for an ACK that is already   |
-    | gone.                                                          |
-    |                                                                |
-    | Held for the whole of a SendAcked, and by the RGB controller   |
-    | across an entire frame. Recursive because a frame sends.       |
-    \*--------------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | One wire transaction at a time. Responses land in one     |
+    | queue and SendAcked drains it, discarding unrecognized    |
+    | frames — only safe while nothing else has a transaction in|
+    | flight. A per-key frame is a long transaction (prep,      |
+    | writes, FrameEnd matching the ACKs back); the power thread|
+    | sends on its own schedule and would otherwise eat the     |
+    | frame's ACKs mid-flight, reading landed writes as         |
+    | uncommitted. Held across SendAcked, and by the RGB        |
+    | controller across a whole frame; recursive because a      |
+    | frame sends.                                              |
+    \*---------------------------------------------------------*/
     std::recursive_mutex&   TransactionMutex()  { return transaction_mutex; }
 
-    /*--------------------------------------------------------------*\
-    | Transports                                                     |
-    |                                                                |
-    | A device can be reachable over its receiver and over USB at    |
-    | the same time. Only one link can carry lighting: the firmware  |
-    | mutes the other. But the receiver link is the one that reports |
-    | which link the device has chosen (HID++1.0 0x40/0x41), so we   |
-    | hold it open for the controller's life and only ever move      |
-    | where we paint.                                                |
-    |                                                                |
-    | home link  = the link we were detected on. Receiver slot when  |
-    |              there is a receiver, USB for a wired-only device. |
-    |              Never closed while the controller lives.          |
-    | paint link = where lighting goes. The home link, unless a      |
-    |              further link has attached and taken over.         |
-    |                                                                |
-    | AttachTransport takes on a newly-arrived link. TransportLost   |
-    | is called when one of our links goes away and answers whether  |
-    | the device is still reachable over what is left.               |
-    \*--------------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | Transports. A device can be reachable over its receiver   |
+    | and USB at once; only one link carries lighting (the      |
+    | firmware mutes the other), but the receiver link is the   |
+    | one that reports link changes (HID++1.0 0x40/0x41) — so it|
+    | stays open for the controller's life and only the paint   |
+    | link moves.                                               |
+    |  home link  = where we were detected (receiver slot when  |
+    |               there is one). Never closed.                |
+    |  paint link = where lighting goes; home unless a later    |
+    |               link took over.                             |
+    | AttachTransport takes on a new link; TransportLost answers|
+    | whether the device is still reachable over what is left.  |
+    \*---------------------------------------------------------*/
     bool            AttachTransport(hid_device* new_dev, const std::string& new_path, uint8_t new_device_index, uint16_t new_usage_page, bool from_receiver);
     bool            TransportLost(const std::string& path);
 
-    /*--------------------------------------------------------------*\
-    | Both of the above are called from whatever thread noticed the  |
-    | node — a hotplug callback, the detection pass. Neither may     |
-    | touch the command path from there: the power thread is running |
-    | and sending, the reader thread is reading, and swapping the    |
-    | handle and the feature map out from under them means frames    |
-    | going to a half-configured link and never being answered.      |
-    |                                                                |
-    | So they record what changed and the power thread — the one     |
-    | thread that owns the command path — applies it.                |
-    \*--------------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | Both are called from whatever thread noticed the node and |
+    | must not touch the command path — the power thread owns it|
+    | and is sending. They record the change; the power thread  |
+    | applies it.                                               |
+    \*---------------------------------------------------------*/
     void            ApplyPendingTransport();
     bool            HasTransport(const std::string& path) const;
     std::string     GetHomePath() const;
@@ -771,34 +705,34 @@ public:
     void            FlushResponseQueue();
 
 private:
-    /*--------------------------------------------------------------*\
-    | The command path. Points at the paint link — the home link     |
-    | unless another has attached and taken over.                    |
-    \*--------------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | The command path. Points at the paint link — the home link|
+    | unless another has attached and taken over.               |
+    \*---------------------------------------------------------*/
     hid_device*                 dev;
     hid_device*                 dev_perkey_vl;  /* 0x8080: very-long (0x12) write handle (usage 0x0604); nullptr if absent */
     std::string                 location;
     uint8_t                     device_index;
 
-    /*--------------------------------------------------------------*\
-    | The home link: what we were detected on, held for life. When   |
-    | paint_path is empty the command path above IS this link.       |
-    \*--------------------------------------------------------------*/
+    /*-----------------------------------------------------------*\
+    | The home link: what we were detected on, held for life. When|
+    | paint_path is empty the command path above IS this link.    |
+    \*-----------------------------------------------------------*/
     hid_device*                 home_dev;
     std::string                 home_path;
     uint8_t                     home_device_index;
     uint16_t                    home_usage_page;
     std::shared_ptr<std::mutex> home_mutex;
 
-    /*--------------------------------------------------------------*\
-    | Non-empty while a link other than the home link is painting.   |
-    \*--------------------------------------------------------------*/
+    /*-----------------------------------------------------------*\
+    | Non-empty while a link other than the home link is painting.|
+    \*-----------------------------------------------------------*/
     std::string                 paint_path;
 
-    /*--------------------------------------------------------------*\
-    | A link change noticed by another thread, waiting for the power |
-    | thread to carry it out.                                        |
-    \*--------------------------------------------------------------*/
+    /*-------------------------------------------------------------*\
+    | A link change noticed by another thread, waiting for the power|
+    | thread to carry it out.                                       |
+    \*-------------------------------------------------------------*/
     enum HIDPP20TransportChange
     {
         HIDPP20_TRANSPORT_NONE,
@@ -970,12 +904,12 @@ private:
     void            ReprobeSubDevice();
     void            ReconnectDevice();
 
-    /*----------------------------------------------------*\
-    | Take software control and keep trying until it       |
-    | sticks. A device that has just come back is booting  |
-    | its onboard profile and drops a claim that arrives   |
-    | too early, silently.                                 |
-    \*----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Take software control and keep trying until it        |
+    | sticks. A device that has just come back is booting   |
+    | its onboard profile and drops a claim that arrives    |
+    | too early, silently.                                  |
+    \*-----------------------------------------------------*/
     bool            ReclaimSWControl(const char* reason);
     void            RediscoverFeatures();
 
@@ -987,23 +921,23 @@ private:
     \*----------------------------------------------------*/
     std::string     GetCenturionSubDeviceName(const std::string& path);
 
-    /*----------------------------------------------------*\
-    | Point the command path at a link and bring it up:    |
-    | reader thread, transport framing, feature map,       |
-    | colors. Used when a link attaches and when we fall   |
-    | back to the home link after one goes away.           |
-    \*----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Point the command path at a link and bring it up:     |
+    | reader thread, transport framing, feature map,        |
+    | colors. Used when a link attaches and when we fall    |
+    | back to the home link after one goes away.            |
+    \*-----------------------------------------------------*/
     void            UseTransport(hid_device* new_dev, const std::string& new_path,
                                  uint8_t new_device_index, uint16_t new_usage_page,
                                  std::shared_ptr<std::mutex> new_mutex);
 
-    /*----------------------------------------------------*\
-    | Listens on the home link while a different link is   |
-    | painting. Only decodes the HID++1.0 device-connection|
-    | notifications (0x40/0x41), so it needs no feature    |
-    | map — which is what lets it share the device with a  |
-    | command path pointed somewhere else.                 |
-    \*----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Listens on the home link while a different link is    |
+    | painting. Only decodes the HID++1.0 device-connection |
+    | notifications (0x40/0x41), so it needs no feature     |
+    | map — which is what lets it share the device with a   |
+    | command path pointed somewhere else.                  |
+    \*-----------------------------------------------------*/
     void            StateListenerThreadFunc();
     void            StartStateListener();
     void            StopStateListener();
@@ -1104,12 +1038,12 @@ private:
     void            ApplyPowerSavingProfile();
     bool            IsCurrentlyWireless() const;
 
-    /*-------------------------------------------------*\
-    | Per-key frame accumulators. Populated by          |
-    | SendPerKeyData as packets go out and ACKs are     |
-    | attributed, settled by PerKeyFrameEnd. Guarded by |
-    | transaction_mutex, which every frame path holds.  |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key frame accumulators. Populated by              |
+    | SendPerKeyData as packets go out and ACKs are         |
+    | attributed, settled by PerKeyFrameEnd. Guarded by     |
+    | transaction_mutex, which every frame path holds.      |
+    \*-----------------------------------------------------*/
     std::vector<uint8_t>      frame_attempted_zones;
     std::vector<PerKeyPacket> frame_packets;
     std::vector<uint8_t>      frame_acked_zones;
@@ -1119,87 +1053,84 @@ private:
     bool                      frame_aborted        = false;
     std::chrono::steady_clock::time_point frame_first_write;
 
-    /*-------------------------------------------------*\
-    | Learned FrameEnd busy window, microseconds per    |
-    | zone written. The commit's not-ready time scales  |
-    | with update size and is a property of the device, |
-    | so it can be learned instead of hammered: sleep   |
-    | the predicted window before the first FrameEnd    |
-    | attempt (the link stays free for input reports),  |
-    | and keep the BUSY poll as the corrector. BUSY     |
-    | observed -> pull toward the measurement; clean    |
-    | first-try accept -> decay slowly to re-probe the  |
-    | floor. Starts at 0 so the first frames measure    |
-    | via polls; converges within seconds, per device.  |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Learned FrameEnd busy window, µs per zone: the        |
+    | commit's not-ready time scales with update size, so   |
+    | predict it — sleep the prediction before the first    |
+    | FrameEnd attempt (link stays free for input), keep    |
+    | the BUSY poll as corrector. BUSY -> pull toward the   |
+    | measurement; clean first-try accept -> decay slowly   |
+    | to re-probe the floor. Starts at 0 (first frames      |
+    | measure); converges within seconds, per device.       |
+    \*-----------------------------------------------------*/
     float           fe_busy_us_per_zone = 0.0f;
     uint8_t         fe_frames_since_probe = 0;
 
-    /*-------------------------------------------------*\
-    | Zones staged on the device since the last         |
-    | successful FrameEnd. This — not the current       |
-    | frame's zone count — is what the commit has to    |
-    | chew through: an aborted frame skips its FrameEnd |
-    | and its landed writes latch with the next one.    |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Zones staged on the device since the last             |
+    | successful FrameEnd. This — not the current           |
+    | frame's zone count — is what the commit has to        |
+    | chew through: an aborted frame skips its FrameEnd     |
+    | and its landed writes latch with the next one.        |
+    \*-----------------------------------------------------*/
     size_t          fe_staged_zones = 0;
 
-    /*-------------------------------------------------*\
-    | Adaptive write window (AIMD on ACK loss).         |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Adaptive write window (AIMD on ACK loss).             |
+    \*-----------------------------------------------------*/
     size_t          perkey_window       = HIDPP20_PERKEY_WINDOW_MAX;
     uint8_t         perkey_clean_frames = 0;
 
-    /*-------------------------------------------------*\
-    | True while ApplyPendingTransport is carrying out  |
-    | a link change (rediscovery + reclaim). Feature    |
-    | indices are per-link; a frame sent in this window |
-    | uses the old link's indices — bad control input,  |
-    | which makes the device render the saved card.     |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | True while ApplyPendingTransport is carrying out      |
+    | a link change (rediscovery + reclaim). Feature        |
+    | indices are per-link; a frame sent in this window     |
+    | uses the old link's indices — bad control input,      |
+    | which makes the device render the saved card.         |
+    \*-----------------------------------------------------*/
     std::atomic<bool> transport_settling{false};
 
     void            ResetPerKeyFrameState();
 
-    /*-------------------------------------------------*\
-    | Read and process one per-key response within      |
-    | timeout_ms: attribute a write ACK, count a write  |
-    | error, ignore anything else. Returns 1 when a     |
-    | message was consumed, 0 on timeout, -1 on wire    |
-    | error.                                            |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Read and process one per-key response within          |
+    | timeout_ms: attribute a write ACK, count a write      |
+    | error, ignore anything else. Returns 1 when a         |
+    | message was consumed, 0 on timeout, -1 on wire        |
+    | error.                                                |
+    \*-----------------------------------------------------*/
     int             ProcessOnePerKeyResponse(int timeout_ms, uint8_t perkey_idx);
 
-    /*-------------------------------------------------*\
-    | Read until the wire goes quiet. Called after an   |
-    | incomplete frame: late ACKs may still be in       |
-    | flight and must be consumed before the next       |
-    | frame's matching can trust what it reads.         |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Read until the wire goes quiet. Called after an       |
+    | incomplete frame: late ACKs may still be in           |
+    | flight and must be consumed before the next           |
+    | frame's matching can trust what it reads.             |
+    \*-----------------------------------------------------*/
     void            DrainStaleResponses();
 
-    /*-------------------------------------------------*\
-    | Attribute one write ACK to an outstanding packet  |
-    | by payload echo. Appends the zones it proves to   |
-    | acked_zones_out; returns the packet index or -1.  |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Attribute one write ACK to an outstanding packet      |
+    | by payload echo. Appends the zones it proves to       |
+    | acked_zones_out; returns the packet index or -1.      |
+    \*-----------------------------------------------------*/
     int             MatchPerKeyAck(uint8_t resp_func_hi,
                                    const uint8_t* resp_data,
                                    std::vector<uint8_t>& acked_zones_out);
 
-    /*-------------------------------------------------*\
-    | Per-key frame sender thread state. pending_frame  |
-    | holds the newest submitted snapshot; submitting   |
-    | over an unsent one replaces it (the skip counter  |
-    | records how many).                                |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key frame sender thread state. pending_frame      |
+    | holds the newest submitted snapshot; submitting       |
+    | over an unsent one replaces it (the skip counter      |
+    | records how many).                                    |
+    \*-----------------------------------------------------*/
     void            SenderThreadFunc();
     void            StopSenderThread();
 
-    /*-------------------------------------------------*\
-    | Sliced sleep that wakes early on a pending link   |
-    | change or offline; false when interrupted.        |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Sliced sleep that wakes early on a pending link       |
+    | change or offline; false when interrupted.            |
+    \*-----------------------------------------------------*/
     bool            InterruptibleBackoff(uint16_t delay_ms);
 
     std::function<void(std::vector<RGBColor>&)> perkey_frame_fn;
