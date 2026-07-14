@@ -42,6 +42,12 @@ public:
     bool                               forceHostMode() const { return force_host_mode; }
     void                               setForceHostMode(bool v);
 
+    /* Surface every unclaimed zone the classification would suppress (defined-but-unstuffed
+       positions, per-board phantoms) in the Unmapped zone. For boards that actually stuff a
+       position no KLM layout places (F13, Keypad =). Applied at device rescan. */
+    bool                               showUnmapped() const { return show_unmapped; }
+    void                               setShowUnmapped(bool v);
+
     void                               setOnBattery(const LogitechHIDPP20IdleProfile& p);
     void                               setPluggedIn(const LogitechHIDPP20IdleProfile& p);
 
@@ -50,6 +56,7 @@ private:
 
     bool                       configured = false;
     bool                       force_host_mode = false;
+    bool                       show_unmapped = false;
     LogitechHIDPP20IdleProfile on_battery;
     LogitechHIDPP20IdleProfile plugged_in;
 };

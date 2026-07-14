@@ -14,6 +14,7 @@
 #include "RGBController_LogitechHIDPP20.h"
 #include "RGBControllerKeyNames.h"
 #include "KeyboardLayoutManager.h"
+#include "LogitechHIDPP20IdleSettings.h"
 #include "LogManager.h"
 
 /*----------------------------------------------------------*\
@@ -335,25 +336,24 @@ static const std::map<uint16_t, std::string> hidpp20_extras_names =
 };
 
 /*---------------------------------------------------------*\
-| Is this zone id a position the enumeration defines? The   |
-| firmware reports a superset of positions and the board    |
-| stuffs a subset — a defined position the board's layout   |
-| didn't claim is unstuffed (ISO keys on ANSI, numpad on    |
-| TKL, F13-F15/Power on everything current), not unknown.   |
+| What key does the enumeration define at this position?    |
+| The firmware reports a superset of positions and the      |
+| board stuffs a subset — a defined position the board's    |
+| layout didn't claim is unstuffed (ISO keys on ANSI,       |
+| numpad on TKL, F13-F15/Power on everything current), not  |
+| unknown. "" when the position is not defined at all.      |
 \*---------------------------------------------------------*/
-static bool HIDPP20ZoneIsKnownPosition(uint16_t zid)
+static std::string HIDPP20ZonePositionName(uint16_t zid)
 {
-    static std::set<unsigned int> zones;
-
-    if(zones.empty())
+    for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
     {
-        for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
+        if(kv.second == zid)
         {
-            zones.insert(kv.second);
+            return(kv.first);
         }
     }
 
-    return(zones.count(zid) != 0);
+    return("");
 }
 
 /*---------------------------------------------------------*\
@@ -1829,8 +1829,19 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
             const KbZonePolicy* zone_policy = FindKbZonePolicy(caps.pid_wired, caps.pid_wireless);
 
+            /*-------------------------------------------------*\
+            | Plugin override: surface every zone the           |
+            | classification would suppress, for boards that    |
+            | actually stuff a position no KLM layout places    |
+            | (F13, Keypad =) — and for auditing our policy     |
+            | entries. Reserved protocol ids stay hidden: 0xFF  |
+            | is the all-keys broadcast address, not an LED.    |
+            \*-------------------------------------------------*/
+            LogitechHIDPP20IdleSettings::instance()->load();
+            bool show_unmapped = LogitechHIDPP20IdleSettings::instance()->showUnmapped();
+
             std::vector<std::pair<uint16_t, std::string>> extras;
-            std::vector<uint16_t>                         unmapped;
+            std::vector<std::pair<uint16_t, std::string>> unmapped;
 
             for(uint16_t zid : caps.perkey_zone_ids)
             {
@@ -1849,8 +1860,14 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 if(zone_policy != nullptr &&
                    (zone_policy->suppress_unclaimed || zone_policy->excluded.count(zid) != 0))
                 {
-                    LOG_DEBUG("[LogitechHID++2.0 %s] zone %u is a known phantom on this board",
-                              name.c_str(), (unsigned)zid);
+                    if(!show_unmapped)
+                    {
+                        LOG_DEBUG("[LogitechHID++2.0 %s] zone %u is a known phantom on this board",
+                                  name.c_str(), (unsigned)zid);
+                        continue;
+                    }
+
+                    unmapped.emplace_back(zid, "LED " + std::to_string(zid));
                     continue;
                 }
 
@@ -1861,14 +1878,21 @@ void RGBController_LogitechHIDPP20::SetupZones()
                     continue;
                 }
 
-                if(HIDPP20ZoneIsKnownPosition(zid))
+                std::string position = HIDPP20ZonePositionName(zid);
+                if(!position.empty())
                 {
-                    LOG_DEBUG("[LogitechHID++2.0 %s] zone %u is a defined position this board does not stuff",
-                              name.c_str(), (unsigned)zid);
+                    if(!show_unmapped)
+                    {
+                        LOG_DEBUG("[LogitechHID++2.0 %s] zone %u (%s) is a defined position this board does not stuff",
+                                  name.c_str(), (unsigned)zid, position.c_str());
+                        continue;
+                    }
+
+                    unmapped.emplace_back(zid, position);
                     continue;
                 }
 
-                unmapped.push_back(zid);
+                unmapped.emplace_back(zid, "LED " + std::to_string(zid));
             }
 
             if(!extras.empty())
@@ -1894,13 +1918,13 @@ void RGBController_LogitechHIDPP20::SetupZones()
             if(!unmapped.empty())
             {
                 std::string id_list;
-                for(uint16_t zid : unmapped)
+                for(const std::pair<uint16_t, std::string>& um : unmapped)
                 {
                     if(!id_list.empty())
                     {
                         id_list += " ";
                     }
-                    id_list += std::to_string(zid);
+                    id_list += std::to_string(um.first);
                 }
 
                 LOG_INFO("[LogitechHID++2.0 %s] %zu unmapped per-key zone(s): %s — if coloring one "
@@ -1915,13 +1939,13 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 unmapped_zone.leds_count = (unsigned int)unmapped.size();
                 zones.push_back(unmapped_zone);
 
-                for(uint16_t zid : unmapped)
+                for(const std::pair<uint16_t, std::string>& um : unmapped)
                 {
                     led new_led;
-                    new_led.name  = "LED " + std::to_string(zid);
-                    new_led.value = zid;
+                    new_led.name  = um.second;
+                    new_led.value = um.first;
                     leds.push_back(new_led);
-                    led_to_zone_id.push_back(zid);
+                    led_to_zone_id.push_back(um.first);
                 }
             }
         }
