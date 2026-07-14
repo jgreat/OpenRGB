@@ -37,6 +37,13 @@ const char* DETECTIONMANAGER = "DetectionManager";
 #define DETECTION_WAIT_TIMEOUT_MS   60000
 
 /*---------------------------------------------------------*\
+| Device watcher tick, and the node polling interval when   |
+| hidapi has no hotplug support.                            |
+\*---------------------------------------------------------*/
+static const unsigned int DEVICE_WATCHER_TICK_MS          = 1000;
+static const unsigned int LINKED_DEVICE_RETRY_INTERVAL_MS = 5000;
+
+/*---------------------------------------------------------*\
 | Warning Dialog Strings                                    |
 \*---------------------------------------------------------*/
 const char* I2C_ERR_WIN =   QT_TRANSLATE_NOOP("DetectionManager",
@@ -146,6 +153,9 @@ DetectionManager::DetectionManager()
     dynamic_detectors_processed     = false;
     initial_detection               = true;
 
+    DeviceWatcherThread             = nullptr;
+    device_watcher_running          = false;
+
 #ifdef __linux__
 #ifdef __GLIBC__
     hidapi_libusb_handle            = nullptr;
@@ -161,6 +171,12 @@ DetectionManager::DetectionManager()
 
 DetectionManager::~DetectionManager()
 {
+    /*-----------------------------------------------------*\
+    | Stop the device watcher before anything else — it     |
+    | touches controllers and the HID library               |
+    \*-----------------------------------------------------*/
+    StopDeviceWatcher();
+
     /*-----------------------------------------------------*\
     | Exit HID in background thread                         |
     \*-----------------------------------------------------*/
@@ -215,6 +231,618 @@ void DetectionManager::Cleanup()
     ProcessPreDetectionHooks();
     ProcessCleanup();
 }
+
+/*---------------------------------------------------------*\
+| Device Watcher: services the connection events HID node   |
+| hotplug cannot observe.                                   |
+\*---------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Linked Devices — see HIDLinkedDeviceCallbacks in the      |
+| header for the model.                                     |
+\*---------------------------------------------------------*/
+void DetectionManager::RegisterHIDLinkedDeviceDetector(std::string name, HIDLinkedDeviceCallbacks callbacks, int vid, int pid, int interface, int usage_page, int usage)
+{
+    HIDDeviceDetectorBlock detector;
+
+    detector.name           = name;
+    detector.function       = nullptr;
+    detector.linked         = std::make_shared<HIDLinkedDeviceCallbacks>(callbacks);
+    detector.vid            = vid;
+    detector.pid            = pid;
+    detector.interface      = interface;
+    detector.usage_page     = usage_page;
+    detector.usage          = usage;
+
+    if(vid == HID_VID_ANY && pid == HID_PID_ANY)
+    {
+        hid_generic_detectors.push_back(detector);
+    }
+    else
+    {
+        hid_specific_detectors.push_back(detector);
+    }
+}
+
+/*---------------------------------------------------------*\
+| Ask the callbacks what devices this node reaches, then    |
+| attach, create, or record each one. Returns true if the   |
+| node handled at least one device, so the caller stops     |
+| trying other detectors on it.                             |
+\*---------------------------------------------------------*/
+bool DetectionManager::RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hid_device_info* info)
+{
+    std::vector<std::string> device_ids = detector.linked->Enumerate(info);
+
+    if(device_ids.empty())
+    {
+        return(false);
+    }
+
+    std::string node_path = std::string(info->path);
+
+    for(const std::string& device_id : device_ids)
+    {
+        if(device_id.empty())
+        {
+            continue;
+        }
+
+        /*-------------------------------------------------*\
+        | Check whether this device is already tracked      |
+        \*-------------------------------------------------*/
+        RGBController* owner = nullptr;
+        bool           known = false;
+
+        LinkedDeviceMutex.lock();
+
+        for(LinkedDeviceRecord& record : linked_devices)
+        {
+            if(record.device_id != device_id)
+            {
+                continue;
+            }
+
+            known = true;
+            owner = record.controller;
+            break;
+        }
+
+        LinkedDeviceMutex.unlock();
+
+        if(known && owner != nullptr)
+        {
+            /*---------------------------------------------*\
+            | Another transport for a device we already     |
+            | track. Bind the node so its removal routes    |
+            | to the owning device.                         |
+            \*---------------------------------------------*/
+            detector.linked->Attach(owner, info, device_id);
+
+            LinkedDeviceMutex.lock();
+
+            for(LinkedDeviceRecord& record : linked_devices)
+            {
+                if(record.device_id == device_id)
+                {
+                    record.transports.insert(node_path);
+                    break;
+                }
+            }
+
+            LinkedDeviceMutex.unlock();
+
+            continue;
+        }
+
+        if(!known)
+        {
+            LinkedDeviceRecord record;
+
+            record.device_id    = device_id;
+            record.controller   = nullptr;
+            record.callbacks    = detector.linked;
+            record.seen_path    = node_path;
+            record.seen_vid     = (uint16_t)info->vendor_id;
+            record.seen_pid     = (uint16_t)info->product_id;
+
+            record.transports.insert(node_path);
+
+            LinkedDeviceMutex.lock();
+            linked_devices.push_back(record);
+            LinkedDeviceMutex.unlock();
+        }
+
+        /*-------------------------------------------------*\
+        | Device is known but has no controller yet - try   |
+        | to create one.                                    |
+        \*-------------------------------------------------*/
+        DetectedControllers created = detector.linked->Create(info, device_id);
+
+        if(created.empty())
+        {
+            /*---------------------------------------------*\
+            | Device is known but cannot be reached yet     |
+            | (asleep, off, or on another host). Keep it    |
+            | tracked and start the watcher: the node is    |
+            | already present, so no hotplug event will     |
+            | arrive when the device wakes.                 |
+            \*---------------------------------------------*/
+            LOG_INFO("[%s] Device %s is known at %s but cannot be reached yet", DETECTIONMANAGER, device_id.c_str(), node_path.c_str());
+
+            StartDeviceWatcher();
+            continue;
+        }
+
+        LinkedDeviceMutex.lock();
+
+        for(LinkedDeviceRecord& record : linked_devices)
+        {
+            if(record.device_id == device_id)
+            {
+                record.controller = created[0];
+                record.transports.insert(node_path);
+                break;
+            }
+        }
+
+        LinkedDeviceMutex.unlock();
+
+        /*-------------------------------------------------*\
+        | Linked-device removal routes through its          |
+        | transports; the unplug callback checks linked     |
+        | ownership before acting on detection_path.        |
+        \*-------------------------------------------------*/
+        for(RGBController* rgb_controller : created)
+        {
+            RegisterRGBController(rgb_controller, node_path);
+        }
+    }
+
+    return(true);
+}
+
+/*---------------------------------------------------------*\
+| A node was removed. Each device reached through it is     |
+| checked for another transport. Returns true if the node   |
+| belonged to a linked device.                              |
+\*---------------------------------------------------------*/
+bool DetectionManager::HandleLinkedTransportRemoved(const std::string& path)
+{
+    /*-----------------------------------------------------*\
+    | Collect first: Detach talks to hardware and the       |
+    | deletes below re-enter DetectionManager, so neither   |
+    | may run under the lock.                               |
+    \*-----------------------------------------------------*/
+    std::vector<LinkedDeviceRecord> affected;
+
+    LinkedDeviceMutex.lock();
+
+    for(LinkedDeviceRecord& record : linked_devices)
+    {
+        if(record.transports.count(path) != 0)
+        {
+            affected.push_back(record);
+        }
+    }
+
+    LinkedDeviceMutex.unlock();
+
+    if(affected.empty())
+    {
+        return(false);
+    }
+
+    for(LinkedDeviceRecord& record : affected)
+    {
+        bool still_reachable = false;
+
+        if(record.controller != nullptr)
+        {
+            still_reachable = record.callbacks->Detach(record.controller, path);
+        }
+
+        if(still_reachable)
+        {
+            /*---------------------------------------------*\
+            | Device is still reachable on another          |
+            | transport. Drop the node, keep the device.    |
+            \*---------------------------------------------*/
+            LOG_INFO("[%s] %s lost %s and carries on over another link", DETECTIONMANAGER, record.device_id.c_str(), path.c_str());
+
+            LinkedDeviceMutex.lock();
+
+            for(LinkedDeviceRecord& live : linked_devices)
+            {
+                if(live.device_id == record.device_id)
+                {
+                    live.transports.erase(path);
+                    break;
+                }
+            }
+
+            LinkedDeviceMutex.unlock();
+
+            continue;
+        }
+
+        /*-------------------------------------------------*\
+        | Last transport for this device is gone.           |
+        \*-------------------------------------------------*/
+        RGBController* doomed = nullptr;
+
+        LinkedDeviceMutex.lock();
+
+        for(size_t idx = 0; idx < linked_devices.size(); idx++)
+        {
+            if(linked_devices[idx].device_id != record.device_id)
+            {
+                continue;
+            }
+
+            linked_devices[idx].transports.erase(path);
+
+            if(!linked_devices[idx].transports.empty())
+            {
+                /*-----------------------------------------*\
+                | Still bound to another node, so keep the  |
+                | record for the watcher to rebuild.        |
+                \*-----------------------------------------*/
+                doomed = linked_devices[idx].controller;
+                linked_devices[idx].controller = nullptr;
+                break;
+            }
+
+            doomed = linked_devices[idx].controller;
+            linked_devices.erase(linked_devices.begin() + idx);
+            break;
+        }
+
+        LinkedDeviceMutex.unlock();
+
+        if(doomed != nullptr)
+        {
+            UnregisterRGBController(doomed);
+
+            delete doomed;
+        }
+    }
+
+    return(true);
+}
+
+/*---------------------------------------------------------*\
+| Check whether a linked-device record owns this            |
+| controller. Linked devices span transports, so losing     |
+| one node does not remove the controller; the unplug       |
+| callback checks this before acting.                       |
+\*---------------------------------------------------------*/
+bool DetectionManager::ControllerIsLinkedDevice(RGBController* rgb_controller)
+{
+    std::lock_guard<std::mutex> lock(LinkedDeviceMutex);
+
+    for(LinkedDeviceRecord& record : linked_devices)
+    {
+        if(record.controller == rgb_controller)
+        {
+            return(true);
+        }
+    }
+
+    return(false);
+}
+
+/*---------------------------------------------------------*\
+| Retry devices we know of but could not build. Nodes are   |
+| looked up afresh (hid_device_info cannot be held); a      |
+| device whose node is gone stops being retried.            |
+\*---------------------------------------------------------*/
+void DetectionManager::RetryUnrealizedLinkedDevices()
+{
+    std::vector<LinkedDeviceRecord> unrealized;
+
+    LinkedDeviceMutex.lock();
+
+    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+
+    for(LinkedDeviceRecord& record : linked_devices)
+    {
+        if(record.controller == nullptr
+        && std::chrono::duration_cast<std::chrono::milliseconds>(now - record.last_retry).count() >= LINKED_DEVICE_RETRY_INTERVAL_MS)
+        {
+            record.last_retry = now;
+            unrealized.push_back(record);
+        }
+    }
+
+    LinkedDeviceMutex.unlock();
+
+    for(LinkedDeviceRecord& record : unrealized)
+    {
+        if(!device_watcher_running.load())
+        {
+            return;
+        }
+
+        hid_device_info* enumerated = hid_enumerate(record.seen_vid, record.seen_pid);
+        hid_device_info* node       = enumerated;
+
+        while(node != nullptr)
+        {
+            if(record.seen_path == std::string(node->path))
+            {
+                break;
+            }
+
+            node = node->next;
+        }
+
+        if(node != nullptr)
+        {
+            DetectedControllers created = record.callbacks->Create(node, record.device_id);
+
+            if(!created.empty())
+            {
+                LOG_INFO("[%s] Device %s can be reached now", DETECTIONMANAGER, record.device_id.c_str());
+
+                LinkedDeviceMutex.lock();
+
+                for(LinkedDeviceRecord& live : linked_devices)
+                {
+                    if(live.device_id == record.device_id)
+                    {
+                        live.controller = created[0];
+                        break;
+                    }
+                }
+
+                LinkedDeviceMutex.unlock();
+
+                for(RGBController* rgb_controller : created)
+                {
+                    RegisterRGBController(rgb_controller, record.seen_path);
+                }
+            }
+        }
+
+        hid_free_enumeration(enumerated);
+    }
+}
+
+void DetectionManager::ForgetLinkedDevice(const std::string& device_id)
+{
+    std::lock_guard<std::mutex> lock(LinkedDeviceMutex);
+
+    for(size_t idx = 0; idx < linked_devices.size(); idx++)
+    {
+        if(linked_devices[idx].device_id != device_id)
+        {
+            continue;
+        }
+
+        if(linked_devices[idx].controller != nullptr)
+        {
+            /*---------------------------------------------*\
+            | Device has a controller, so it is in use.     |
+            | Leave it alone.                               |
+            \*---------------------------------------------*/
+            return;
+        }
+
+        LOG_DEBUG("[%s] Device %s has nothing we can drive, dropping", DETECTIONMANAGER, device_id.c_str());
+
+        linked_devices.erase(linked_devices.begin() + idx);
+        return;
+    }
+}
+
+void DetectionManager::ClearLinkedDevices()
+{
+    std::lock_guard<std::mutex> lock(LinkedDeviceMutex);
+    linked_devices.clear();
+}
+
+void DetectionManager::NotifyControllerLost(RGBController* rgb_controller)
+{
+    if(rgb_controller == nullptr)
+    {
+        return;
+    }
+
+    /*-----------------------------------------------------*\
+    | Queue only — the caller is usually one of the         |
+    | controller's own threads, which the destructor joins. |
+    | The watcher thread does the delete.                   |
+    \*-----------------------------------------------------*/
+    LostControllerMutex.lock();
+
+    if(std::find(lost_controllers.begin(), lost_controllers.end(), rgb_controller) != lost_controllers.end())
+    {
+        LostControllerMutex.unlock();
+        return;
+    }
+
+    lost_controllers.push_back(rgb_controller);
+
+    LostControllerMutex.unlock();
+
+    LOG_INFO("[%s] Controller reported its device lost: %s", DETECTIONMANAGER, rgb_controller->GetName().c_str());
+
+    StartDeviceWatcher();
+}
+
+
+void DetectionManager::ReapLostControllers()
+{
+    std::vector<RGBController*> doomed;
+
+    LostControllerMutex.lock();
+    doomed.swap(lost_controllers);
+    LostControllerMutex.unlock();
+
+    for(RGBController* rgb_controller : doomed)
+    {
+        /*-------------------------------------------------*\
+        | Unregister first: the list must not hand this     |
+        | controller to anyone while it is being destroyed. |
+        \*-------------------------------------------------*/
+        UnregisterRGBController(rgb_controller);
+
+        delete rgb_controller;
+    }
+}
+
+void DetectionManager::StartDeviceWatcher()
+{
+    if(device_watcher_running.exchange(true))
+    {
+        return;
+    }
+
+    DeviceWatcherThread = new std::thread(&DetectionManager::DeviceWatcherThreadFunction, this);
+}
+
+void DetectionManager::StopDeviceWatcher()
+{
+    if(!device_watcher_running.exchange(false))
+    {
+        return;
+    }
+
+    if(DeviceWatcherThread != nullptr)
+    {
+        if(DeviceWatcherThread->joinable())
+        {
+            DeviceWatcherThread->join();
+        }
+
+        delete DeviceWatcherThread;
+        DeviceWatcherThread = nullptr;
+    }
+}
+
+void DetectionManager::DeviceWatcherThreadFunction()
+{
+    while(device_watcher_running.load())
+    {
+        /*-------------------------------------------------*\
+        | Reap controllers whose devices went away without  |
+        | their HID node leaving                            |
+        \*-------------------------------------------------*/
+        ReapLostControllers();
+
+        /*-------------------------------------------------*\
+        | Devices known but not yet reachable get no        |
+        | arrival event when they wake, so keep asking.     |
+        \*-------------------------------------------------*/
+        RetryUnrealizedLinkedDevices();
+
+#if !(HID_HOTPLUG_ENABLED)
+        /*-------------------------------------------------*\
+        | No hotplug-capable hidapi: poll the node list so  |
+        | arrivals and removals still reach the same paths  |
+        \*-------------------------------------------------*/
+        json detector_settings = ResourceManager::get()->GetSettingsManager()->GetSettings("Detectors");
+
+        PollHIDNodes(detector_settings);
+#endif
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(DEVICE_WATCHER_TICK_MS));
+    }
+}
+
+#if !(HID_HOTPLUG_ENABLED)
+/*---------------------------------------------------------*\
+| Polled hotplug emulation for builds without hotplug       |
+| hidapi: diff the node list against the last snapshot and  |
+| drive the same detector and removal paths.                |
+\*---------------------------------------------------------*/
+void DetectionManager::PollHIDNodes(json& detector_settings)
+{
+    hid_device_info*        hid_devices = hid_enumerate(0, 0);
+    std::set<std::string>   current_paths;
+
+    for(hid_device_info* current = hid_devices; current != nullptr; current = current->next)
+    {
+        if(current->path != nullptr)
+        {
+            current_paths.insert(std::string(current->path));
+        }
+    }
+
+    /*-----------------------------------------------------*\
+    | First pass only takes a snapshot: everything present  |
+    | at startup was already handled by detection.          |
+    \*-----------------------------------------------------*/
+    if(!known_hid_paths_valid)
+    {
+        known_hid_paths       = current_paths;
+        known_hid_paths_valid = true;
+
+        hid_free_enumeration(hid_devices);
+        return;
+    }
+
+    /*-----------------------------------------------------*\
+    | Arrivals: run the detectors against the new node      |
+    \*-----------------------------------------------------*/
+    for(hid_device_info* current = hid_devices; current != nullptr; current = current->next)
+    {
+        if(current->path == nullptr || known_hid_paths.count(std::string(current->path)) != 0)
+        {
+            continue;
+        }
+
+        LOG_INFO("[%s] HID device connected: [%04x:%04x - %s]", DETECTIONMANAGER, current->vendor_id, current->product_id, current->path);
+
+        RunHIDDetector(current, detector_settings);
+        RunHIDWrappedDetector(&default_hidapi_wrapper, current, detector_settings);
+    }
+
+    /*-----------------------------------------------------*\
+    | Removals: drop the controllers bound to nodes that    |
+    | are gone, matching UnplugCallbackFunction             |
+    \*-----------------------------------------------------*/
+    for(const std::string& known_path : known_hid_paths)
+    {
+        if(current_paths.count(known_path) != 0)
+        {
+            continue;
+        }
+
+        LOG_INFO("[%s] HID device disconnected: [%s]", DETECTIONMANAGER, known_path.c_str());
+
+        /*-------------------------------------------------*\
+        | Devices reached through this node are checked     |
+        | for another transport                             |
+        \*-------------------------------------------------*/
+        if(HandleLinkedTransportRemoved(known_path))
+        {
+            continue;
+        }
+
+        std::vector<RGBController*> departed;
+
+        for(RGBController* rgb_controller : GetRGBControllers())
+        {
+            if(rgb_controller->detection_path == known_path)
+            {
+                departed.push_back(rgb_controller);
+            }
+        }
+
+        for(RGBController* rgb_controller : departed)
+        {
+            UnregisterRGBController(rgb_controller);
+
+            delete rgb_controller;
+        }
+    }
+
+    known_hid_paths = current_paths;
+
+    hid_free_enumeration(hid_devices);
+}
+#endif
 
 std::vector<RGBController*>& DetectionManager::GetRGBControllers()
 {
@@ -415,8 +1043,8 @@ void DetectionManager::RegisterRGBController(RGBController *rgb_controller, cons
     LOG_INFO("[%s] Registering RGB controller %s", DETECTIONMANAGER, rgb_controller->GetName().c_str());
 
     /*-----------------------------------------------------*\
-    | Late registrants (hotplug) pass their node path here; |
-    | detector loops set it directly                        |
+    | Late registrants (hotplug, watchers) pass their node  |
+    | path here; detector loops set it directly             |
     \*-----------------------------------------------------*/
     if(!detection_path.empty())
     {
@@ -821,6 +1449,14 @@ void DetectionManager::BackgroundDetectDevices()
     \*-----------------------------------------------------*/
     detection_percent     = 100;
     SignalUpdate(DETECTIONMANAGER_UPDATE_REASON_DETECTION_PROGRESS_CHANGED);
+
+#if !(HID_HOTPLUG_ENABLED)
+    /*------------------------------------------------------*\
+    | Without hotplug hidapi the watcher also polls node     |
+    | arrival/removal, so it runs after every detection pass.|
+    \*------------------------------------------------------*/
+    StartDeviceWatcher();
+#endif
 
     /*-----------------------------------------------------*\
     | Signal that detection is complete                     |
@@ -1477,6 +2113,21 @@ void DetectionManager::RunHIDDetector(hid_device_info* current_hid_device, json&
 
                     SignalUpdate(DETECTIONMANAGER_UPDATE_REASON_DETECTION_PROGRESS_CHANGED);
 
+                    /*-------------------------------------*\
+                    | A linked detector answers for devices |
+                    | rather than for the node, and owns    |
+                    | registration and removal itself.      |
+                    \*-------------------------------------*/
+                    if(detector->linked)
+                    {
+                        if(RunHIDLinkedDetector(*detector, current_hid_device))
+                        {
+                            break;
+                        }
+
+                        continue;
+                    }
+
                     DetectedControllers detected_controllers = detector->function(current_hid_device, detector->name);
 
                     for(std::size_t detected_controller_idx = 0; detected_controller_idx < detected_controllers.size(); detected_controller_idx++)
@@ -1627,6 +2278,27 @@ void DetectionManager::ProcessCleanup()
     | Make a copy of the list so that the controllers can   |
     | be deleted after the list is cleared                  |
     \*-----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Stop the watcher before teardown: it registers and    |
+    | reaps controllers and must not run while the list     |
+    | is deleted.                                           |
+    \*-----------------------------------------------------*/
+    StopDeviceWatcher();
+
+    LostControllerMutex.lock();
+    lost_controllers.clear();
+    LostControllerMutex.unlock();
+
+    /*-----------------------------------------------------*\
+    | These deletes bypass UnregisterRGBController, so      |
+    | drop the device records pointing at them first.       |
+    \*-----------------------------------------------------*/
+    ClearLinkedDevices();
+
+#if !(HID_HOTPLUG_ENABLED)
+    known_hid_paths.clear();
+    known_hid_paths_valid = false;
+#endif
     std::vector<RGBController *> rgb_controllers_copy;
 
     /*-----------------------------------------------------*\
@@ -1955,8 +2627,18 @@ int DetectionManager::UnplugCallbackFunction(hid_hotplug_callback_handle /*callb
         std::string path = std::string(device->path);
 
         /*-------------------------------------------------*\
+        | Devices reached through this node are checked     |
+        | for another transport first                       |
+        \*-------------------------------------------------*/
+        if(dm->HandleLinkedTransportRemoved(path))
+        {
+            return 0;
+        }
+
+        /*-------------------------------------------------*\
         | Resolve controllers on this node now; no pointer  |
         | was stored, so a rescan cannot invalidate one.    |
+        | Linked devices handled their transports above.    |
         \*-------------------------------------------------*/
         std::vector<RGBController*> on_path;
 
@@ -1974,6 +2656,11 @@ int DetectionManager::UnplugCallbackFunction(hid_hotplug_callback_handle /*callb
 
         for(RGBController* controller : on_path)
         {
+            if(dm->ControllerIsLinkedDevice(controller))
+            {
+                continue;
+            }
+
             dm->UnregisterRGBController(controller);
             delete controller;
         }
