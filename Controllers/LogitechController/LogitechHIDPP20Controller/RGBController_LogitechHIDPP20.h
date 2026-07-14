@@ -9,6 +9,9 @@
 
 #pragma once
 
+#include <map>
+#include <mutex>
+#include <set>
 #include "RGBController.h"
 #include "LogitechHIDPP20Controller.h"
 
@@ -122,6 +125,18 @@ private:
     | is repainted within a bounded number of frames.       |
     \*-----------------------------------------------------*/
     size_t                      resync_cursor = 0;
+
+    /*---------------------------------------------------------*\
+    | Zones the firmware refuses. Surfacing unknown zones means |
+    | some may be positions the device rejects or never ACKs —  |
+    | left in the delta they would re-send every frame and hold |
+    | the buffer-complete gate open forever. A zone that misses |
+    | its ACK too many times in a row is muted: kept in the UI, |
+    | dropped from the wire and the gate. Reset on reinit, in   |
+    | case the firmware behaves differently on a new claim.     |
+    \*---------------------------------------------------------*/
+    std::map<uint16_t, uint8_t> zone_miss_counts;
+    std::set<uint16_t>          dead_zones;
 
     /*---------------------------------------------------------*\
     | Feature 0x8080 per-key addressing: maps OpenRGB LED       |

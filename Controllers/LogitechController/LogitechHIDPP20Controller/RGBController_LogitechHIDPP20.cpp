@@ -243,6 +243,21 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
     { KEY_EN_RIGHT_FUNCTION, 111  },
     { KEY_EN_MENU,            98  },
 
+    /*-----------------------------------------------------*\
+    | Positions 99-103, decoded from the enumeration's      |
+    | correspondence with USB HID usage codes (zone id =    |
+    | usage - 3 through the dense range; the legacy G915    |
+    | table carries the raw usages, and Solaar's table      |
+    | names 99 POWER). No current board stuffs these, so no |
+    | layout places the names — they classify as known-     |
+    | but-unstuffed positions instead of unknowns.          |
+    \*-----------------------------------------------------*/
+    { KEY_EN_POWER,           99  },
+    { "Keypad =",             100 },
+    { KEY_EN_F13,             101 },
+    { KEY_EN_F14,             102 },
+    { KEY_EN_F15,             103 },
+
     /*------------------------------------------------------*\
     | Numpad zones (Solaar KEYCODES 80-96).                  |
     | Required for any full-size HID++ keyboard.             |
@@ -294,42 +309,92 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
 };
 
 /*---------------------------------------------------------*\
-| Curated allowlist of non-matrix zones worth surfacing as  |
-| Extras (media keys, G-keys, logo), Solaar's               |
-| EXTRAS_ALLOWLIST. Any other unclaimed reported zone is a  |
-| phantom/reserved slot and is dropped. Layout-driven, not  |
-| device-specific.                                          |
+| Named extras: real positions on G-boards that no KLM      |
+| layout places (media strip, G-keys, logo). Zone-keyed —   |
+| the PRO X RAPID proved the numbering is board-specific    |
+| (its strip renumbered brightness/play/next to 150/152/    |
+| 154), so the same label can apply to a different id on    |
+| another board.                                            |
 \*---------------------------------------------------------*/
-static const std::set<unsigned int> hidpp20_extras_allowlist =
+static const std::map<uint16_t, std::string> hidpp20_extras_names =
 {
-    150,    /* Brightness (PRO X RAPID renumbering) */
-    152,    /* Play/Pause (PRO X RAPID)             */
-    153,    /* Brightness                          */
-    154,    /* Next       (PRO X RAPID)            */
-    155,    /* Play/Pause                          */
-    156,    /* Mute                                */
-    157,    /* Next                                */
-    158,    /* Previous                            */
-    180,    /* G1                                  */
-    181,    /* G2                                  */
-    182,    /* G3                                  */
-    183,    /* G4                                  */
-    184,    /* G5                                  */
-    210,    /* Logo                                */
+    { 150, "Brightness"        },   /* PRO X RAPID renumbering */
+    { 152, "Media Play/Pause"  },   /* PRO X RAPID renumbering */
+    { 153, "Brightness"        },
+    { 154, "Media Next"        },   /* PRO X RAPID renumbering */
+    { 155, "Media Play/Pause"  },
+    { 156, "Media Mute"        },
+    { 157, "Media Next"        },
+    { 158, "Media Previous"    },
+    { 180, "G1"                },
+    { 181, "G2"                },
+    { 182, "G3"                },
+    { 183, "G4"                },
+    { 184, "G5"                },
+    { 210, "Logo"              },
 };
 
 /*---------------------------------------------------------*\
-| Display names for Extras zones whose IDs aren't in the    |
-| key-name map (e.g. the PRO X RAPID top strip renumbered   |
-| brightness/play/next to 150/152/154). Zone-keyed, so the  |
-| same label can apply to a different ID on another board.  |
+| Is this zone id a position the enumeration defines? The   |
+| firmware reports a superset of positions and the board    |
+| stuffs a subset — a defined position the board's layout   |
+| didn't claim is unstuffed (ISO keys on ANSI, numpad on    |
+| TKL, F13-F15/Power on everything current), not unknown.   |
 \*---------------------------------------------------------*/
-static const std::map<uint16_t, std::string> hidpp20_extras_zone_name =
+static bool HIDPP20ZoneIsKnownPosition(uint16_t zid)
 {
-    { 150, "Brightness"       },
-    { 152, "Media Play/Pause" },
-    { 154, "Media Next"       },
+    static std::set<unsigned int> zones;
+
+    if(zones.empty())
+    {
+        for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
+        {
+            zones.insert(kv.second);
+        }
+    }
+
+    return(zones.count(zid) != 0);
+}
+
+/*---------------------------------------------------------*\
+| Per-board zone policy, for boards that have been studied: |
+|   excluded            zones this board misreports         |
+|   suppress_unclaimed  every unclaimed zone is a phantom — |
+|                       the board's real special keys are   |
+|                       all placed by its layout edit       |
+| Boards without an entry surface whatever they report:     |
+| named extras stay named, and genuinely unknown zones get  |
+| an Unmapped zone so they stay controllable and testable.  |
+\*---------------------------------------------------------*/
+struct KbZonePolicy
+{
+    uint16_t            pid;
+    std::set<uint16_t>  excluded;
+    bool                suppress_unclaimed;
 };
+
+static const KbZonePolicy known_kb_zone_policies[] =
+{
+    /*-----------------------------------------------------*\
+    | PRO X RAPID: the probed top strip is the complete     |
+    | special-key set; the firmware also enumerates the     |
+    | canonical media/G-key ids, which aren't wired.        |
+    \*-----------------------------------------------------*/
+    { 0xC35B, {}, true },
+};
+
+static const KbZonePolicy* FindKbZonePolicy(uint16_t pid_wired, uint16_t pid_wireless)
+{
+    for(const KbZonePolicy& p : known_kb_zone_policies)
+    {
+        if(p.pid == pid_wired || p.pid == pid_wireless)
+        {
+            return(&p);
+        }
+    }
+
+    return(nullptr);
+}
 
 /*---------------------------------------------------------*\
 | Keyboard layout edits: KLM key_set overlays applied on top|
@@ -1734,15 +1799,25 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 led_to_zone_id.push_back((uint16_t)zone_id);
             }
 
-            /*---------------------------------------------*\
-            | Extras: reported zones KLM did not            |
-            | claim (G915: media keys, G1-G5,               |
-            | brightness, logo), appended as a linear       |
-            | zone so they stay addressable. Skipped        |
-            | when a board-specific top-strip edit          |
-            | applied; that strip is authoritative          |
-            | and other reported zones are phantoms.        |
-            \*---------------------------------------------*/
+            /*-------------------------------------------------*\
+            | Classify every reported zone the matrix did not   |
+            | claim. Zone ids are positions in the firmware's   |
+            | fixed enumeration: the firmware reports a         |
+            | superset and the board stuffs a subset, so an     |
+            | unclaimed zone is one of:                         |
+            |   - reserved protocol id (>= 0xFE)                |
+            |   - phantom this board is known to misreport      |
+            |     (per-PID policy)                              |
+            |   - named extra no KLM layout places (media       |
+            |     strip, G-keys, logo)                          |
+            |   - a defined position this board does not stuff  |
+            |     (ISO keys on ANSI, numpad on TKL, F13-F15)    |
+            |   - unknown: surfaced in an Unmapped zone so it   |
+            |     stays controllable on a board we have never   |
+            |     studied, and logged so a tester can report    |
+            |     which key it lights. A report becomes a name  |
+            |     or a layout edit in the next build.           |
+            \*-------------------------------------------------*/
             std::set<uint16_t> klm_claimed_zones;
             for(uint16_t zid : led_to_zone_id)
             {
@@ -1752,55 +1827,48 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 }
             }
 
-            /*---------------------------------------------*\
-            | Extras candidates: unclaimed reported zones   |
-            | that are in the allowlist. Everything else is |
-            | deliberately dropped. GetInfo bitmaps         |
-            | enumerate phantom/reserved slots (ISO's 46,   |
-            | ANSI's 47/97, G515's 99-103/254) with no      |
-            | physical LEDs behind them.                    |
-            \*---------------------------------------------*/
+            const KbZonePolicy* zone_policy = FindKbZonePolicy(caps.pid_wired, caps.pid_wireless);
+
             std::vector<std::pair<uint16_t, std::string>> extras;
-            for(uint16_t zid : (kb_layout_edit.empty() ? caps.perkey_zone_ids : std::vector<uint16_t>()))
+            std::vector<uint16_t>                         unmapped;
+
+            for(uint16_t zid : caps.perkey_zone_ids)
             {
                 if(klm_claimed_zones.count(zid) != 0)
                 {
                     continue;
                 }
 
-                if(hidpp20_extras_allowlist.count(zid) == 0)
+                if(zid >= 0xFE)
                 {
-                    LOG_DEBUG("[LogitechHID++2.0 %s] Dropping non-extra per-key zone %u "
-                              "(phantom/reserved, not in extras allowlist)",
+                    LOG_DEBUG("[LogitechHID++2.0 %s] zone %u is a reserved protocol id",
                               name.c_str(), (unsigned)zid);
                     continue;
                 }
 
-                std::string label;
-
-                std::map<uint16_t, std::string>::const_iterator zn = hidpp20_extras_zone_name.find(zid);
-                if(zn != hidpp20_extras_zone_name.end())
+                if(zone_policy != nullptr &&
+                   (zone_policy->suppress_unclaimed || zone_policy->excluded.count(zid) != 0))
                 {
-                    label = zn->second;
-                }
-                else
-                {
-                    for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
-                    {
-                        if(kv.second == zid)
-                        {
-                            label = kv.first;
-                            break;
-                        }
-                    }
+                    LOG_DEBUG("[LogitechHID++2.0 %s] zone %u is a known phantom on this board",
+                              name.c_str(), (unsigned)zid);
+                    continue;
                 }
 
-                if(label.empty())
+                std::map<uint16_t, std::string>::const_iterator xn = hidpp20_extras_names.find(zid);
+                if(xn != hidpp20_extras_names.end())
                 {
-                    label = "LED " + std::to_string(zid);
+                    extras.emplace_back(zid, xn->second);
+                    continue;
                 }
 
-                extras.emplace_back(zid, label);
+                if(HIDPP20ZoneIsKnownPosition(zid))
+                {
+                    LOG_DEBUG("[LogitechHID++2.0 %s] zone %u is a defined position this board does not stuff",
+                              name.c_str(), (unsigned)zid);
+                    continue;
+                }
+
+                unmapped.push_back(zid);
             }
 
             if(!extras.empty())
@@ -1820,6 +1888,40 @@ void RGBController_LogitechHIDPP20::SetupZones()
                     new_led.value = extras[i].first;
                     leds.push_back(new_led);
                     led_to_zone_id.push_back(extras[i].first);
+                }
+            }
+
+            if(!unmapped.empty())
+            {
+                std::string id_list;
+                for(uint16_t zid : unmapped)
+                {
+                    if(!id_list.empty())
+                    {
+                        id_list += " ";
+                    }
+                    id_list += std::to_string(zid);
+                }
+
+                LOG_INFO("[LogitechHID++2.0 %s] %zu unmapped per-key zone(s): %s — if coloring one "
+                         "of these lights a key, please report which key it is (with PID %04X)",
+                         name.c_str(), unmapped.size(), id_list.c_str(), caps.pid_wired);
+
+                zone unmapped_zone;
+                unmapped_zone.name       = "Unmapped";
+                unmapped_zone.type       = ZONE_TYPE_LINEAR;
+                unmapped_zone.leds_min   = (unsigned int)unmapped.size();
+                unmapped_zone.leds_max   = (unsigned int)unmapped.size();
+                unmapped_zone.leds_count = (unsigned int)unmapped.size();
+                zones.push_back(unmapped_zone);
+
+                for(uint16_t zid : unmapped)
+                {
+                    led new_led;
+                    new_led.name  = "LED " + std::to_string(zid);
+                    new_led.value = zid;
+                    leds.push_back(new_led);
+                    led_to_zone_id.push_back(zid);
                 }
             }
         }
@@ -2485,6 +2587,8 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     {
         sent_colors.clear();
         resync_cursor = 0;
+        zone_miss_counts.clear();
+        dead_zones.clear();
         last_init_gen = gen;
     }
 
@@ -2603,6 +2707,11 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     for(size_t i = 0; i < snapshot.size() && i < led_to_zone_id.size(); i++)
     {
         if(led_to_zone_id[i] == 0 || led_to_zone_id[i] > 255)
+        {
+            continue;
+        }
+
+        if(dead_zones.count(led_to_zone_id[i]) != 0)
         {
             continue;
         }
@@ -2830,10 +2939,26 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
             if(acked_set.count(zid))
             {
                 sent_colors[led_idx] = snapshot[led_idx];
+                zone_miss_counts.erase(zid);
             }
             else
             {
                 sent_colors[led_idx] = HIDPP20_UNCOMMITTED;
+
+                /*-------------------------------------------*\
+                | The frame committed but this zone did not — |
+                | the firmware refused or ignored it. Too     |
+                | many in a row and it is a position this     |
+                | device cannot light: mute it, or it re-     |
+                | sends every frame and holds the buffer-     |
+                | complete gate open forever.                 |
+                \*-------------------------------------------*/
+                if(++zone_miss_counts[zid] >= 5 && dead_zones.insert(zid).second)
+                {
+                    LOG_INFO("[LogitechHID++2.0 %s] zone %u never acknowledges — muted "
+                             "(the firmware refuses this position)",
+                             name.c_str(), (unsigned)zid);
+                }
             }
         }
     }
@@ -2878,6 +3003,11 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     for(size_t i = 0; buffer_complete && i < sent_colors.size() && i < led_to_zone_id.size(); i++)
     {
         if(led_to_zone_id[i] == 0 || led_to_zone_id[i] > 255)
+        {
+            continue;
+        }
+
+        if(dead_zones.count(led_to_zone_id[i]) != 0)
         {
             continue;
         }
