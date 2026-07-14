@@ -191,7 +191,9 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
     { KEY_EN_EQUALS,          43  },
     { KEY_EN_LEFT_BRACKET,    44  },
     { KEY_EN_RIGHT_BRACKET,   45  },
-    { KEY_EN_ANSI_BACK_SLASH, 46  },
+    { KEY_EN_ANSI_BACK_SLASH, 46  },   /* ANSI only; ISO/JIS use 47 + 97 */
+    { KEY_EN_POUND,           47  },   /* ISO/JIS POUND (#/  row 3 col 12)  */
+    { KEY_EN_ISO_BACK_SLASH,  97  },   /* ISO/JIS extra key (row 4 col 1)   */
     { KEY_EN_SEMICOLON,       48  },
     { KEY_EN_QUOTE,           49  },
     { KEY_EN_BACK_TICK,       50  },
@@ -278,6 +280,48 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
 };
 
 /*---------------------------------------------------------*\
+| Curated allowlist of non-matrix zones worth surfacing as  |
+| "Extras" — the media keys, G-keys, and logo the firmware  |
+| actually wires. Ported from Solaar's EXTRAS_ALLOWLIST.    |
+| Any other device-reported zone the KLM matrix did not     |
+| claim is a phantom/reserved slot (ISO's 46, ANSI's 47/97, |
+| G515's 99-103/254, ...) and is dropped. Layout-driven,    |
+| not device-specific.                                      |
+\*---------------------------------------------------------*/
+static const std::set<unsigned int> hidpp20_extras_allowlist =
+{
+    150,    /* Brightness (PRO X RAPID renumbering) */
+    152,    /* Play/Pause (PRO X RAPID)             */
+    153,    /* Brightness                          */
+    154,    /* Next       (PRO X RAPID)            */
+    155,    /* Play/Pause                          */
+    156,    /* Mute                                */
+    157,    /* Next                                */
+    158,    /* Previous                            */
+    180,    /* G1                                  */
+    181,    /* G2                                  */
+    182,    /* G3                                  */
+    183,    /* G4                                  */
+    184,    /* G5                                  */
+    210,    /* Logo                                */
+};
+
+/*---------------------------------------------------------*\
+| Display names for Extras zones whose IDs aren't in the    |
+| key-name map (e.g. the PRO X RAPID top strip renumbered   |
+| brightness/play/next to 150/152/154). Zone-keyed, so the  |
+| same label can apply to a different ID on another board.  |
+\*---------------------------------------------------------*/
+static const std::map<uint16_t, std::string> hidpp20_extras_zone_name =
+{
+    { 150, "Brightness"       },
+    { 152, "Media Play/Pause" },
+    { 154, "Media Next"       },
+};
+
+
+
+/*---------------------------------------------------------*\
 | Mouse LED layout table                                    |
 | Each entry defines a matrix layout for a known mouse.     |
 | Looked up by substring match on device name.              |
@@ -335,6 +379,68 @@ static const MouseLayout* FindMouseLayout(const std::string& device_name)
     return nullptr;
 }
 
+/*---------------------------------------------------------*\
+| Headset RGB hostmode (0x0620) physical layout table.      |
+| Firmware reports zone IDs but no geometry; this places    |
+| a known device's zone IDs onto earcup matrix zones.       |
+| Mirrors Solaar's per-device headset layout                |
+| (headset_g522.py). Keyed by firmware-reported PID —       |
+| Centurion device names are not reliable. Unknown 0x0620   |
+| headsets fall back to a generic one-LED-per-zone list.    |
+\*---------------------------------------------------------*/
+struct HeadsetEarcup
+{
+    const char*          name;       /* OpenRGB zone name                    */
+    unsigned int         rows;
+    unsigned int         cols;
+    unsigned int         led_count;
+    const unsigned int*  map;        /* zone-relative LED indices (rows*cols) */
+    const unsigned char* zone_ids;   /* firmware zone ID per LED, in LED order*/
+};
+
+struct HeadsetLayout
+{
+    uint16_t             pid;          /* matches pid_wireless or pid_wired   */
+    unsigned int         earcup_count;
+    const HeadsetEarcup* earcups;
+};
+
+/*---------------------------------------------------------*\
+| G522: 8 LEDs, two 2x2 earcup grids (outer view):          |
+|   Left  8 7 / 4 3      Right  6 5 / 2 1                   |
+| LEDs are listed in grid reading order (TL, TR, BL, BR) so |
+| each earcup's matrix map is the identity {0,1,2,3}.       |
+\*---------------------------------------------------------*/
+static const unsigned int  g522_earcup_map[2 * 2] = { 0, 1, 2, 3 };
+static const unsigned char g522_left_zone_ids[4]  = { 8, 7, 4, 3 };
+static const unsigned char g522_right_zone_ids[4] = { 6, 5, 2, 1 };
+
+static const HeadsetEarcup g522_earcups[] =
+{
+    { "Left Earcup",  2, 2, 4, g522_earcup_map, g522_left_zone_ids  },
+    { "Right Earcup", 2, 2, 4, g522_earcup_map, g522_right_zone_ids },
+};
+
+static const HeadsetLayout known_headset_layouts[] =
+{
+    { 0x0B18, 2, g522_earcups },    /* G522 LIGHTSPEED */
+    { 0x0000, 0, nullptr }
+};
+
+static const HeadsetLayout* FindHeadsetLayout(uint16_t pid_wireless, uint16_t pid_wired)
+{
+    for(const HeadsetLayout* hl = known_headset_layouts; hl->earcups != nullptr; hl++)
+    {
+        if(hl->pid == pid_wireless || hl->pid == pid_wired)
+        {
+            return hl;
+        }
+    }
+
+    return nullptr;
+}
+
+
 RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Controller* controller_ptr)
 {
     controller = controller_ptr;
@@ -384,6 +490,7 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         Direct.color_mode = MODE_COLORS_PER_LED;
         modes.push_back(Direct);
     }
+
 
     /*----------------------------------------------------------*\
     | Off mode: always available                                 |
@@ -628,6 +735,33 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
                     break;
                 }
 
+                case 0x000E:    // Decomposition
+                case 0x000F:    // Signature1
+                case 0x0010:    // Signature2
+                {
+                    /*-----------------------------------------------*\
+                    | Animated, no user color (period + intensity     |
+                    | only), per Solaar's LEDEffects table. Wire      |
+                    | param offsets handled in SetZoneEffect.         |
+                    \*-----------------------------------------------*/
+                    mode Anim;
+                    Anim.name           = (fx.effect_id == 0x000E) ? "Decomposition"
+                                        : (fx.effect_id == 0x000F) ? "Signature 1"
+                                        :                            "Signature 2";
+                    Anim.value          = fx.index;
+                    Anim.flags          = MODE_FLAG_HAS_SPEED
+                                        | MODE_FLAG_HAS_BRIGHTNESS;
+                    Anim.speed_min      = HIDPP20_SPEED_SLIDER_MIN;
+                    Anim.speed_max      = HIDPP20_SPEED_SLIDER_MAX;
+                    Anim.speed          = 80;
+                    Anim.brightness_min = 1;
+                    Anim.brightness_max = 100;
+                    Anim.brightness     = 100;
+                    Anim.color_mode     = MODE_COLORS_NONE;
+                    modes.push_back(Anim);
+                    break;
+                }
+
                 default:
                     break;
             }
@@ -702,6 +836,92 @@ RGBController_LogitechHIDPP20::~RGBController_LogitechHIDPP20()
     delete controller;
 }
 
+/*---------------------------------------------------------*\
+| Derive the KeyboardLayoutManager size + layout from the   |
+| discovered capabilities. Shared by the 0x8081 and 0x8080  |
+| per-key keyboard branches.                                |
+\*---------------------------------------------------------*/
+static void hidpp20_derive_keyboard_layout
+    (
+    const HIDPP20DeviceCapabilities&    caps,
+    KEYBOARD_SIZE&                      kb_size,
+    KEYBOARD_LAYOUT&                    kb_layout
+    )
+{
+    kb_size = caps.has_numpad ? KEYBOARD_SIZE_FULL : KEYBOARD_SIZE_TKL;
+
+    switch(caps.keyboard_layout_code)
+    {
+        case 3:     // German
+        case 7:     // Swiss
+            kb_layout = KEYBOARD_LAYOUT_ISO_QWERTZ;
+            break;
+
+        case 4:     // French
+            kb_layout = KEYBOARD_LAYOUT_ISO_AZERTY;
+            break;
+
+        case 2:     // UK
+        case 5:     // Spanish
+        case 0x0B:  // Italian
+        case 0x0D:  // Portuguese
+        case 0x0E:  // Belgian
+        case 0x0F:  // Scandinavian
+        case 8:     // Nordic
+        case 0x16:  // Nordic
+        case 0x1D:  // Nordic
+        case 0x21:  // Nordic
+        case 0x24:  // Belgian
+            kb_layout = KEYBOARD_LAYOUT_ISO_QWERTY;
+            break;
+
+        case 9:     // Japanese
+        case 0x3E:  // Japanese
+            kb_layout = KEYBOARD_LAYOUT_JIS;
+            break;
+
+        case 1:     // US
+        default:
+            kb_layout = KEYBOARD_LAYOUT_ANSI_QWERTY;
+            break;
+    }
+}
+
+void RGBController_LogitechHIDPP20::AddLayoutZone
+    (
+    const std::string&                                   zone_name,
+    zone_type                                            type,
+    unsigned int                                         rows,
+    unsigned int                                         cols,
+    const unsigned int*                                  map,
+    const std::vector<std::pair<std::string, uint16_t>>& zone_leds
+    )
+{
+    zone new_zone;
+    new_zone.name       = zone_name;
+    new_zone.type       = type;
+    new_zone.leds_min   = (unsigned int)zone_leds.size();
+    new_zone.leds_max   = (unsigned int)zone_leds.size();
+    new_zone.leds_count = (unsigned int)zone_leds.size();
+
+    if(type == ZONE_TYPE_MATRIX && map != nullptr)
+    {
+        new_zone.matrix_map.Set(rows, cols, (unsigned int*)map);
+    }
+
+    zones.push_back(new_zone);
+
+    for(size_t i = 0; i < zone_leds.size(); i++)
+    {
+        led new_led;
+        new_led.name  = zone_leds[i].first;
+        new_led.value = zone_leds[i].second;
+        leds.push_back(new_led);
+
+        led_to_zone_id.push_back(zone_leds[i].second);
+    }
+}
+
 void RGBController_LogitechHIDPP20::SetupZones()
 {
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
@@ -718,49 +938,12 @@ void RGBController_LogitechHIDPP20::SetupZones()
             | layout. Derive size from numpad presence, layout   |
             | from 0x4540 KeyboardLayout feature.                |
             \*--------------------------------------------------*/
-            KEYBOARD_SIZE kb_size = caps.has_numpad
-                                  ? KEYBOARD_SIZE_FULL
-                                  : KEYBOARD_SIZE_TKL;
-
+            KEYBOARD_SIZE   kb_size;
             KEYBOARD_LAYOUT kb_layout;
-
-            switch(caps.keyboard_layout_code)
-            {
-                case 3:     // German
-                case 7:     // Swiss
-                    kb_layout = KEYBOARD_LAYOUT_ISO_QWERTZ;
-                    break;
-
-                case 4:     // French
-                    kb_layout = KEYBOARD_LAYOUT_ISO_AZERTY;
-                    break;
-
-                case 2:     // UK
-                case 5:     // Spanish
-                case 0x0B:  // Italian
-                case 0x0D:  // Portuguese
-                case 0x0E:  // Belgian
-                case 0x0F:  // Scandinavian
-                case 8:     // Nordic
-                case 0x16:  // Nordic
-                case 0x1D:  // Nordic
-                case 0x21:  // Nordic
-                case 0x24:  // Belgian
-                    kb_layout = KEYBOARD_LAYOUT_ISO_QWERTY;
-                    break;
-
-                case 9:     // Japanese
-                case 0x3E:  // Japanese
-                    kb_layout = KEYBOARD_LAYOUT_JIS;
-                    break;
-
-                case 1:     // US
-                default:
-                    kb_layout = KEYBOARD_LAYOUT_ANSI_QWERTY;
-                    break;
-            }
+            hidpp20_derive_keyboard_layout(caps, kb_size, kb_layout);
 
             KeyboardLayoutManager klm(kb_layout, kb_size);
+
 
             zone perkey_zone;
             perkey_zone.name       = ZONE_EN_KEYBOARD;
@@ -778,10 +961,17 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 new_led.name = key_name;
 
                 /*---------------------------------------------*\
-                | Look up zone ID by key name                   |
+                | Zone ID: a nonzero KLM value is a board-      |
+                | specific wire address from a layout edit (e.g.|
+                | renumbered top-strip keys); otherwise look it |
+                | up by key name from the standard table.       |
                 \*---------------------------------------------*/
-                std::map<std::string, unsigned int>::const_iterator it = hidpp20_key_name_to_zone.find(key_name);
-                unsigned int zone_id = (it != hidpp20_key_name_to_zone.end()) ? it->second : 0;
+                unsigned int zone_id = klm.GetKeyValueAt(i);
+                if(zone_id == 0)
+                {
+                    std::map<std::string, unsigned int>::const_iterator it = hidpp20_key_name_to_zone.find(key_name);
+                    zone_id = (it != hidpp20_key_name_to_zone.end()) ? it->second : 0;
+                }
                 new_led.value = zone_id;
                 leds.push_back(new_led);
 
@@ -794,6 +984,11 @@ void RGBController_LogitechHIDPP20::SetupZones()
             | G915 this is media keys, G1-G5, brightness, and   |
             | logo. Append them as a separate linear zone so    |
             | users can still address them.                     |
+            |                                                   |
+            | Skipped when a board-specific top-strip layout    |
+            | edit was applied: that strip is the authoritative |
+            | special-key set, so any other reported zone is a  |
+            | phantom that would only show up mislabeled here.  |
             \*-------------------------------------------------*/
             std::set<uint16_t> klm_claimed_zones;
             for(uint16_t zid : led_to_zone_id)
@@ -806,14 +1001,13 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
             /*---------------------------------------------------*\
             | Extras candidates: zones reported by the device     |
-            | that aren't claimed by KLM AND have a known name    |
-            | in hidpp20_key_name_to_zone. We deliberately DROP   |
-            | unnamed zones — firmware-side GetInfo bitmaps       |
-            | enumerate phantom/reserved slots (G515 reports      |
-            | 47, 97, 99-103, 254 among others) that aren't       |
-            | wired to physical LEDs. Exposing them as "LED N"    |
-            | created ghost entries in the GUI. Treat             |
-            | hidpp20_key_name_to_zone as the curated allowlist.  |
+            | that aren't claimed by KLM AND are in the curated   |
+            | hidpp20_extras_allowlist (media/G-keys/logo). We    |
+            | deliberately DROP everything else — firmware GetInfo|
+            | bitmaps enumerate phantom/reserved slots (ISO's 46, |
+            | ANSI's 47/97, G515's 99-103/254 ...) that aren't    |
+            | wired to physical LEDs and would otherwise show as  |
+            | ghost entries. Layout-driven, not device-specific.  |
             \*---------------------------------------------------*/
             std::vector<std::pair<uint16_t, std::string>> extras;
             for(uint16_t zid : caps.perkey_zone_ids)
@@ -823,22 +1017,36 @@ void RGBController_LogitechHIDPP20::SetupZones()
                     continue;
                 }
 
-                std::string label;
-                for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
+                if(hidpp20_extras_allowlist.count(zid) == 0)
                 {
-                    if(kv.second == zid)
+                    LOG_DEBUG("[LogitechHID++2.0 %s] Dropping non-extra per-key zone %u "
+                              "(phantom/reserved, not in extras allowlist)",
+                              name.c_str(), (unsigned)zid);
+                    continue;
+                }
+
+                std::string label;
+
+                std::map<uint16_t, std::string>::const_iterator zn = hidpp20_extras_zone_name.find(zid);
+                if(zn != hidpp20_extras_zone_name.end())
+                {
+                    label = zn->second;
+                }
+                else
+                {
+                    for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
                     {
-                        label = kv.first;
-                        break;
+                        if(kv.second == zid)
+                        {
+                            label = kv.first;
+                            break;
+                        }
                     }
                 }
 
                 if(label.empty())
                 {
-                    LOG_DEBUG("[LogitechHID++2.0 %s] Dropping unnamed per-key zone %u "
-                              "(not in hidpp20_key_name_to_zone)",
-                              name.c_str(), (unsigned)zid);
-                    continue;
+                    label = "LED " + std::to_string(zid);
                 }
 
                 extras.emplace_back(zid, label);
@@ -869,75 +1077,78 @@ void RGBController_LogitechHIDPP20::SetupZones()
             /*--------------------------------------------------*\
             | Known mouse: use table-defined matrix layout       |
             \*--------------------------------------------------*/
-            zone perkey_zone;
-            perkey_zone.name       = "Mouse LEDs";
-            perkey_zone.type       = ZONE_TYPE_MATRIX;
-            perkey_zone.leds_min   = ml->led_count;
-            perkey_zone.leds_max   = ml->led_count;
-            perkey_zone.leds_count = ml->led_count;
-            perkey_zone.matrix_map.Set(ml->rows, ml->cols, (unsigned int*)ml->map);
-            zones.push_back(perkey_zone);
-
+            std::vector<std::pair<std::string, uint16_t>> mouse_leds;
             for(unsigned int i = 0; i < ml->led_count && i < caps.perkey_zone_ids.size(); i++)
             {
-                led new_led;
-                new_led.name  = ml->led_names[i];
-                new_led.value = caps.perkey_zone_ids[i];
-                leds.push_back(new_led);
-
-                led_to_zone_id.push_back(caps.perkey_zone_ids[i]);
+                mouse_leds.push_back(std::make_pair(std::string(ml->led_names[i]),
+                                                    (uint16_t)caps.perkey_zone_ids[i]));
             }
+            AddLayoutZone("Mouse LEDs", ZONE_TYPE_MATRIX, ml->rows, ml->cols, ml->map, mouse_leds);
         }
         else
         {
             /*-------------------------------------------------*\
             | Other devices: linear zone with auto-named LEDs   |
             \*-------------------------------------------------*/
-            zone perkey_zone;
-            perkey_zone.name       = "LEDs";
-            perkey_zone.type       = ZONE_TYPE_LINEAR;
-            perkey_zone.leds_min   = (unsigned int)caps.perkey_zone_ids.size();
-            perkey_zone.leds_max   = (unsigned int)caps.perkey_zone_ids.size();
-            perkey_zone.leds_count = (unsigned int)caps.perkey_zone_ids.size();
-            zones.push_back(perkey_zone);
-
+            std::vector<std::pair<std::string, uint16_t>> other_leds;
             for(size_t i = 0; i < caps.perkey_zone_ids.size(); i++)
             {
-                led new_led;
-                new_led.name  = "LED " + std::to_string(caps.perkey_zone_ids[i]);
-                new_led.value = caps.perkey_zone_ids[i];
-                leds.push_back(new_led);
-
-                led_to_zone_id.push_back(caps.perkey_zone_ids[i]);
+                other_leds.push_back(std::make_pair("LED " + std::to_string(caps.perkey_zone_ids[i]),
+                                                    (uint16_t)caps.perkey_zone_ids[i]));
             }
+            AddLayoutZone("LEDs", ZONE_TYPE_LINEAR, 0, 0, nullptr, other_leds);
         }
     }
     else if(caps.is_headset_rgb_hostmode)
     {
-        /*------------------------------------------------------*\
-        | Headset RGB hostmode (0x0620): single linear zone with |
-        | one LED per discovered earcup zone ID.                 |
-        \*------------------------------------------------------*/
-        size_t led_count = caps.headset_rgb_hostmode_zone_ids.size();
+        const HeadsetLayout* hl = FindHeadsetLayout(caps.pid_wireless, caps.pid_wired);
 
-        zone headset_zone;
-        headset_zone.name       = "Headset";
-        headset_zone.type       = ZONE_TYPE_LINEAR;
-        headset_zone.leds_min   = (unsigned int)led_count;
-        headset_zone.leds_max   = (unsigned int)led_count;
-        headset_zone.leds_count = (unsigned int)led_count;
-        zones.push_back(headset_zone);
-
-        for(size_t i = 0; i < led_count; i++)
+        unsigned int layout_leds = 0;
+        if(hl != nullptr)
         {
-            led new_led;
-            new_led.name  = (i == 0) ? "Left Earcup"
-                          : (i == 1) ? "Right Earcup"
-                          : "Zone " + std::to_string(i);
-            new_led.value = caps.headset_rgb_hostmode_zone_ids[i];
-            leds.push_back(new_led);
+            for(unsigned int e = 0; e < hl->earcup_count; e++)
+            {
+                layout_leds += hl->earcups[e].led_count;
+            }
+        }
 
-            led_to_zone_id.push_back(caps.headset_rgb_hostmode_zone_ids[i]);
+        if(hl != nullptr && caps.headset_rgb_hostmode_zone_ids.size() == layout_leds)
+        {
+            /*--------------------------------------------------*\
+            | Known headset: one matrix zone per earcup, LEDs    |
+            | placed on the device's physical 2x2 grid. LED      |
+            | value is the firmware zone ID the write path       |
+            | addresses; the count-match guard falls through to  |
+            | the generic path if a firmware variant reports a   |
+            | different zone set than the table expects.         |
+            \*--------------------------------------------------*/
+            for(unsigned int e = 0; e < hl->earcup_count; e++)
+            {
+                const HeadsetEarcup& ec = hl->earcups[e];
+
+                std::vector<std::pair<std::string, uint16_t>> earcup_leds;
+                for(unsigned int i = 0; i < ec.led_count; i++)
+                {
+                    earcup_leds.push_back(std::make_pair("LED " + std::to_string(ec.zone_ids[i]),
+                                                         (uint16_t)ec.zone_ids[i]));
+                }
+                AddLayoutZone(ec.name, ZONE_TYPE_MATRIX, ec.rows, ec.cols, ec.map, earcup_leds);
+            }
+        }
+        else
+        {
+            /*--------------------------------------------------*\
+            | Unknown 0x0620 headset: no geometry table, so a    |
+            | single linear zone with one LED per discovered     |
+            | zone ID.                                           |
+            \*--------------------------------------------------*/
+            std::vector<std::pair<std::string, uint16_t>> headset_leds;
+            for(size_t i = 0; i < caps.headset_rgb_hostmode_zone_ids.size(); i++)
+            {
+                headset_leds.push_back(std::make_pair("LED " + std::to_string(caps.headset_rgb_hostmode_zone_ids[i]),
+                                                      (uint16_t)caps.headset_rgb_hostmode_zone_ids[i]));
+            }
+            AddLayoutZone("Headset", ZONE_TYPE_LINEAR, 0, 0, nullptr, headset_leds);
         }
     }
     else if(caps.has_zone_effects)
@@ -986,6 +1197,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
     SetupColors();
 }
 
+
 void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 {
     if(!controller->IsOnline())
@@ -1033,14 +1245,16 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
     | Feature 0x0620 Headset RGB Hostmode (Centurion G522 /      |
     | PRO X 2). Static-color only, two earcup zones. Bypasses    |
     | per-key, SetZoneEffect, and effect-card paths entirely —   |
-    | 0x0620 has none of that. Claim was made once in            |
-    | SetHostMode(); we just write colors + FrameEnd[0x01].      |
+    | 0x0620 has none of that. Host mode was claimed once via    |
+    | ClaimSWControlIfNeeded() above; we just write colors +     |
+    | FrameEnd[0x01].                                            |
     \*----------------------------------------------------------*/
     if(caps.is_headset_rgb_hostmode)
     {
         controller->SetHeadsetRGBHostmodeColors(colors);
         return;
     }
+
 
     if(caps.has_perkey && (unsigned int)active_mode < modes.size() &&
        modes[active_mode].color_mode == MODE_COLORS_PER_LED)
@@ -1122,26 +1336,31 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
             }
             else
             {
-                uint8_t static_effect_idx = 0;
-
-                for(size_t j = 0; j < caps.zone_clusters[0].effects.size(); j++)
+                /*-------------------------------------------*\
+                | Per-cluster static-black primer. 0x8070     |
+                | rejects the cluster=0xFF broadcast (seen on |
+                | the G810), so address each cluster by its   |
+                | own index, matching the Off-mode path.      |
+                \*-------------------------------------------*/
+                for(size_t i = 0; i < caps.zone_clusters.size(); i++)
                 {
-                    if(caps.zone_clusters[0].effects[j].effect_id == 0x0001)
+                    for(size_t j = 0; j < caps.zone_clusters[i].effects.size(); j++)
                     {
-                        static_effect_idx = caps.zone_clusters[0].effects[j].index;
-                        break;
+                        if(caps.zone_clusters[i].effects[j].effect_id == 0x0001)
+                        {
+                            controller->SetZoneEffect(
+                                caps.zone_clusters[i].index,
+                                caps.zone_clusters[i].effects[j].index,
+                                0x0001,              /* static effect */
+                                0, 0, 0,             /* black — no fixed-color marker */
+                                0,
+                                100,                 /* brightness — unused for static */
+                                0,                   /* direction — unused for static */
+                                true                 /* persist=true */);
+                            break;
+                        }
                     }
                 }
-
-                controller->SetZoneEffect(
-                    0xFF,                /* all clusters */
-                    static_effect_idx,
-                    0x0001,              /* static effect */
-                    0, 0, 0,             /* black — no fixed-color marker */
-                    0,
-                    100,                 /* brightness — unused for static */
-                    0,                   /* direction — unused for static */
-                    true                 /* persist=true */);
             }
         }
 
@@ -1383,6 +1602,13 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         | there IS no "next animation frame" guaranteed, so the  |
         | retry is the only mechanism to recover from a partial  |
         | commit during the reconnect-transient window.          |
+        |                                                        |
+        | TODO: the first frame on G515/G915 still sometimes     |
+        | loads slowly or looks off — the partial-commit window  |
+        | here isn't fully smoothed (the official app hits the   |
+        | same problem). Worth looking into a cleaner first-     |
+        | paint someday; the retry above is a mitigation, not a  |
+        | full fix.                                              |
         \*------------------------------------------------------*/
         if(full_commit || !needs_prep)
         {
@@ -1543,6 +1769,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
     | effects render correctly alongside per-key on the devices  |
     | we have data for.                                          |
     \*----------------------------------------------------------*/
+
     if(caps.has_perkey)
     {
         /*------------------------------------------------------*\
