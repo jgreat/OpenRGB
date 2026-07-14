@@ -58,6 +58,41 @@ typedef std::function<void()>                                                   
 typedef std::function<void()>                                                                                       PreDetectionHookFunction;
 
 /*---------------------------------------------------------*\
+| Linked Devices                                            |
+|                                                           |
+| One device can span several HID nodes (receiver + cable,  |
+| Windows per-collection splits), one node can carry several|
+| devices (a receiver's pairings), and a paired-but-asleep  |
+| device produces no node event at all. Linked detectors    |
+| describe the device rather than the node:                 |
+|                                                           |
+| Enumerate: which devices does this node reach? May talk to|
+|  the hardware, but must not disturb a device already      |
+|  being driven.                                            |
+| Create: build a device's controller. May return nothing   |
+|  when the device cannot be reached yet; it stays booked   |
+|  and is retried.                                          |
+| Attach: a further node for a device we already hold.      |
+| Detach: a node went away; return true if the device is    |
+|  still reachable, false to unregister it.                 |
+|                                                           |
+| Detectors that do not opt in are unaffected.              |
+\*---------------------------------------------------------*/
+typedef std::function<std::vector<std::string>(hid_device_info*)>                                                   HIDDeviceEnumerateFunction;
+typedef std::function<DetectedControllers(hid_device_info*, const std::string&)>                                    HIDDeviceCreateFunction;
+typedef std::function<bool(RGBController*, hid_device_info*, const std::string&)>                                   HIDDeviceAttachFunction;
+typedef std::function<bool(RGBController*, const std::string&)>                                                     HIDDeviceDetachFunction;
+
+class HIDLinkedDeviceCallbacks
+{
+public:
+    HIDDeviceEnumerateFunction          Enumerate;
+    HIDDeviceCreateFunction             Create;
+    HIDDeviceAttachFunction             Attach;
+    HIDDeviceDetachFunction             Detach;
+};
+
+/*---------------------------------------------------------*\
 | Detector Block Types                                      |
 \*---------------------------------------------------------*/
 class BasicHIDBlock
@@ -78,6 +113,13 @@ class HIDDeviceDetectorBlock : public BasicHIDBlock
 {
 public:
     HIDDeviceDetectorFunction           function;
+
+    /*-----------------------------------------------------*\
+    | Null on every detector that has not opted in to the   |
+    | linked-device model. When set, function is unused and |
+    | these are called instead.                             |
+    \*-----------------------------------------------------*/
+    std::shared_ptr<HIDLinkedDeviceCallbacks>   linked;
 };
 
 class HIDWrappedDeviceDetectorBlock : public BasicHIDBlock
@@ -172,6 +214,32 @@ public:
     void                                RegisterI2CDRAMDeviceDetector(std::string name, I2CDRAMDeviceDetectorFunction detector, uint16_t jedec_id, uint8_t dram_type);
     void                                RegisterI2CPCIDeviceDetector(std::string name, I2CPCIDeviceDetectorFunction detector, uint16_t ven_id, uint16_t dev_id, uint16_t subven_id, uint16_t subdev_id, uint8_t i2c_addr);
 
+    /*------------------------------------------------------*\
+    | Linked Device Detector Registration                    |
+    |                                                        |
+    | Same matching arguments and settings/udev handling as  |
+    | RegisterHIDDeviceDetector; a matching node is asked    |
+    | which devices it reaches (see HIDLinkedDeviceCallbacks)|
+    | instead of building one controller per node.           |
+    \*------------------------------------------------------*/
+    void                                RegisterHIDLinkedDeviceDetector(std::string name, HIDLinkedDeviceCallbacks callbacks, int vid, int pid, int interface = HID_INTERFACE_ANY, int usage_page = HID_USAGE_PAGE_ANY, int usage = HID_USAGE_ANY);
+
+    /*-----------------------------------------------------*\
+    | Drop a device from the books. Call from Create for a  |
+    | device that answered but has nothing we can drive —   |
+    | otherwise it is retried forever.                      |
+    \*-----------------------------------------------------*/
+    void                                ForgetLinkedDevice(const std::string& device_id);
+
+    /*-----------------------------------------------------*\
+    | A controller that finds its device gone reports it    |
+    | here and is unregistered and deleted, as an unplug    |
+    | would — for devices that vanish with no node event.   |
+    | Safe from the controller's own thread: the delete     |
+    | is deferred.                                          |
+    \*-----------------------------------------------------*/
+    void                                NotifyControllerLost(RGBController* rgb_controller);
+
     /*-----------------------------------------------------*\
     | Pre-Detection Hook Function Registration Function     |
     \*-----------------------------------------------------*/
@@ -240,6 +308,67 @@ private:
     std::vector<DynamicDetectorFunction>        dynamic_detectors;
     std::vector<std::string>                    dynamic_detector_strings;
     std::vector<PreDetectionHookFunction>       pre_detection_hooks;
+
+    /*-----------------------------------------------------*\
+    | A device record is the device, not a node. controller |
+    | is null while the device is known but unreachable; the|
+    | watcher retries Create. transports is many-to-many: a |
+    | receiver node carries all its pairings, and a device  |
+    | can be on its receiver and its cable at once.         |
+    \*-----------------------------------------------------*/
+    class LinkedDeviceRecord
+    {
+    public:
+        std::string                             device_id;
+        RGBController*                          controller;
+        std::set<std::string>                   transports;
+        std::shared_ptr<HIDLinkedDeviceCallbacks> callbacks;
+
+        /*------------------------------------------------------*\
+        | Node paths to retry Create against. hid_device_info    |
+        | cannot be held, so nodes are looked up again each time.|
+        \*------------------------------------------------------*/
+        std::string                             seen_path;
+        uint16_t                                seen_vid;
+        uint16_t                                seen_pid;
+        std::chrono::steady_clock::time_point   last_retry;
+    };
+
+    std::vector<LinkedDeviceRecord>             linked_devices;
+    std::mutex                                  LinkedDeviceMutex;
+
+    bool RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hid_device_info* info);
+    bool HandleLinkedTransportRemoved(const std::string& path);
+    bool ControllerIsLinkedDevice(RGBController* rgb_controller);
+    void RetryUnrealizedLinkedDevices();
+    void ClearLinkedDevices();
+
+    /*------------------------------------------------------*\
+    | Device watcher: retries booked-but-unreachable devices,|
+    | reaps lost controllers, and polls node changes when    |
+    | hidapi lacks hotplug.                                  |
+    \*------------------------------------------------------*/
+    std::vector<RGBController*>                 lost_controllers;
+    std::mutex                                  LostControllerMutex;
+
+    std::thread*                                DeviceWatcherThread;
+    std::atomic<bool>                           device_watcher_running;
+
+    void StartDeviceWatcher();
+    void StopDeviceWatcher();
+    void DeviceWatcherThreadFunction();
+    void ReapLostControllers();
+
+#if !(HID_HOTPLUG_ENABLED)
+    /*-----------------------------------------------------*\
+    | Node snapshot for polled hotplug emulation. Only used |
+    | when the hotplug-capable hidapi is not available.     |
+    \*-----------------------------------------------------*/
+    std::set<std::string>                       known_hid_paths;
+    bool                                        known_hid_paths_valid = false;
+
+    void PollHIDNodes(json& detector_settings);
+#endif
 
 #ifdef __linux__
 #ifdef __GLIBC__
@@ -425,6 +554,15 @@ public:
     }
 };
 
+class HIDLinkedDeviceDetector
+{
+public:
+    HIDLinkedDeviceDetector(std::string name, HIDLinkedDeviceCallbacks callbacks, int vid, int pid, int interface, int usage_page, int usage)
+    {
+        DetectionManager::get()->RegisterHIDLinkedDeviceDetector(name, callbacks, vid, pid, interface, usage_page, usage);
+    }
+};
+
 class HIDWrappedDeviceDetector
 {
 public:
@@ -471,6 +609,17 @@ public:
 #define REGISTER_HID_DETECTOR_IPU_ONLY(name, func, interface, page, usage)              static HIDDeviceDetector        device_detector_obj_##interface##_##page##_##usage(name, func, HID_VID_ANY, HID_PID_ANY, interface, page, usage)
 #define REGISTER_HID_DETECTOR_P_ONLY(name, func, page)                                  static HIDDeviceDetector        device_detector_obj__##page(name, func, HID_VID_ANY, HID_PID_ANY, HID_INTERFACE_ANY, page, HID_USAGE_ANY)
 #define REGISTER_HID_DETECTOR_PU_ONLY(name, func, page, usage)                          static HIDDeviceDetector        device_detector_obj__##page##_##usage(name, func, HID_VID_ANY, HID_PID_ANY, HID_INTERFACE_ANY, page, usage)
+#define REGISTER_HID_LINKED_DETECTOR(name, cbs, vid, pid)                               static HIDLinkedDeviceDetector  linked_detector_obj_##vid##pid(name, cbs, vid, pid, HID_INTERFACE_ANY, HID_USAGE_PAGE_ANY, HID_USAGE_ANY)
+#define REGISTER_HID_LINKED_DETECTOR_I(name, cbs, vid, pid, interface)                  static HIDLinkedDeviceDetector  linked_detector_obj_##vid##pid##_##interface(name, cbs, vid, pid, interface, HID_USAGE_PAGE_ANY, HID_USAGE_ANY)
+#define REGISTER_HID_LINKED_DETECTOR_IP(name, cbs, vid, pid, interface, page)           static HIDLinkedDeviceDetector  linked_detector_obj_##vid##pid##_##interface##_##page(name, cbs, vid, pid, interface, page, HID_USAGE_ANY)
+#define REGISTER_HID_LINKED_DETECTOR_IPU(name, cbs, vid, pid, interface, page, usage)   static HIDLinkedDeviceDetector  linked_detector_obj_##vid##pid##_##interface##_##page##_##usage(name, cbs, vid, pid, interface, page, usage)
+#define REGISTER_HID_LINKED_DETECTOR_P(name, cbs, vid, pid, page)                       static HIDLinkedDeviceDetector  linked_detector_obj_##vid##pid##__##page(name, cbs, vid, pid, HID_INTERFACE_ANY, page, HID_USAGE_ANY)
+#define REGISTER_HID_LINKED_DETECTOR_PU(name, cbs, vid, pid, page, usage)               static HIDLinkedDeviceDetector  linked_detector_obj_##vid##pid##__##page##_##usage(name, cbs, vid, pid, HID_INTERFACE_ANY, page, usage)
+#define REGISTER_HID_LINKED_DETECTOR_I_ONLY(name, cbs, interface)                       static HIDLinkedDeviceDetector  linked_detector_obj_##interface(name, cbs, HID_VID_ANY, HID_PID_ANY, interface, HID_USAGE_PAGE_ANY, HID_USAGE_ANY)
+#define REGISTER_HID_LINKED_DETECTOR_IP_ONLY(name, cbs, interface, page)                static HIDLinkedDeviceDetector  linked_detector_obj_##interface##_##page(name, cbs, HID_VID_ANY, HID_PID_ANY, interface, page, HID_USAGE_ANY)
+#define REGISTER_HID_LINKED_DETECTOR_IPU_ONLY(name, cbs, interface, page, usage)        static HIDLinkedDeviceDetector  linked_detector_obj_##interface##_##page##_##usage(name, cbs, HID_VID_ANY, HID_PID_ANY, interface, page, usage)
+#define REGISTER_HID_LINKED_DETECTOR_P_ONLY(name, cbs, page)                            static HIDLinkedDeviceDetector  linked_detector_obj__##page(name, cbs, HID_VID_ANY, HID_PID_ANY, HID_INTERFACE_ANY, page, HID_USAGE_ANY)
+#define REGISTER_HID_LINKED_DETECTOR_PU_ONLY(name, cbs, page, usage)                    static HIDLinkedDeviceDetector  linked_detector_obj__##page##_##usage(name, cbs, HID_VID_ANY, HID_PID_ANY, HID_INTERFACE_ANY, page, usage)
 #define REGISTER_HID_WRAPPED_DETECTOR(name, func, vid, pid)                             static HIDWrappedDeviceDetector device_detector_obj_##vid##pid(name, func, vid, pid, HID_INTERFACE_ANY, HID_USAGE_PAGE_ANY, HID_USAGE_ANY)
 #define REGISTER_HID_WRAPPED_DETECTOR_I(name, func, vid, pid, interface)                static HIDWrappedDeviceDetector device_detector_obj_##vid##pid##_##interface(name, func, vid, pid, interface, HID_USAGE_PAGE_ANY, HID_USAGE_ANY)
 #define REGISTER_HID_WRAPPED_DETECTOR_IPU(name, func, vid, pid, interface, page, usage) static HIDWrappedDeviceDetector device_detector_obj_##vid##pid##_##interface##_##page##_##usage(name, func, vid, pid, interface, page, usage)
