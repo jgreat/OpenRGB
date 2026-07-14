@@ -52,6 +52,13 @@
 #define HIDPP20_FEAT_WIRELESS_STATUS          0x1D4B
 
 /*-----------------------------------------------------*\
+| Placeholder device names. Centralized so the set      |
+| sites and the is-placeholder test can't drift.        |
+\*-----------------------------------------------------*/
+#define HIDPP20_NAME_PLACEHOLDER_STD          "Logitech HID++ Device"
+#define HIDPP20_NAME_PLACEHOLDER_CENTURION    "Logitech Centurion Device"
+
+/*-----------------------------------------------------*\
 | HID++ 2.0 Function IDs (byte 3 high nibble)           |
 | Function ID is shifted left 4 bits, low nibble = swID |
 \*-----------------------------------------------------*/
@@ -89,6 +96,8 @@
 #define FN_8081_SET_RANGE                   0x50
 #define FN_8081_SET_SINGLE_VALUE            0x60
 #define FN_8081_FRAME_END                   0x70
+
+
 
 /*-----------------------------------------------------*\
 | Feature 0x0620 functions (headset RGB hostmode)       |
@@ -138,6 +147,7 @@ struct HIDPP20ZoneCluster
     std::vector<HIDPP20Effect>    effects;
 };
 
+
 /*-----------------------------------------------------*\
 | Per-model device quirks — behavioral differences that |
 | can't be detected via feature probing.                |
@@ -146,6 +156,7 @@ enum HIDPP20DeviceQuirks : uint32_t
 {
     HIDPP20_QUIRK_NONE                = 0,
     HIDPP20_QUIRK_FADE_ACCEPTS_WRITES = (1 << 0),  // firmware accepts host frames during sleep fade without waking
+    HIDPP20_QUIRK_KEEP_ONBOARD_MODE   = (1 << 4),  // host mode breaks the onboard-profile-mapped F-row (G915 TKL)
 };
 
 struct HIDPP20DeviceQuirkEntry
@@ -165,6 +176,7 @@ struct HIDPP20DeviceQuirkEntry
 static constexpr HIDPP20DeviceQuirkEntry HIDPP20_DEVICE_QUIRK_TABLE[] =
 {
     { 0x40B4, 0xC355, HIDPP20_QUIRK_FADE_ACCEPTS_WRITES },  // G515 LS TKL
+    { 0x408E, 0xC343, HIDPP20_QUIRK_KEEP_ONBOARD_MODE },  // G915 TKL
 };
 
 /*-----------------------------------------------------*\
@@ -253,6 +265,7 @@ struct HIDPP20DeviceCapabilities
     std::vector<uint8_t>            headset_rgb_hostmode_zone_ids;  /* 0x0620 fn1 result */
     bool                            has_perkey;
     bool                            has_zone_effects;
+
     bool                            is_headset_rgb_hostmode;        /* 0x0620 path selected */
     bool                            has_numpad;
     uint8_t                         keyboard_layout_code;
@@ -461,7 +474,8 @@ public:
     LogitechHIDPP20Controller(hid_device* dev, const char* path,
                             uint8_t device_index, bool wireless,
                             std::shared_ptr<std::mutex> mutex_ptr,
-                            uint16_t usage_page = 0xFF00);
+                            uint16_t usage_page = 0xFF00,
+                            hid_device* perkey_vl_dev = nullptr);
     ~LogitechHIDPP20Controller();
 
     /*-------------------------------------------------*\
@@ -495,6 +509,7 @@ public:
                                      const uint8_t* data, size_t len,
                                      const std::vector<uint8_t>& zone_ids);
     PerKeyFrameResult PerKeyFrameEnd();
+
 
     /*-------------------------------------------------*\
     | Zone effects (0x8071 / 0x8070)                    |
@@ -580,17 +595,18 @@ public:
     void            SetRepaintCallback(std::function<void()> repaint);
     void            SetReapplyActiveModeCallback(std::function<bool()> cb);
     void            SetRegisterCallback(std::function<void(RGBController*)> cb);
+    void            SetPairingName(const std::string& name);   /* receiver-stored codename; watcher label + name-read fallback */
     HIDPP20PowerState GetPowerState() const;
     int             GetDimBrightness() const;
     bool            IsOnline() const;
     bool            IsDeepSleep() const;
     void            SetWireless(bool w)     { wireless = w; }
-    bool            QueryWirelessStatus();
     bool            QueryExternalPower();
     void            FlushResponseQueue();
 
 private:
     hid_device*                 dev;
+    hid_device*                 dev_perkey_vl;  /* 0x8080: very-long (0x12) write handle (usage 0x0604); nullptr if absent */
     std::string                 location;
     uint8_t                     device_index;
     bool                        wireless;
@@ -651,6 +667,9 @@ private:
                                         uint8_t* data_out, size_t data_max,
                                         int timeout_ms);
 
+    int             SendVeryLongFrame(uint8_t feat_idx, uint8_t function,
+                                      const uint8_t* data, size_t len);
+
     /*--------------------------------------------------*\
     | Reader thread dispatch layer                       |
     | ReadHIDDirect: raw HID read (used by reader thread |
@@ -708,8 +727,10 @@ private:
     uint8_t         GetFeatureIndex(uint16_t feature_page,
                                     const HIDPP20RetryPolicy& policy = HIDPP20_POLICY_RELIABLE);
     uint8_t         GetFeatureVersion(uint16_t feature_page) const;
+    void            LogFeatureSummary();
     void            DiscoverTransport();
     void            DiscoverDeviceName();
+    bool            ReadCenturionDeviceName0101(std::string& out);
     void            DiscoverDeviceType();
     void            EnumerateFeatures(uint8_t feature_set_idx);
     void            DiscoverFirmwareInfo();
@@ -871,4 +892,5 @@ private:
     std::function<void()> request_repaint_fn;
     std::function<bool()> reapply_active_mode_fn;
     std::function<void(RGBController*)> register_controller_fn;
+    std::string                 pairing_name;   /* receiver-stored codename, "" if unknown */
 };
