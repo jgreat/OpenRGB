@@ -887,6 +887,13 @@ static std::map<std::string, std::shared_ptr<std::mutex>>       hidpp20_node_mut
 static std::mutex                                               hidpp20_registry_mutex;
 static bool                                                     hidpp20_hook_registered = false;
 
+/*-------------------------------------------------------------------------------------------------*\
+| What each device calls itself, by unit id. Only names the device (or the receiver that paired it) |
+| gave us: these become entries in the detector list, and an entry outlives the device that made it.  |
+| A device we cannot name is simply absent here — HIDPP20Label answers "" and it stays enabled.     |
+\*-------------------------------------------------------------------------------------------------*/
+static std::map<std::string, std::string>                       hidpp20_device_names;
+
 /*---------------------------------------------------------*\
 | One persistent watcher per receiver node. Watchers        |
 | outlive detection passes; they are what hears a device    |
@@ -907,6 +914,7 @@ static void HIDPP20PreDetectionReset()
 
         hidpp20_slots.clear();
         hidpp20_node_mutexes.clear();
+        hidpp20_device_names.clear();
     }
 
     /*-----------------------------------------------------*\
@@ -954,6 +962,50 @@ static void HIDPP20ShutdownWatchers()
 
     live.clear();
     dead.clear();
+}
+
+/*-------------------------------------------------------------------------------------------------*\
+| Remember what a device is called, if it is worth remembering.                                     |
+\*-------------------------------------------------------------------------------------------------*/
+static void HIDPP20RecordName(const std::string& device_id, const std::string& name)
+{
+    if(device_id.empty() || name.empty())
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+    hidpp20_device_names[device_id] = name;
+}
+
+/*-------------------------------------------------------------------------------------------------*\
+| How this device appears in the detector list, so one device can be disabled without disabling the |
+| detector that finds all of them. The unit id is what makes it this device and not another of the  |
+| same model — it is also how the device is recognized across its links, so the entry follows the   |
+| device from cable to receiver.                                                                    |
+|                                                                                                   |
+| "" for a device we have no trustworthy name for: DetectionManager then leaves it enabled and writes |
+| nothing, rather than leaving a permanent entry nobody can match to hardware.                      |
+\*-------------------------------------------------------------------------------------------------*/
+static std::string HIDPP20Label(const std::string& device_id)
+{
+    std::string name;
+
+    {
+        std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+        std::map<std::string, std::string>::const_iterator it = hidpp20_device_names.find(device_id);
+
+        if(it == hidpp20_device_names.end())
+        {
+            return("");
+        }
+
+        name = it->second;
+    }
+
+    return("Logitech HID++ 2.0: " + name + " (" + device_id + ")");
 }
 
 static void HIDPP20RegisterHook()
@@ -1127,6 +1179,13 @@ static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
         {
             LOG_DEBUG("[Logitech HID++ 2.0] %s is device %s", info->path, unit_id.c_str());
 
+            /*---------------------------------------------*\
+            | Ask it what it is called while the handle is  |
+            | open and the transport is known — the         |
+            | detector list names the device, not the node. |
+            \*---------------------------------------------*/
+            HIDPP20RecordName(unit_id, probe.ProbeName());
+
             device_ids.push_back(unit_id);
 
             return(device_ids);
@@ -1227,6 +1286,16 @@ static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
 
             LOG_INFO("[Logitech receiver %04X] slot=%u PID=%04X '%s' is device %s",
                      info->product_id, idx, dev_pid, name.c_str(), serial.c_str());
+
+            /*---------------------------------------------*\
+            | The receiver knows what it paired with, so an |
+            | asleep device is still named in the detector  |
+            | list. Only if the name reads like one.        |
+            \*---------------------------------------------*/
+            if(LogitechHIDPP20Controller::NameLooksReal(name))
+            {
+                HIDPP20RecordName(serial, name);
+            }
 
             device_ids.push_back(serial);
         }
@@ -1473,6 +1542,7 @@ static HIDLinkedDeviceCallbacks HIDPP20LinkedCallbacks()
     callbacks.Create    = HIDPP20Create;
     callbacks.Attach    = HIDPP20Attach;
     callbacks.Detach    = HIDPP20Detach;
+    callbacks.Label     = HIDPP20Label;
 
     return callbacks;
 }

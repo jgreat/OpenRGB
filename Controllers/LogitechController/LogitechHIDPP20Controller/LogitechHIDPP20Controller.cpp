@@ -55,7 +55,7 @@ static bool HIDPP20NameIsPlaceholder(const std::string& n)
         || n == HIDPP20_NAME_PLACEHOLDER_CENTURION;
 }
 
-static bool HIDPP20NameLooksReal(const std::string& n)
+bool LogitechHIDPP20Controller::NameLooksReal(const std::string& n)
 {
     if(n.empty() || n.size() > 64)
     {
@@ -1733,7 +1733,7 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
         \*-------------------------------------------------*/
         std::string hidpp_name;
 
-        if(ReadCenturionDeviceName0101(hidpp_name) && HIDPP20NameLooksReal(hidpp_name))
+        if(ReadCenturionDeviceName0101(hidpp_name) && LogitechHIDPP20Controller::NameLooksReal(hidpp_name))
         {
             caps.device_name = hidpp_name;
         }
@@ -1752,13 +1752,13 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
 
     if(feat_idx == 0)
     {
-        /*-------------------------------------------------*\
-        | No name feature, or the lookup for it failed.     |
-        | Either way the receiver has already told us what  |
-        | this device is called, use that before falling    |
-        | back to a name that tells the user nothing.       |
-        \*-------------------------------------------------*/
-        caps.device_name = HIDPP20NameLooksReal(pairing_name) ? pairing_name
+        /*------------------------------------------------------*\
+        | No name feature, or the lookup for it failed. Either   |
+        | way the receiver has already told us what this device  |
+        | is called, use that before falling back to a name that |
+        | tells the user nothing.                                |
+        \*------------------------------------------------------*/
+        caps.device_name = LogitechHIDPP20Controller::NameLooksReal(pairing_name) ? pairing_name
                                                               : HIDPP20_NAME_PLACEHOLDER_STD;
 
         LOG_WARNING("%s DeviceNameType (0x0005) not available, using '%s'",
@@ -1822,14 +1822,13 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
             name.pop_back();
         }
 
-        /*-------------------------------------------------*\
-        | A garbled read can return the right               |
-        | length but junk bytes. Require printable          |
-        | ASCII, otherwise the device registers             |
-        | under an unprintable name that reads as           |
-        | blank and never matches a saved profile.          |
-        \*-------------------------------------------------*/
-        if(!complete || !HIDPP20NameLooksReal(name))
+        /*------------------------------------------------------*\
+        | A garbled read can return the right length but junk    |
+        | bytes. Require printable ASCII, otherwise the device   |
+        | registers under an unprintable name that reads as      |
+        | blank and never matches a saved profile.               |
+        \*------------------------------------------------------*/
+        if(!complete || !LogitechHIDPP20Controller::NameLooksReal(name))
         {
             LOG_DEBUG("%s Device name read attempt %d unusable (len=%zu), retrying",
                       LOG_TAG, attempt, name.size());
@@ -1841,11 +1840,11 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
         return;
     }
 
-    /*-----------------------------------------------------*\
-    | Use the receiver-stored pairing codename, not the     |
-    | generic placeholder, when the FAP name read fails.    |
-    \*-----------------------------------------------------*/
-    caps.device_name = HIDPP20NameLooksReal(pairing_name) ? pairing_name
+    /*----------------------------------------------------------*\
+    | Prefer the receiver-stored pairing codename over the       |
+    | generic placeholder when the FAP name read keeps failing.  |
+    \*----------------------------------------------------------*/
+    caps.device_name = LogitechHIDPP20Controller::NameLooksReal(pairing_name) ? pairing_name
                                                           : HIDPP20_NAME_PLACEHOLDER_STD;
     LOG_WARNING("%s Device name discovery failed after retries, using '%s'",
                 LOG_TAG, caps.device_name.c_str());
@@ -3575,6 +3574,27 @@ std::string LogitechHIDPP20Controller::ProbeIdentity()
     }
 
     return caps.unit_id;
+}
+
+std::string LogitechHIDPP20Controller::ProbeName()
+{
+    DiscoverDeviceName();
+
+    /*----------------------------------------------------------*\
+    | DiscoverDeviceName falls back to a placeholder when the    |
+    | device has nothing to say. Placeholders are for the device |
+    | list, where they are replaced the moment a real name       |
+    | turns up. They are not identities: a caller writing one    |
+    | into settings would leave behind an entry naming nothing.  |
+    \*----------------------------------------------------------*/
+    if(caps.device_name == HIDPP20_NAME_PLACEHOLDER_STD
+    || caps.device_name == HIDPP20_NAME_PLACEHOLDER_CENTURION
+    || !LogitechHIDPP20Controller::NameLooksReal(caps.device_name))
+    {
+        return "";
+    }
+
+    return caps.device_name;
 }
 
 void LogitechHIDPP20Controller::Initialize()
@@ -5718,7 +5738,7 @@ void LogitechHIDPP20Controller::SetReapplyActiveModeCallback(std::function<bool(
 
 void LogitechHIDPP20Controller::SetPairingName(const std::string& name)
 {
-    if(!HIDPP20NameLooksReal(name))
+    if(!LogitechHIDPP20Controller::NameLooksReal(name))
     {
         return;
     }
