@@ -269,6 +269,52 @@ void DetectionManager::RegisterHIDLinkedDeviceDetector(std::string name, HIDLink
 | node handled at least one device, so the caller stops     |
 | trying other detectors on it.                             |
 \*---------------------------------------------------------*/
+bool DetectionManager::LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, const std::string& device_id)
+{
+    if(!detector.linked->Label)
+    {
+        return(true);
+    }
+
+    std::string label = detector.linked->Label(device_id);
+
+    /*-----------------------------------------------------*\
+    | No name it trusts. A settings entry outlives the      |
+    | device that made it, so write nothing rather than a   |
+    | placeholder nobody could match to hardware later.     |
+    \*-----------------------------------------------------*/
+    if(label.empty())
+    {
+        return(true);
+    }
+
+    json detector_settings = ResourceManager::get()->GetSettingsManager()->GetSettings("Detectors");
+
+    if(detector_settings.contains("detectors")
+    && detector_settings["detectors"].contains(label))
+    {
+        bool enabled = detector_settings["detectors"][label];
+
+        if(!enabled)
+        {
+            LOG_INFO("[%s] %s is disabled", DETECTIONMANAGER, label.c_str());
+        }
+
+        return(enabled);
+    }
+
+    /*-----------------------------------------------------*\
+    | First time we have seen this device: list it, enabled,|
+    | the same as a detector we have not seen before.       |
+    \*-----------------------------------------------------*/
+    detector_settings["detectors"][label] = true;
+
+    ResourceManager::get()->GetSettingsManager()->SetSettings("Detectors", detector_settings);
+    ResourceManager::get()->GetSettingsManager()->SaveSettings();
+
+    return(true);
+}
+
 bool DetectionManager::RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hid_device_info* info)
 {
     std::vector<std::string> device_ids = detector.linked->Enumerate(info);
@@ -283,6 +329,15 @@ bool DetectionManager::RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hi
     for(const std::string& device_id : device_ids)
     {
         if(device_id.empty())
+        {
+            continue;
+        }
+
+        /*-------------------------------------------------*\
+        | Skip disabled devices entirely - do not probe,    |
+        | build, or track them, and do not claim the node.  |
+        \*-------------------------------------------------*/
+        if(!LinkedDeviceEnabled(detector, device_id))
         {
             continue;
         }
