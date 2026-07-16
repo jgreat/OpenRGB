@@ -14,6 +14,7 @@
 #include <vector>
 #include <map>
 #include "LogitechHIDPP20Controller.h"
+#include "LogitechHIDPP20ReceiverWatcher.h"
 #include "RGBController_LogitechHIDPP20.h"
 #include "LogManager.h"
 
@@ -174,8 +175,6 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
     this->pending_usage_page      = 0;
     this->pending_from_receiver   = false;
     this->transport_change_pending = false;
-    this->state_thread            = nullptr;
-    this->state_running           = false;
 
     this->initialized                  = false;
     this->sw_control_claimed           = false;
@@ -221,6 +220,12 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
 
 LogitechHIDPP20Controller::~LogitechHIDPP20Controller()
 {
+    /*---------------------------------------------------------*\
+    | Out of the node watcher's poke registry first, under its  |
+    | lock — after this returns, no nudge can touch us.         |
+    \*---------------------------------------------------------*/
+    LogitechHIDPP20ReceiverWatcher::UnregisterSubDevice(this);
+
     if(initialized)
     {
         Shutdown();
@@ -233,7 +238,6 @@ LogitechHIDPP20Controller::~LogitechHIDPP20Controller()
     \*---------------------------------------------------------*/
     StopSenderThread();
     StopPowerManager();
-    StopStateListener();
 
     /*-------------------------------------------------------*\
     | dev is the home link unless another link is painting, in|
@@ -5581,7 +5585,6 @@ void LogitechHIDPP20Controller::ApplyPendingTransport()
                     wireless            = true;
                 }
 
-                StartStateListener();
                 break;
             }
 
@@ -5594,13 +5597,10 @@ void LogitechHIDPP20Controller::ApplyPendingTransport()
 
             UseTransport(new_dev, new_path, new_device_index, new_usage_page, nullptr);
 
-            StartStateListener();
             break;
 
         case HIDPP20_TRANSPORT_FALLBACK:
         {
-            StopStateListener();
-
             hid_device* dead = dev;
 
             {
@@ -5616,8 +5616,6 @@ void LogitechHIDPP20Controller::ApplyPendingTransport()
 
         case HIDPP20_TRANSPORT_PROMOTE:
         {
-            StopStateListener();
-
             hid_device* dead = home_dev;
 
             {
@@ -5643,106 +5641,13 @@ void LogitechHIDPP20Controller::ApplyPendingTransport()
     transport_settling.store(false);
 }
 
-
-void LogitechHIDPP20Controller::StartStateListener()
-{
-    if(state_running.load())
-    {
-        return;
-    }
-
-    state_running.store(true);
-    state_thread = new std::thread(&LogitechHIDPP20Controller::StateListenerThreadFunc, this);
-}
-
-void LogitechHIDPP20Controller::StopStateListener()
-{
-    if(!state_running.exchange(false))
-    {
-        return;
-    }
-
-    if(state_thread && state_thread->joinable())
-    {
-        state_thread->join();
-    }
-
-    delete state_thread;
-    state_thread = nullptr;
-}
-
-/*---------------------------------------------------------*\
-| Listens on the home link while another link paints.       |
-| Decodes only the HID++1.0 connection notifications: sub_id|
-| 0x41 carries link state in data[0] bit 0x40 (set = not    |
-| established), 0x40 is a disconnect — the reports that     |
-| arrive when the cable goes in or out. Never sends and     |
-| needs no feature map, which is what lets it read this link|
-| while the command path points at another.                 |
-\*---------------------------------------------------------*/
-void LogitechHIDPP20Controller::StateListenerThreadFunc()
-{
-    while(state_running.load())
-    {
-        uint8_t buf[64] = {};
-
-        int result = hid_read_timeout(home_dev, buf, sizeof(buf), 100);
-
-        if(result <= 0)
-        {
-            continue;
-        }
-
-        if(buf[0] != LOGITECH_SHORT_MESSAGE && buf[0] != LOGITECH_LONG_MESSAGE)
-        {
-            continue;
-        }
-
-        /*--------------------------------------------------*\
-        | Slots on one receiver share a node — everything the|
-        | receiver sends for our siblings lands here too.    |
-        \*--------------------------------------------------*/
-        if(buf[1] != home_device_index)
-        {
-            continue;
-        }
-
-        uint8_t sub_id = buf[2];
-        uint8_t flags  = buf[4];
-
-        if(sub_id == 0x40)
-        {
-            LOG_DEBUG("%s Home link reports the device disconnected", LOG_TAG);
-            continue;
-        }
-
-        if(sub_id != 0x41)
-        {
-            continue;
-        }
-
-        bool link_established = !(flags & 0x40);
-
-        LOG_DEBUG("%s Home link reports device %s (flags=0x%02X)",
-                  LOG_TAG, link_established ? "on the wireless link" : "away from the wireless link", flags);
-
-        /*------------------------------------------------------*\
-        | The device coming back on the wireless link while we   |
-        | are painting over USB is advisory — the cable is still |
-        | the control link. The USB node going away is what moves|
-        | us back, and that arrives as a transport removal.      |
-        \*------------------------------------------------------*/
-    }
-}
-
 void LogitechHIDPP20Controller::StartEventWatcher()
 {
     /*------------------------------------------------------------*\
-    | Start reader thread only (no power thread) to watch for      |
-    | connection events on Centurion dongles without sub-devices.  |
-    | When ConnectionStateChangedEvent arrives, pending_connection |
-    | is set for the power thread — but since there's no power     |
-    | thread, we need a minimal processing loop.                   |
+    | Reader and power threads without power management — for      |
+    | devices whose only events are WirelessStatus, and for        |
+    | receiver-slot devices with no events of their own, so the    |
+    | node watcher's connection nudge lands on a power thread.     |
     \*------------------------------------------------------------*/
     if(reader_running)
     {
@@ -5753,15 +5658,10 @@ void LogitechHIDPP20Controller::StartEventWatcher()
     reader_running = true;
     reader_thread = new std::thread(&LogitechHIDPP20Controller::ReaderThreadFunc, this);
 
-    /*----------------------------------------------------------*\
-    | Start power thread to process connection events.           |
-    | It won't do dim/sleep (no RGB) but it handles              |
-    | pending_connection for sub-device re-probe.                |
-    \*----------------------------------------------------------*/
     power_thread_running = true;
     power_thread = new std::thread(&LogitechHIDPP20Controller::PowerThreadFunc, this);
 
-    LOG_DEBUG("%s Event watcher started (watching for sub-device)", LOG_TAG);
+    LOG_DEBUG("%s Event watcher started", LOG_TAG);
 }
 
 void LogitechHIDPP20Controller::StartPowerManager()
@@ -5907,33 +5807,6 @@ void LogitechHIDPP20Controller::ReaderThreadFunc()
                 continue;
             }
 
-            /*--------------------------------------------------*\
-            | CentPPBridge event 0: ConnectionStateChangedEvent  |
-            | Sub-device connected or disconnected from dongle.  |
-            \*--------------------------------------------------*/
-            if(transport.bridge_feat_idx != 0 &&
-               feat == transport.bridge_feat_idx &&
-               (func & 0xF0) == 0x00 &&
-               (func & 0x0F) != HIDPP20_SW_ID)
-            {
-                /*--------------------------------------------------*\
-                | ConnectionStateChangedEvent payload:               |
-                |   data[0] = ? (always 0 in observed packets)       |
-                |   data[1] = number of connected sub-devices        |
-                |   data[2] = ?                                      |
-                | Connect: [00 01 00], Disconnect: [00 00 00]        |
-                \*--------------------------------------------------*/
-                uint8_t num_devices = data[1];
-                LOG_DEBUG("%s Bridge ConnectionStateChanged: %d sub-device(s) (data: %02X %02X %02X)",
-                          LOG_TAG, num_devices, data[0], data[1], data[2]);
-                /*-------------------------------------------------*\
-                | Store +1 for connected, -1 for disconnected.      |
-                | Power thread checks sign to decide action.        |
-                \*-------------------------------------------------*/
-                pending_connection.store(num_devices > 0 ? 1 : -1);
-                continue;
-            }
-
             /*---------------------------------------------------*\
             | Feature 0x1D4B event 0: WirelessStatus              |
             | Device reconnected after power cycle.               |
@@ -5965,23 +5838,6 @@ void LogitechHIDPP20Controller::ReaderThreadFunc()
 
                     continue;
                 }
-            }
-
-            /*---------------------------------------------------------*\
-            | HID++1.0 connection notifications from the receiver (0x40 |
-            | = disconnected, 0x41 = status; data[0] bit 0x40 = link not|
-            | established): the device moved its control link — the     |
-            | report that fires when the cable goes in or out, BEFORE   |
-            | the firmware switches its data flow. The USB HID++        |
-            | interface can take 10+ seconds more to enumerate;         |
-            | DetectionManager hands us the node when it appears, so    |
-            | until then this is advisory.                              |
-            \*---------------------------------------------------------*/
-            if(feat == 0x40 || feat == 0x41)
-            {
-                LOG_DEBUG("%s HID++1.0 connection notification sub_id=0x%02X flags=0x%02X",
-                          LOG_TAG, feat, data[0]);
-                continue;
             }
 
             /*----------------------------------------------------*\

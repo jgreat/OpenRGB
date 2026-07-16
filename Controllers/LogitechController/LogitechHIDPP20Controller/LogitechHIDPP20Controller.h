@@ -529,6 +529,7 @@ public:
     | Accessors                                         |
     \*-------------------------------------------------*/
     const HIDPP20DeviceCapabilities&  GetCapabilities() const;
+    const HIDPP20Transport&           GetTransport() const   { return transport; }
     std::string     GetDeviceLocation();
     std::string     GetSerialString();
     uint32_t        GetInitGeneration() const;
@@ -652,6 +653,13 @@ public:
     void            StopPowerManager();
     void            StartEventWatcher();
     bool            HasBridge() const;
+
+    /*--------------------------------------------------*\
+    | The receiver watcher's connection nudge — the same |
+    | flag the reader raises, so the power thread's      |
+    | handling and guards apply. Safe from any thread.   |
+    \*--------------------------------------------------*/
+    void            NudgeConnection(int direction)      { pending_connection.store(direction); }
     void            SetRepaintCallback(std::function<void()> repaint);
     void            SetReapplyActiveModeCallback(std::function<bool()> cb);
     void            SetPairingName(const std::string& name);   /* receiver-stored codename; watcher label + name-read fallback */
@@ -673,10 +681,10 @@ public:
     /*---------------------------------------------------------*\
     | Transports. A device can be reachable over its receiver   |
     | and USB at once; only one link carries lighting (the      |
-    | firmware mutes the other), but the receiver link is the   |
-    | one that reports link changes (HID++1.0 0x40/0x41) — so it|
-    | stays open for the controller's life and only the paint   |
-    | link moves.                                               |
+    | firmware mutes the other), but the receiver slot is where |
+    | the device answers wirelessly — so it stays open for the  |
+    | controller's life and only the paint link moves. Link     |
+    | changes are heard by the per-node receiver watcher.       |
     |  home link  = where we were detected (receiver slot when  |
     |               there is one). Never closed.                |
     |  paint link = where lighting goes; home unless a later    |
@@ -749,8 +757,6 @@ private:
     bool                        pending_from_receiver;
     std::atomic<bool>           transport_change_pending;
 
-    std::thread*                state_thread;
-    std::atomic<bool>           state_running;
     std::mutex                  transport_mutex;    /* guards the pending change and the link fields */
     std::recursive_mutex        transaction_mutex;  /* one wire transaction at a time — see TransactionMutex() */
 
@@ -930,17 +936,6 @@ private:
     void            UseTransport(hid_device* new_dev, const std::string& new_path,
                                  uint8_t new_device_index, uint16_t new_usage_page,
                                  std::shared_ptr<std::mutex> new_mutex);
-
-    /*-----------------------------------------------------*\
-    | Listens on the home link while a different link is    |
-    | painting. Only decodes the HID++1.0 device-connection |
-    | notifications (0x40/0x41), so it needs no feature     |
-    | map — which is what lets it share the device with a   |
-    | command path pointed somewhere else.                  |
-    \*-----------------------------------------------------*/
-    void            StateListenerThreadFunc();
-    void            StartStateListener();
-    void            StopStateListener();
 
     /*-------------------------------------------------*\
     | Reader thread + response queue                    |
