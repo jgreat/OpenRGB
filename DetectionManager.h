@@ -56,27 +56,22 @@ typedef std::function<DetectedControllers(hid_device_info*, const std::string&)>
 typedef std::function<DetectedControllers(hidapi_wrapper wrapper, hid_device_info*, const std::string&)>            HIDWrappedDeviceDetectorFunction;
 typedef std::function<void()>                                                                                       DynamicDetectorFunction;
 typedef std::function<void()>                                                                                       PreDetectionHookFunction;
+typedef std::function<void()>                                                                                       ShutdownHookFunction;
 
 /*---------------------------------------------------------*\
 | Linked Devices                                            |
 |                                                           |
-| One device can span several HID nodes (receiver + cable,  |
-| Windows per-collection splits), one node can carry several|
-| devices (a receiver's pairings), and a paired-but-asleep  |
-| device produces no node event at all. Linked detectors    |
-| describe the device rather than the node:                 |
+| One device can span several HID nodes, one node can       |
+| carry several devices, and a paired-but-asleep device     |
+| sends no node event. Linked detectors describe the        |
+| device, not the node, via four callbacks:                 |
 |                                                           |
-| Enumerate: which devices does this node reach? May talk to|
-|  the hardware, but must not disturb a device already      |
-|  being driven.                                            |
-| Create: build a device's controller. May return nothing   |
-|  when the device cannot be reached yet; it stays booked   |
-|  and is retried.                                          |
-| Attach: a further node for a device we already hold.      |
-| Detach: a node went away; return true if the device is    |
-|  still reachable, false to unregister it.                 |
-|                                                           |
-| Detectors that do not opt in are unaffected.              |
+| Enumerate: which devices does this node reach?            |
+| Create:    build a controller; may return none if the     |
+|            device is unreachable (retried later).         |
+| Attach:    a further node for a device already held.      |
+| Detach:    a node left; true if still reachable, else     |
+|            unregister it.                                 |
 \*---------------------------------------------------------*/
 typedef std::function<std::vector<std::string>(hid_device_info*)>                                                   HIDDeviceEnumerateFunction;
 typedef std::function<DetectedControllers(hid_device_info*, const std::string&)>                                    HIDDeviceCreateFunction;
@@ -251,9 +246,28 @@ public:
     void                                NotifyControllerLost(RGBController* rgb_controller);
 
     /*-----------------------------------------------------*\
+    | A detector reports a booked linked device has         |
+    | connected; build and register it now. Thread-safe.    |
+    \*-----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | node_path is the node that reported the device, used  |
+    | as a fallback when no record exists: a live report    |
+    | outranks the bookkeeping, so the node is probed       |
+    | rather than the device dropped.                       |
+    \*-----------------------------------------------------*/
+    void                                RealizeLinkedDevice(const std::string& device_id, const std::string& node_path = "");
+
+    /*-----------------------------------------------------*\
     | Pre-Detection Hook Function Registration Function     |
     \*-----------------------------------------------------*/
     void                                RegisterPreDetectionHook(PreDetectionHookFunction hook);
+
+    /*-----------------------------------------------------*\
+    | Shutdown hooks run once at application exit, before   |
+    | cleanup, so detectors can close resources that        |
+    | persist across detection passes.                      |
+    \*-----------------------------------------------------*/
+    void                                RegisterShutdownHook(ShutdownHookFunction hook);
 
     /*-----------------------------------------------------*\
     | Detection Callback Registration Functions             |
@@ -319,6 +333,9 @@ private:
     std::vector<std::string>                    dynamic_detector_strings;
     std::vector<PreDetectionHookFunction>       pre_detection_hooks;
 
+    std::vector<ShutdownHookFunction>           shutdown_hooks;
+    std::mutex                                  ShutdownHookMutex;
+
     /*-----------------------------------------------------*\
     | A device record is the device, not a node. controller |
     | is null while the device is known but unreachable; the|
@@ -335,19 +352,31 @@ private:
         std::shared_ptr<HIDLinkedDeviceCallbacks> callbacks;
 
         /*------------------------------------------------------*\
+        | Claimed under LinkedDeviceMutex while a Create is in    |
+        | flight, so a detection pass and RealizeLinkedDevice     |
+        | cannot build the same device twice.                     |
+        \*------------------------------------------------------*/
+        bool                                    realizing = false;
+
+        /*------------------------------------------------------*\
         | Node paths to retry Create against. hid_device_info    |
         | cannot be held, so nodes are looked up again each time.|
         \*------------------------------------------------------*/
         std::string                             seen_path;
         uint16_t                                seen_vid;
         uint16_t                                seen_pid;
-        std::chrono::steady_clock::time_point   last_retry;
     };
 
     std::vector<LinkedDeviceRecord>             linked_devices;
     std::mutex                                  LinkedDeviceMutex;
 
     bool RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hid_device_info* info);
+
+    /*-----------------------------------------------------*\
+    | Re-run the linked detectors for one node, rebuilding  |
+    | records the bookkeeping lost.                         |
+    \*-----------------------------------------------------*/
+    bool ProbeLinkedNode(const std::string& node_path);
 
     /*---------------------------------------------------------*\
     | Is this device enabled in the detector list? Each named   |
@@ -358,35 +387,26 @@ private:
     bool LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, const std::string& device_id);
     bool HandleLinkedTransportRemoved(const std::string& path);
     bool ControllerIsLinkedDevice(RGBController* rgb_controller);
-    void RetryUnrealizedLinkedDevices();
+    bool RealizeRecord(const LinkedDeviceRecord& record);
     void ClearLinkedDevices();
 
     /*------------------------------------------------------*\
-    | Device watcher: retries booked-but-unreachable devices,|
-    | reaps lost controllers, and polls node changes when    |
-    | hidapi lacks hotplug.                                  |
+    | Device watcher: on-demand thread that retries booked-  |
+    | but-unreachable linked devices and reaps lost          |
+    | controllers, then exits once no work remains.          |
     \*------------------------------------------------------*/
     std::vector<RGBController*>                 lost_controllers;
     std::mutex                                  LostControllerMutex;
 
     std::thread*                                DeviceWatcherThread;
     std::atomic<bool>                           device_watcher_running;
+    std::mutex                                  WatcherMutex;
 
     void StartDeviceWatcher();
     void StopDeviceWatcher();
     void DeviceWatcherThreadFunction();
     void ReapLostControllers();
-
-#if !(HID_HOTPLUG_ENABLED)
-    /*-----------------------------------------------------*\
-    | Node snapshot for polled hotplug emulation. Only used |
-    | when the hotplug-capable hidapi is not available.     |
-    \*-----------------------------------------------------*/
-    std::set<std::string>                       known_hid_paths;
-    bool                                        known_hid_paths_valid = false;
-
-    void PollHIDNodes(json& detector_settings);
-#endif
+    bool HasPendingWatcherWork();
 
 #ifdef __linux__
 #ifdef __GLIBC__
@@ -484,6 +504,7 @@ private:
     void ProcessDynamicDetectors();
     bool ProcessPreDetection();
     void ProcessPreDetectionHooks();
+    void ProcessShutdownHooks();
     void UpdateDetectorSettings();
 
 #if(HID_HOTPLUG_ENABLED)
