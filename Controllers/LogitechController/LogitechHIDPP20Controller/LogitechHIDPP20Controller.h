@@ -599,6 +599,23 @@ public:
     \*-----------------------------------------------------*/
     std::string     ProbeIdentity();
 
+    /*-------------------------------------------------*\
+    | The name the device answers with, or "" when it   |
+    | has none we can trust — a placeholder, or bytes   |
+    | that don't read as a name. Callers persist this,  |
+    | so a guess is worse than nothing. Run after       |
+    | ProbeIdentity, on the same probe object.          |
+    \*-------------------------------------------------*/
+    std::string     ProbeName();
+
+    /*-------------------------------------------------*\
+    | Does this read as a name a device gave us, rather |
+    | than as whatever was left in the buffer? Public   |
+    | because a receiver's stored pairing names get the |
+    | same doubt as the ones devices answer with.       |
+    \*-------------------------------------------------*/
+    static bool     NameLooksReal(const std::string& name);
+
     void            Initialize();
     void            Shutdown();
 
