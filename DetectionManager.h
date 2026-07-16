@@ -82,6 +82,7 @@ typedef std::function<std::vector<std::string>(hid_device_info*)>               
 typedef std::function<DetectedControllers(hid_device_info*, const std::string&)>                                    HIDDeviceCreateFunction;
 typedef std::function<bool(RGBController*, hid_device_info*, const std::string&)>                                   HIDDeviceAttachFunction;
 typedef std::function<bool(RGBController*, const std::string&)>                                                     HIDDeviceDetachFunction;
+typedef std::function<std::string(const std::string&)>                                                             HIDDeviceLabelFunction;
 
 class HIDLinkedDeviceCallbacks
 {
@@ -90,6 +91,15 @@ public:
     HIDDeviceCreateFunction             Create;
     HIDDeviceAttachFunction             Attach;
     HIDDeviceDetachFunction             Detach;
+
+    /*------------------------------------------------------*\
+    | What to call this device in the detector list, so one  |
+    | device can be disabled rather than the whole detector. |
+    | Optional; return "" when there is no trustworthy name —|
+    | settings entries outlive the device, so a placeholder  |
+    | must never become one.                                 |
+    \*------------------------------------------------------*/
+    HIDDeviceLabelFunction              Label;
 };
 
 /*---------------------------------------------------------*\
@@ -338,6 +348,14 @@ private:
     std::mutex                                  LinkedDeviceMutex;
 
     bool RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hid_device_info* info);
+
+    /*---------------------------------------------------------*\
+    | Is this device enabled in the detector list? Each named   |
+    | device gets its own entry (added enabled on first sight)  |
+    | so one broken device can be disabled without losing the   |
+    | rest. Unnamed devices get no entry and are always enabled.|
+    \*---------------------------------------------------------*/
+    bool LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, const std::string& device_id);
     bool HandleLinkedTransportRemoved(const std::string& path);
     bool ControllerIsLinkedDevice(RGBController* rgb_controller);
     void RetryUnrealizedLinkedDevices();
