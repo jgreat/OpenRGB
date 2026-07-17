@@ -159,6 +159,7 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
     this->device_index  = device_index;
     this->wireless      = wireless;
     this->mutex         = mutex_ptr;
+    this->long_only     = false;
 
     /*-----------------------------------------------------*\
     | The link we were detected on is the home link, open   |
@@ -801,6 +802,23 @@ int LogitechHIDPP20Controller::SendAckedIntoFAP
 | Report IDs 0x10 (7 bytes) / 0x11 (20 bytes)               |
 \*---------------------------------------------------------*/
 
+/*---------------------------------------------------------*\
+| Outgoing frame as hex, for trace-level wire comparison.   |
+\*---------------------------------------------------------*/
+static std::string hex_frame(const uint8_t* buf, size_t len)
+{
+    std::string out;
+    char        byte[4];
+
+    for(size_t i = 0; i < len; i++)
+    {
+        snprintf(byte, sizeof(byte), "%02X ", buf[i]);
+        out += byte;
+    }
+
+    return out;
+}
+
 int LogitechHIDPP20Controller::SendStandard
     (
     uint8_t         feat_idx,
@@ -830,7 +848,7 @@ int LogitechHIDPP20Controller::SendStandard
 #if defined(_WIN32)
     const bool prefer_short = false;
 #else
-    const bool prefer_short = (len <= 3);
+    const bool prefer_short = (len <= 3) && !long_only.load();
 #endif
 
     if(prefer_short)
@@ -875,6 +893,50 @@ int LogitechHIDPP20Controller::SendStandard
     else
     {
         result = hid_write(dev, buf, msg_len);
+    }
+
+    if(LogManager::get()->GetLogLevel() >= LL_TRACE)
+    {
+        LOG_TRACE("%s TX %s(result=%d)", LOG_TAG, hex_frame(buf, msg_len).c_str(), result);
+    }
+
+    /*-----------------------------------------------------------*\
+    | A collection with no short report rejects the 0x10 write    |
+    | outright (G560, G933). Resend as long and stay long.        |
+    \*-----------------------------------------------------------*/
+    if(result < 0 && msg_len == LOGITECH_SHORT_MESSAGE_LEN)
+    {
+        memset(buf, 0, LOGITECH_LONG_MESSAGE_LEN);
+        buf[0] = LOGITECH_LONG_MESSAGE;
+        buf[1] = device_index;
+        buf[2] = feat_idx;
+        buf[3] = function | HIDPP20_SW_ID;
+
+        if(data && len > 0)
+        {
+            memcpy(buf + 4, data, len);
+        }
+
+        if(mutex)
+        {
+            std::lock_guard<std::mutex> lock(*mutex);
+            result = hid_write(dev, buf, LOGITECH_LONG_MESSAGE_LEN);
+        }
+        else
+        {
+            result = hid_write(dev, buf, LOGITECH_LONG_MESSAGE_LEN);
+        }
+
+        if(LogManager::get()->GetLogLevel() >= LL_TRACE)
+        {
+            LOG_TRACE("%s TX %s(result=%d)", LOG_TAG, hex_frame(buf, LOGITECH_LONG_MESSAGE_LEN).c_str(), result);
+        }
+
+        if(result >= 0)
+        {
+            LOG_DEBUG("%s Short report rejected, using long frames", LOG_TAG);
+            long_only.store(true);
+        }
     }
 
     return result;
@@ -2083,6 +2145,7 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
 
             caps.pid_wireless = ((uint16_t)recv_data[7] << 8) | recv_data[8];
             caps.pid_wired    = ((uint16_t)recv_data[9] << 8) | recv_data[10];
+            caps.pid_third    = ((uint16_t)recv_data[11] << 8) | recv_data[12];
 
             /*---------------------------------------------*\
             | Use unitId as serial if none is reported      |
@@ -2092,13 +2155,17 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
                 caps.serial_number = caps.unit_id;
             }
 
-            LOG_DEBUG("%s unitId=%s PID1=0x%04X PID2=0x%04X",
-                      LOG_TAG, caps.unit_id.c_str(), caps.pid_wireless, caps.pid_wired);
+            LOG_DEBUG("%s unitId=%s PID1=0x%04X PID2=0x%04X PID3=0x%04X",
+                      LOG_TAG, caps.unit_id.c_str(), caps.pid_wireless, caps.pid_wired, caps.pid_third);
 
             /*-------------------------------------------------*\
-            | Resolve per-model quirks from the PID pair.       |
+            | Resolve per-model quirks. The modelId slots shift |
+            | with the device's transports, so match an entry   |
+            | against any slot.                                 |
             \*-------------------------------------------------*/
             caps.quirks = 0;
+
+            uint16_t device_pids[3] = { caps.pid_wireless, caps.pid_wired, caps.pid_third };
 
             size_t quirk_table_len = sizeof(HIDPP20_DEVICE_QUIRK_TABLE)
                                    / sizeof(HIDPP20_DEVICE_QUIRK_TABLE[0]);
@@ -2107,10 +2174,14 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
             {
                 const HIDPP20DeviceQuirkEntry& entry = HIDPP20_DEVICE_QUIRK_TABLE[q];
 
-                if((entry.pid_wireless != 0 && entry.pid_wireless == caps.pid_wireless) ||
-                   (entry.pid_wired    != 0 && entry.pid_wired    == caps.pid_wired))
+                for(size_t p = 0; p < 3; p++)
                 {
-                    caps.quirks |= entry.quirks;
+                    if(device_pids[p] != 0 &&
+                       (entry.pid_wireless == device_pids[p] || entry.pid_wired == device_pids[p]))
+                    {
+                        caps.quirks |= entry.quirks;
+                        break;
+                    }
                 }
             }
 
@@ -2397,6 +2468,36 @@ void LogitechHIDPP20Controller::DiscoverRGBEffects()
         }
 
         caps.zone_clusters.push_back(cluster);
+    }
+
+    /*---------------------------------------------------------*\
+    | 0x8070, trace level: read back each zone's live effect    |
+    | before anything is claimed — the onboard default is still |
+    | running, so this dumps real firmware effect settings      |
+    | (param layouts for effects the docs don't cover).         |
+    \*---------------------------------------------------------*/
+    if(caps.rgb_feature_page == HIDPP20_FEAT_COLOR_LED_EFFECTS
+       && LogManager::get()->GetLogLevel() >= LL_TRACE)
+    {
+        for(const HIDPP20ZoneCluster& zc : caps.zone_clusters)
+        {
+            uint8_t zone = zc.index;
+
+            uint8_t fns[2] = { LOGITECH_FP8070_GET_EFFECT, LOGITECH_FP8070_GET_COLOUR };
+
+            for(int f = 0; f < 2; f++)
+            {
+                result = SendAckedIntoFAP(caps.idx_rgb_effects, fns[f], &zone, 1, response);
+
+                LOG_TRACE("%s zone %u fn 0x%02X readback (result=%d): "
+                          "%02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X",
+                          LOG_TAG, zone, fns[f], result,
+                          response.data[0],  response.data[1],  response.data[2],  response.data[3],
+                          response.data[4],  response.data[5],  response.data[6],  response.data[7],
+                          response.data[8],  response.data[9],  response.data[10], response.data[11],
+                          response.data[12], response.data[13], response.data[14], response.data[15]);
+            }
+        }
     }
 
     caps.has_zone_effects = !caps.zone_clusters.empty();
@@ -4883,6 +4984,31 @@ void LogitechHIDPP20Controller::SetZoneEffect
             data[9] = brightness;
             break;
 
+        case 0x0007:    // Audio visualizer
+            /*------------------------------------------------------*\
+            | Effect param layout (10 bytes, indices into data[]):   |
+            |   data[2]     = control: 0 = fixed color, 1 = cycle    |
+            |                 colors (factory default); >=2 stops    |
+            |                 the audio pulse                        |
+            |   data[3..5]  = R, G, B (fixed-color pulse)            |
+            |   data[7..8]  = periodHi, periodLo (BE16 milliseconds) |
+            \*------------------------------------------------------*/
+            if(r != 0 || g != 0 || b != 0)
+            {
+                data[2] = 0x00;
+                data[3] = r;
+                data[4] = g;
+                data[5] = b;
+            }
+            else
+            {
+                data[2] = 0x01;
+            }
+
+            data[7] = (period >> 8) & 0xFF;
+            data[8] = period & 0xFF;
+            break;
+
         case 0x0004:    // Color Wave
             /*---------------------------------------------*\
             | Plain (non-saturation) wave: the period is    |
@@ -4985,15 +5111,11 @@ void LogitechHIDPP20Controller::SetZoneEffect
     }
 
     /*-----------------------------------------------------*\
-    | Inline persist byte at [12], 0x8071/0x0600            |
-    | only. 0x8070 has no inline persist (NvConfig is       |
-    | funcs 4/5), so [12] there is a param byte;            |
-    | persist on 0x8070 rides SetSWControl's flag.          |
+    | Inline persist byte at [12]: Persistence bits 1-0,    |
+    | Power bits 2-3. Only a Save sets it, so live painting |
+    | stays volatile.                                       |
     \*-----------------------------------------------------*/
-    if(caps.rgb_feature_page != HIDPP20_FEAT_COLOR_LED_EFFECTS)
-    {
-        data[12] = persist ? 0x01 : 0x00;
-    }
+    data[12] = persist ? 0x01 : 0x00;
 
     LOG_DEBUG("%s SetEffect cluster=%u idx=%u id=0x%04X "
               "data=[%02X %02X %02X %02X %02X %02X %02X %02X "

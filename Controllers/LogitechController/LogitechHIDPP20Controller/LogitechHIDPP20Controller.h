@@ -201,6 +201,7 @@ struct HIDPP20DeviceCapabilities
     std::string     unit_id;            // stable hardware ID (from FirmwareInfo fn0)
     uint16_t        pid_wireless;       // wireless virtual PID (from FirmwareInfo fn0)
     uint16_t        pid_wired;          // wired USB PID (from FirmwareInfo fn0)
+    uint16_t        pid_third;          // third modelId slot — a USB-only device's PID lands here
     uint32_t        quirks;             // resolved from HIDPP20_DEVICE_QUIRK_TABLE after PID discovery
 
     /*-----------------------------------------------------*\
@@ -800,6 +801,7 @@ private:
 
     bool                        wireless;
     std::shared_ptr<std::mutex> mutex;
+    std::atomic<bool>           long_only;          /* collection rejected the 0x10 short report */
     std::atomic<bool>           discovery_in_progress_; /* RediscoverFeatures is rebuilding caps */
     HIDPP20DeviceCapabilities     caps;
     HIDPP20Transport              transport;
