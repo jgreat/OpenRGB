@@ -1334,7 +1334,7 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
         return(detected);
     }
 
-    if(controller->HasBridge())
+    if(controller->HasBridge() && controller->GetTransport().bridge_mtu == 0)
     {
         /*-------------------------------------------------*\
         | A dongle whose sub-device is not powered on. The  |
