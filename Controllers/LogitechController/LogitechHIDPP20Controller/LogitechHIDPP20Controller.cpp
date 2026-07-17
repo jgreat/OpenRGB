@@ -1965,7 +1965,24 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
                 uint8_t slen = recv_data[0];
                 if(slen > 15) slen = 15;
 
-                caps.serial_number = std::string((char*)&recv_data[1], slen);
+                char serial[16] = {};
+                memcpy(serial, &recv_data[1], slen);
+
+                /*-------------------------------------------------*\
+                | A dongle with no stored serial reports a length   |
+                | over zeroed bytes — stop at the first             |
+                | non-printable so those stay empty.                |
+                \*-------------------------------------------------*/
+                for(uint8_t i = 0; i < slen; i++)
+                {
+                    if(serial[i] < 0x21 || serial[i] > 0x7E)
+                    {
+                        serial[i] = '\0';
+                        break;
+                    }
+                }
+
+                caps.serial_number = serial;
 
                 LOG_DEBUG("%s Serial (Centurion): %s", LOG_TAG, caps.serial_number.c_str());
             }
@@ -3009,6 +3026,26 @@ std::string LogitechHIDPP20Controller::ProbeIdentity()
     }
 
     DiscoverFirmwareInfo();
+
+    /*---------------------------------------------------------*\
+    | Centurion nodes have no FirmwareInfo unitId — they        |
+    | identify by their DeviceInfo serial. A node that answers  |
+    | but stores no serial (PRO X 2 dongle) books under its     |
+    | path, so it cannot be recognized over a second link.      |
+    \*---------------------------------------------------------*/
+    if(caps.unit_id.empty())
+    {
+        if(!caps.serial_number.empty())
+        {
+            return caps.serial_number;
+        }
+
+        if(transport.type == HIDPP20_TRANSPORT_CENTURION)
+        {
+            LOG_DEBUG("%s No stored serial; booking by node path", LOG_TAG);
+            return location + "#node";
+        }
+    }
 
     return caps.unit_id;
 }
