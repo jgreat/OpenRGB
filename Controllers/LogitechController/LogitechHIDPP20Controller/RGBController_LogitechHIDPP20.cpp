@@ -116,25 +116,39 @@ static const char* zone_location_name(uint16_t location)
 {
     switch(location)
     {
-        case 0x0001: return "All";
-        case 0x0002: return "Primary";
-        case 0x0003: return "Combined";
-        case 0x0004: return "Logo";
-        case 0x0005: return "Left";
-        case 0x0006: return "Right";
-        case 0x0007: return "Group 1";
-        case 0x0008: return "Group 2";
-        case 0x0009: return "Group 3";
-        case 0x000A: return "Group 4";
-        case 0x000B: return "Group 5";
-        case 0x2000: return "Top";
-        case 0x4000: return "Bottom";
+        case 0x0001: return "Primary";
+        case 0x0002: return "Logo";
+        case 0x0003: return "Left Side";
+        case 0x0004: return "Right Side";
+        case 0x0005: return "Combined";
+        case 0x0006: return "Primary 1";
+        case 0x0007: return "Primary 2";
+        case 0x0008: return "Primary 3";
+        case 0x0009: return "Primary 4";
+        case 0x000A: return "Primary 5";
+        case 0x000B: return "Primary 6";
         default:
         {
             static char buf[16];
             snprintf(buf, sizeof(buf), "Zone 0x%04X", location);
             return buf;
         }
+    }
+}
+
+/*---------------------------------------------------------*\
+| Speakers report the generic location codes but the lamps  |
+| are front and rear per satellite.                         |
+\*---------------------------------------------------------*/
+static const char* speaker_zone_location_name(uint16_t location)
+{
+    switch(location)
+    {
+        case 0x0001: return "Left Front";
+        case 0x0002: return "Right Front";
+        case 0x0003: return "Left Rear";
+        case 0x0004: return "Right Rear";
+        default:     return zone_location_name(location);
     }
 }
 
@@ -452,6 +466,9 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         case LOGITECH_DEVICE_TYPE_KEYBOARD:
             type = DEVICE_TYPE_KEYBOARD;
             break;
+        case LOGITECH_DEVICE_TYPE_NUMPAD:
+            type = DEVICE_TYPE_KEYPAD;
+            break;
         case LOGITECH_DEVICE_TYPE_MOUSE:
         case LOGITECH_DEVICE_TYPE_TRACKBALL:
             type = DEVICE_TYPE_MOUSE;
@@ -461,6 +478,19 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
             break;
         case LOGITECH_DEVICE_TYPE_MOUSEPAD:
             type = DEVICE_TYPE_MOUSEMAT;
+            break;
+        case LOGITECH_DEVICE_TYPE_JOYSTICK:
+        case LOGITECH_DEVICE_TYPE_GAMEPAD:
+            type = DEVICE_TYPE_GAMEPAD;
+            break;
+        case LOGITECH_DEVICE_TYPE_SPEAKER:
+            type = DEVICE_TYPE_SPEAKER;
+            break;
+        case LOGITECH_DEVICE_TYPE_MICROPHONE:
+            type = DEVICE_TYPE_MICROPHONE;
+            break;
+        case LOGITECH_DEVICE_TYPE_LIGHT:
+            type = DEVICE_TYPE_LIGHT;
             break;
         default:
             type = DEVICE_TYPE_UNKNOWN;
@@ -475,6 +505,21 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
     | Direct mode: per-key control via 0x8081                    |
     \*----------------------------------------------------------*/
     if(caps.has_perkey)
+    {
+        mode Direct;
+        Direct.name       = "Direct";
+        Direct.value      = 0;
+        Direct.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
+        Direct.color_mode = MODE_COLORS_PER_LED;
+        modes.push_back(Direct);
+    }
+
+    /*----------------------------------------------------------*\
+    | Direct mode: zone-only devices (G560, G810 family). One    |
+    | LED per cluster; colors ride per-zone Static writes.       |
+    \*----------------------------------------------------------*/
+    if(caps.has_zone_effects && !caps.has_perkey
+       && !caps.is_headset_rgb_hostmode)
     {
         mode Direct;
         Direct.name       = "Direct";
@@ -609,6 +654,39 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
                         Breathing.colors.resize(1);
                     }
                     modes.push_back(Breathing);
+                    break;
+                }
+
+                case 0x0007:    // Audio visualizer (G560 factory default)
+                {
+                    /*-----------------------------------------------------*\
+                    | Pulses brightness with audio. A painted zone pulses   |
+                    | its own color; a black zone self-cycles like the      |
+                    | factory default.                                      |
+                    \*-----------------------------------------------------*/
+                    mode Visualizer;
+                    Visualizer.name       = "Audio Visualizer";
+                    Visualizer.value      = fx.index;
+                    Visualizer.speed_min  = HIDPP20_SPEED_SLIDER_MIN;
+                    Visualizer.speed_max  = HIDPP20_SPEED_SLIDER_MAX;
+                    Visualizer.speed      = 80;     /* ~4.9s, near the 5s firmware default */
+
+                    if(caps.zone_clusters.size() > 1)
+                    {
+                        Visualizer.flags      = MODE_FLAG_HAS_PER_LED_COLOR
+                                              | MODE_FLAG_HAS_SPEED;
+                        Visualizer.color_mode = MODE_COLORS_PER_LED;
+                    }
+                    else
+                    {
+                        Visualizer.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR
+                                              | MODE_FLAG_HAS_SPEED;
+                        Visualizer.colors_min = 1;
+                        Visualizer.colors_max = 1;
+                        Visualizer.color_mode = MODE_COLORS_MODE_SPECIFIC;
+                        Visualizer.colors.resize(1);
+                    }
+                    modes.push_back(Visualizer);
                     break;
                 }
 
@@ -1172,7 +1250,9 @@ void RGBController_LogitechHIDPP20::SetupZones()
             const HIDPP20ZoneCluster& cluster = caps.zone_clusters[i];
 
             zone new_zone;
-            new_zone.name       = zone_location_name(cluster.location);
+            new_zone.name       = (caps.device_type == LOGITECH_DEVICE_TYPE_SPEAKER)
+                                ? speaker_zone_location_name(cluster.location)
+                                : zone_location_name(cluster.location);
             new_zone.type       = ZONE_TYPE_SINGLE;
             new_zone.leds_min   = 1;
             new_zone.leds_max   = 1;
@@ -1309,6 +1389,66 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         \*-------------------------------------------------*/
         std::vector<RGBColor> snapshot(colors.begin(), colors.end());
         SendPerKeyFrame(snapshot);
+        return;
+    }
+
+    /*--------------------------------------------------------*\
+    | Zone-effect devices without per-key (G560, G810 family): |
+    | one LED per cluster. Re-issue the active effect on each  |
+    | changed zone with that LED's color; Direct rides Static. |
+    \*--------------------------------------------------------*/
+    if(caps.has_zone_effects && !caps.has_perkey &&
+       (unsigned int)active_mode < modes.size() &&
+       modes[active_mode].color_mode == MODE_COLORS_PER_LED)
+    {
+        const mode& current = modes[active_mode];
+
+        bool          full_update = (sent_colors.size() != colors.size());
+        bool          is_direct   = (current.name == "Direct");
+        uint16_t      period      = SpeedSliderToPeriodMs(current.speed);
+        unsigned char brightness  = (current.flags & MODE_FLAG_HAS_BRIGHTNESS)
+                                  ? (unsigned char)current.brightness
+                                  : 100;
+
+        for(size_t i = 0; i < caps.zone_clusters.size() && i < colors.size(); i++)
+        {
+            if(!full_update && sent_colors[i] == colors[i])
+            {
+                continue;
+            }
+
+            const HIDPP20ZoneCluster& cluster = caps.zone_clusters[i];
+
+            uint8_t  eff_idx = 0;
+            uint16_t eff_id  = 0;
+
+            for(size_t j = 0; j < cluster.effects.size(); j++)
+            {
+                bool match = is_direct ? (cluster.effects[j].effect_id == 0x0001)
+                                       : (cluster.effects[j].index == (uint8_t)current.value);
+
+                if(match)
+                {
+                    eff_idx = cluster.effects[j].index;
+                    eff_id  = cluster.effects[j].effect_id;
+                    break;
+                }
+            }
+
+            if(eff_id == 0)
+            {
+                continue;
+            }
+
+            controller->SetZoneEffect(cluster.index, eff_idx, eff_id,
+                                      RGBGetRValue(colors[i]),
+                                      RGBGetGValue(colors[i]),
+                                      RGBGetBValue(colors[i]),
+                                      period, brightness, 0, false);
+        }
+
+        sent_colors.assign(colors.begin(), colors.end());
+        controller->UpgradeSwControlAfterFirstPaint();
         return;
     }
 }
@@ -1998,11 +2138,15 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
         unsigned char r = 0, g = 0, b = 0;
 
-        if(current.color_mode == MODE_COLORS_PER_LED && i < current.colors.size())
+        /*------------------------------------------------------*\
+        | Per-LED modes carry their colors in the LED buffer,    |
+        | not the mode color list — the UI paints leds/colors.   |
+        \*------------------------------------------------------*/
+        if(current.color_mode == MODE_COLORS_PER_LED && i < colors.size())
         {
-            r = RGBGetRValue(current.colors[i]);
-            g = RGBGetGValue(current.colors[i]);
-            b = RGBGetBValue(current.colors[i]);
+            r = RGBGetRValue(colors[i]);
+            g = RGBGetGValue(colors[i]);
+            b = RGBGetBValue(colors[i]);
         }
         else if(current.color_mode == MODE_COLORS_MODE_SPECIFIC && !current.colors.empty())
         {
