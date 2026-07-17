@@ -5128,17 +5128,31 @@ void LogitechHIDPP20Controller::ReprobeSubDevice()
 | until ReapplyActiveMode reports the claim ACKed (~50ms in |
 | practice).                                                |
 \*---------------------------------------------------------*/
-bool LogitechHIDPP20Controller::ReclaimSWControl(const char* reason)
+bool LogitechHIDPP20Controller::ReclaimSWControl(const char* reason, bool force)
 {
     /*---------------------------------------------------------*\
-    | Invalidate any stale claim so every attempt runs the whole|
-    | sequence instead of believing it already holds control.   |
+    | force (reconnect): the device just rebooted its onboard   |
+    | profile, so any claim flag is stale — tear it down so     |
+    | every attempt runs the whole sequence instead of          |
+    | believing it already holds control.                       |
+    |                                                           |
+    | !force (link switch): UseTransport already reset the flag |
+    | for the new link, so a set flag means the effect engine's |
+    | own repaint re-claimed here first. Leave it: redoing the  |
+    | flags 6→5 claim re-exposes the firmware's onboard colors  |
+    | for ~50ms — the second half of the double flash on a      |
+    | transport switch. The reapply below still runs            |
+    | DeviceUpdateMode (per-key prep lands either way); the     |
+    | ClaimSWControlIfNeeded inside it no-ops while claimed.    |
     \*---------------------------------------------------------*/
-    sw_control_claimed            = false;
-    sw_control_needs_upgrade_to_5 = false;
-    prep_applied                  = false;
-    retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
-    retry_paint_attempt_.store(0);
+    if(force || !sw_control_claimed)
+    {
+        sw_control_claimed            = false;
+        sw_control_needs_upgrade_to_5 = false;
+        prep_applied                  = false;
+        retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
+        retry_paint_attempt_.store(0);
+    }
 
     size_t attempt_count = sizeof(HIDPP20_RECLAIM_BACKOFF_MS) / sizeof(uint16_t);
 
@@ -5209,7 +5223,7 @@ void LogitechHIDPP20Controller::ReconnectDevice()
         }
     }
 
-    ReclaimSWControl("reconnect");
+    ReclaimSWControl("reconnect", true);
 
     if(first_event && caps.has_power_mgmt)
     {
@@ -5405,11 +5419,13 @@ void LogitechHIDPP20Controller::UseTransport
     /*---------------------------------------------------------*\
     | The device is on a new link and back on its onboard       |
     | profile; one claim loses the race with its LED engine and |
-    | fails silently. Hammer it like a reconnect does.          |
-    | ReapplyActiveMode forces the full push — no delta cache to|
-    | invalidate here.                                          |
+    | fails silently. Hammer it like a reconnect does — but     |
+    | force=false: if the effect engine's own repaint already   |
+    | re-claimed on this link, skip the redundant claim so we   |
+    | don't double-flash the firmware's onboard colors.         |
+    | ReapplyActiveMode still runs the full push and prep.      |
     \*---------------------------------------------------------*/
-    ReclaimSWControl("link change");
+    ReclaimSWControl("link change", false);
 
     if(caps.has_power_mgmt)
     {
