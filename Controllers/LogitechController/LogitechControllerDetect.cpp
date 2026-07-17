@@ -16,7 +16,6 @@
 #include "LogitechProtocolCommon.h"
 #include "LogitechG203LController.h"
 #include "LogitechG213Controller.h"
-#include "LogitechG560Controller.h"
 #include "LogitechG600Controller.h"
 #include "LogitechG933Controller.h"
 #include "LogitechG810Controller.h"
@@ -29,7 +28,6 @@
 #include "LogitechX56Controller.h"
 #include "RGBController_LogitechG203L.h"
 #include "RGBController_LogitechG213.h"
-#include "RGBController_LogitechG560.h"
 #include "RGBController_LogitechG600.h"
 #include "RGBController_LogitechG933.h"
 #include "RGBController_LogitechG810.h"
@@ -113,7 +111,6 @@ using namespace std::chrono_literals;
 /*---------------------------------------------------------*\
 | Speaker product IDs                                       |
 \*---------------------------------------------------------*/
-#define LOGITECH_G560_PID                           0x0A78
 
 /*---------------------------------------------------------*\
 | Headset product IDs                                       |
@@ -697,27 +694,6 @@ DetectedControllers DetectLogitechMouseGPRO(hid_device_info* info, const std::st
 /*---------------------------------------------------------*\
 | Other Logitech Devices                                    |
 \*---------------------------------------------------------*/
-DetectedControllers DetectLogitechG560(hid_device_info* info, const std::string& name)
-{
-    DetectedControllers detected_controllers;
-    hid_device*         dev;
-
-    dev = hid_open_path(info->path);
-
-    if(dev)
-    {
-        /*-------------------------------------------------*\
-        | Add G560 Speaker                                  |
-        \*-------------------------------------------------*/
-        LogitechG560Controller*     controller     = new LogitechG560Controller(dev, info->path, name);
-        RGBController_LogitechG560* rgb_controller = new RGBController_LogitechG560(controller);
-
-        detected_controllers.push_back(rgb_controller);
-    }
-
-    return(detected_controllers);
-}
-
 DetectedControllers DetectLogitechG933(hid_device_info* info, const std::string& name)
 {
     DetectedControllers detected_controllers;
@@ -1521,9 +1497,9 @@ REGISTER_HID_DETECTOR_IP ("Logitech G600 Gaming Mouse",                     Dete
 REGISTER_HID_DETECTOR_IP ("Logitech G Pro Gaming Mouse",                    DetectLogitechMouseGPRO,    LOGITECH_VID, LOGITECH_G_PRO_PID,                   1, 0xFF00);
 REGISTER_HID_DETECTOR_IP ("Logitech G Pro HERO Gaming Mouse",               DetectLogitechMouseGPRO,    LOGITECH_VID, LOGITECH_G_PRO_HERO_PID,              1, 0xFF00);
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
-| Speakers                                                                                                                                          |
+| Speakers — the G560 is owned by the generic HID++ 2.0 detection above. udev metadata for the rules generator:                                     |
+| DUMMY_DEVICE_DETECTOR("Logitech G560 Lightsync Speaker", DetectLogitechHIDPP20, 0x046D, 0x0A78 )                                                  |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
-REGISTER_HID_DETECTOR_IPU("Logitech G560 Lightsync Speaker",                DetectLogitechG560,         LOGITECH_VID, LOGITECH_G560_PID,                    2, 0xFF43, 514);
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Headsets                                                                                                                                          |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
