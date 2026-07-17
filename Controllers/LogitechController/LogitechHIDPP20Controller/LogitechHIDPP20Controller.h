@@ -916,7 +916,7 @@ private:
     | its onboard profile and drops a claim that arrives    |
     | too early, silently.                                  |
     \*-----------------------------------------------------*/
-    bool            ReclaimSWControl(const char* reason);
+    bool            ReclaimSWControl(const char* reason, bool force);
     void            RediscoverFeatures();
 
     /*----------------------------------------------------*\
