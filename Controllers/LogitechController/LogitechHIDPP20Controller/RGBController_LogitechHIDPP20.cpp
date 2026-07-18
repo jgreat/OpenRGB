@@ -310,8 +310,8 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
 /*---------------------------------------------------------*\
 | Named extras: real positions on G-boards that no KLM      |
 | layout places (media strip, G-keys, logo). Zone-keyed, but|
-| the numbering is board-specific — the PRO X RAPID         |
-| renumbered brightness/play/next to 150/152/154 — so the   |
+| the numbering is board-specific, the PRO X RAPID          |
+| renumbered brightness/play/next to 150/152/154: so the    |
 | same label may sit at a different id on another board.    |
 \*---------------------------------------------------------*/
 static const std::map<uint16_t, std::string> hidpp20_extras_names =
@@ -334,7 +334,7 @@ static const std::map<uint16_t, std::string> hidpp20_extras_names =
 
 /*----------------------------------------------------------*\
 | What key does the enumeration define at this position? The |
-| firmware reports a superset and the board stuffs a subset —|
+| firmware reports a superset and the board stuffs a subset; |
 | a defined-but-unclaimed position is unstuffed (ISO keys on |
 | ANSI, numpad on TKL, F13-F15/Power), not unknown. "" =     |
 | not defined at all.                                        |
@@ -1798,7 +1798,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
             |    ANSI, numpad on TKL, F13-F15)                          |
             |  - unknown: surfaced in an Unmapped zone and logged, so   |
             |    an unstudied board stays controllable and a tester can |
-            |    report which key lights — a report becomes a name or a |
+            |    report which key lights, a report becomes a name or a  |
             |    layout edit.                                           |
             \*---------------------------------------------------------*/
             std::set<uint16_t> klm_claimed_zones;
@@ -1813,7 +1813,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
             const KbZonePolicy* zone_policy = FindKbZonePolicy(caps.pid_wired, caps.pid_wireless);
 
             /*-------------------------------------------------------*\
-            | Plugin override: surface every suppressed zone — for    |
+            | Plugin override: surface every suppressed zone: for     |
             | boards that stuff a position no layout places (F13,     |
             | Keypad =) and for auditing policy entries. Reserved ids |
             | stay hidden: 0xFF is the all-keys broadcast, not an LED.|
@@ -1908,7 +1908,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
                     id_list += std::to_string(um.first);
                 }
 
-                LOG_INFO("[LogitechHID++2.0 %s] %zu unmapped per-key zone(s): %s — if coloring one "
+                LOG_INFO("[LogitechHID++2.0 %s] %zu unmapped per-key zone(s): %s, if coloring one "
                          "of these lights a key, please report which key it is (with PID %04X)",
                          name.c_str(), unmapped.size(), id_list.c_str(), caps.pid_wired);
 
@@ -2058,7 +2058,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
 /*---------------------------------------------------------*\
 | Feature 0x8080 zone setup, fed entirely by                |
-| DiscoverPerKey8080() — nothing about the key set is       |
+| DiscoverPerKey8080(); nothing about the key set is        |
 | hardcoded. Keyboards get the KLM matrix with each key     |
 | resolved to (keyType, keyId) by its HID usage; the        |
 | keyboard keyType is the enumerated one whose keyIds best  |
@@ -2088,7 +2088,7 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
 
     /*--------------------------------------------------------*\
     | Known model: use the ported per-model layout (legacy     |
-    | matrix + names + keyType/keyId) — supplies geometry the  |
+    | matrix + names + keyType/keyId): supplies geometry the   |
     | device cannot report plus the wire addressing, so per-key|
     | works even without fn2 reads. Unknown 0x8080 devices fall|
     | through to the enumeration-driven build below.           |
@@ -2414,7 +2414,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         /*---------------------------------------------------*\
         | Group painted LEDs by keyType, preserving keyType   |
         | order of first appearance. Skip unaddressable LEDs  |
-        | (keyType 0 + keyId 0 — present in the matrix but not|
+        | (keyType 0 + keyId 0: present in the matrix but not |
         | enumerated on the device).                          |
         \*---------------------------------------------------*/
         std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>> by_type;
@@ -2941,7 +2941,7 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
                 sent_colors[led_idx] = HIDPP20_UNCOMMITTED;
 
                 /*------------------------------------------*\
-                | The frame committed but this zone did not —|
+                | The frame committed but this zone did not; |
                 | refused or ignored. Too many in a row means|
                 | the device cannot light it: mute it, or it |
                 | re-sends every frame and holds the         |
@@ -2949,7 +2949,7 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
                 \*------------------------------------------*/
                 if(++zone_miss_counts[zid] >= 5 && dead_zones.insert(zid).second)
                 {
-                    LOG_INFO("[LogitechHID++2.0 %s] zone %u never acknowledges — muted "
+                    LOG_INFO("[LogitechHID++2.0 %s] zone %u never acknowledges: muted "
                              "(the firmware refuses this position)",
                              name.c_str(), (unsigned)zid);
                 }
@@ -3131,7 +3131,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
     /*--------------------------------------------------------*\
     | 0x8080: Direct is handled above and Off blacks every     |
     | enumerated key via per-key. Any other mode is a          |
-    | 0x8070/0x8071 zone effect and falls through — those modes|
+    | 0x8070/0x8071 zone effect and falls through; those modes |
     | only exist when a zone-effect feature is advertised.     |
     \*--------------------------------------------------------*/
     if(PerKey8080Capable())
@@ -3162,7 +3162,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
         }
 
         /*----------------------------------------------------*\
-        | Any other mode is a zone effect — fall through to the|
+        | Any other mode is a zone effect, fall through to the |
         | SetZoneEffect path below.                            |
         \*----------------------------------------------------*/
     }
@@ -3286,7 +3286,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
         /*------------------------------------------------------*\
         | Per-LED modes carry their colors in the LED buffer,    |
-        | not the mode color list — the UI paints leds/colors.   |
+        | not the mode color list: the UI paints leds/colors.    |
         \*------------------------------------------------------*/
         if(current.color_mode == MODE_COLORS_PER_LED && i < colors.size())
         {

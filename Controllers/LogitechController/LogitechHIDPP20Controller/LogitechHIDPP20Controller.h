@@ -239,7 +239,7 @@ struct HIDPP20DeviceCapabilities
     std::string     unit_id;            // stable hardware ID (from FirmwareInfo fn0)
     uint16_t        pid_wireless;       // wireless virtual PID (from FirmwareInfo fn0)
     uint16_t        pid_wired;          // wired USB PID (from FirmwareInfo fn0)
-    uint16_t        pid_third;          // third modelId slot — a USB-only device's PID lands here
+    uint16_t        pid_third;          // third modelId slot: a USB-only device's PID lands here
     uint32_t        quirks;             // resolved from HIDPP20_DEVICE_QUIRK_TABLE after PID discovery
 
     /*-----------------------------------------------------*\
@@ -260,7 +260,7 @@ struct HIDPP20DeviceCapabilities
     uint8_t         idx_headset_rgb_hostmode;   /* 0x0620: Centurion headset RGB */
     uint8_t         idx_perkey_v2;
     uint8_t         idx_perkey_v1;
-    uint8_t         idx_perkey_8080;            /* 0x8080 — Per Key Lighting (G810/G910 keyboard family) */
+    uint8_t         idx_perkey_8080;            /* 0x8080: Per Key Lighting (G810/G910 keyboard family) */
     uint8_t         idx_wireless_status;
     uint8_t         idx_disable_keys_by_usage;  /* 0x4522: keyboard-family handshake */
     uint16_t        rgb_feature_page;
@@ -323,7 +323,7 @@ struct HIDPP20DeviceCapabilities
     \*-----------------------------------------------------*/
     bool                            has_perkey_8080;
     uint16_t                        perkey_8080_type_flags;
-    uint16_t                        perkey_8080_type_count;     /* fn0 keyTypeCount — completeness oracle */
+    uint16_t                        perkey_8080_type_count;     /* fn0 keyTypeCount: completeness oracle */
     uint16_t                        perkey_8080_max_key_count;
     std::vector<HIDPP20PerKey8080Type> perkey_8080_types;
     bool                            is_headset_rgb_hostmode;        /* 0x0620 path selected */
@@ -598,7 +598,7 @@ public:
 
     /*-----------------------------------------------------*\
     | The name the device answers with, or "" when it       |
-    | has none we can trust — a placeholder, or bytes       |
+    | has none we can trust: a placeholder, or bytes        |
     | that don't read as a name. Callers persist this,      |
     | so a guess is worse than nothing. Run after           |
     | ProbeIdentity, on the same probe object.              |
@@ -661,7 +661,7 @@ public:
     | Per-key lighting (0x8080). Addresses (keyType, keyId);|
     | fn3 rides the 0x12 report on dev_perkey_vl, fn5       |
     | FlushLEDS commits on dev. The key set comes from      |
-    | DiscoverPerKey8080 — never hardcoded.                 |
+    | DiscoverPerKey8080: never hardcoded.                  |
     \*-----------------------------------------------------*/
     void              SetPerKey8080(const std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>>& by_type);
     void              PerKeyCommit8080();
@@ -958,7 +958,7 @@ private:
     | Feature 0x8080 very-long (0x12) frame transport.      |
     | Writes a 64-byte report to dev_perkey_vl; the ACK     |
     | lands on dev and is drained by the reader thread.     |
-    | Fire-and-forget — do NOT route through SendStandard   |
+    | Fire-and-forget: do NOT route through SendStandard    |
     | (which caps at the 0x11 long report).                 |
     \*-----------------------------------------------------*/
     int             SendVeryLongFrame(uint8_t feat_idx, uint8_t function,

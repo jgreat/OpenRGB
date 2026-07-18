@@ -945,7 +945,7 @@ int LogitechHIDPP20Controller::SendStandard
 /*---------------------------------------------------------*\
 | Feature 0x8080 very-long (report 0x12) frame: fn3         |
 | SetKeyColors rides a 64-byte report that Windows HIDClass |
-| splits onto a second Top-Level-Collection (usage 0x0604) —|
+| splits onto a second Top-Level-Collection (usage 0x0604); |
 | that handle is dev_perkey_vl; everything else stays on    |
 | dev. Layout matches the long report, just wider.          |
 | Fire-and-forget: the ACK lands on dev.                    |
@@ -2529,7 +2529,7 @@ void LogitechHIDPP20Controller::DiscoverRGBEffects()
 
     /*---------------------------------------------------------*\
     | 0x8070, trace level: read back each zone's live effect    |
-    | before anything is claimed — the onboard default is still |
+    | before anything is claimed, the onboard default is still  |
     | running, so this dumps real firmware effect settings      |
     | (param layouts for effects the docs don't cover).         |
     \*---------------------------------------------------------*/
@@ -2960,7 +2960,7 @@ size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
         {
             (uint8_t)(key_type    >> 8), (uint8_t)(key_type    & 0xFF),
             (uint8_t)(start_index >> 8), (uint8_t)(start_index & 0xFF),
-            0x00    /* persistenceOptions — default volatile */
+            0x00    /* persistenceOptions: default volatile */
         };
 
         uint8_t recv[60] = {};
@@ -3010,12 +3010,12 @@ size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
 | Feature 0x8080 (Per Key Lighting) discovery. Separate from|
 | 0x8081: keys are (keyType u16 BE, keyId u8 = USB HID      |
 | usage); SetKeyColors rides the 0x12 very-long report.     |
-| Nothing lists the keyTypes — fn0 GetInfo returns only a   |
-| count and a typeFlags word — so sweep candidates (low byte|
+| Nothing lists the keyTypes: fn0 GetInfo returns only a    |
+| count and a typeFlags word: so sweep candidates (low byte |
 | 0x00..0xFF plus the u16 high-bit values) and confirm each |
 | the way the official app does: fn2 GetKeyColors returning |
 | >= 1 real keyId. fn1 GetKeyTypeInfo is advisory, never a  |
-| gate — V1 firmware (G810) errors on fn1 yet drives per-key|
+| gate: V1 firmware (G810) errors on fn1 yet drives per-key |
 | fine. typeFlags is a completeness oracle only and must not|
 | restrict the sweep (the C32B mask would drop the G910's   |
 | media keyType). Read-only: fn0/fn1/fn2, all on dev.       |
@@ -3030,7 +3030,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
     caps.perkey_8080_types.clear();
 
     /*-----------------------------------------------------*\
-    | Discovery via IRoot — any version, no hardcoded index |
+    | Discovery via IRoot: any version, no hardcoded index  |
     | fallback. If the device doesn't advertise 0x8080 the  |
     | path simply doesn't engage.                           |
     \*-----------------------------------------------------*/
@@ -3054,7 +3054,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
 
     if(r0 <= 0)
     {
-        LOG_DEBUG("%s 0x8080 idx=0x%02X fn0 GetInfo failed (r=%d) — "
+        LOG_DEBUG("%s 0x8080 idx=0x%02X fn0 GetInfo failed (r=%d), "
                   "feature advertised but unreadable", LOG_TAG, idx, r0);
         return;
     }
@@ -3111,7 +3111,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
         /*-------------------------------------------------*\
         | fn2 GetKeyColors is the confirmation: a keyType   |
         | is real on this device iff it returns >= 1 keyId  |
-        | != 0 — how the official app walks its keyType     |
+        | != 0: how the official app walks its keyType      |
         | list, and it needs no fn1 echo.                   |
         \*-------------------------------------------------*/
         std::vector<uint8_t> key_ids;
@@ -3123,7 +3123,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
         }
 
         /*-------------------------------------------------*\
-        | fn1 GetKeyTypeInfo is advisory — capture the 3    |
+        | fn1 GetKeyTypeInfo is advisory, capture the 3     |
         | param bytes for the dump when the device          |
         | implements it, but never gate on it (V1 firmware  |
         | like the G810 errors here yet drives per-key).    |
@@ -3197,7 +3197,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
               LOG_TAG, caps.perkey_8080_types.size(),
               caps.has_perkey_8080 ? "yes" : "no",
               (dev_perkey_vl == nullptr)
-                ? " (NOTE: no 0x12 very-long handle — read-only, cannot paint)" : "");
+                ? " (NOTE: no 0x12 very-long handle: read-only, cannot paint)" : "");
 }
 
 void LogitechHIDPP20Controller::DiscoverKeyboardLayout()
@@ -5348,7 +5348,7 @@ void LogitechHIDPP20Controller::SetPerKey8080
 }
 
 /*---------------------------------------------------------*\
-| fn5 FlushLEDS — commit. Empty body (persist = default),   |
+| fn5 FlushLEDS: commit. Empty body (persist = default),    |
 | sent on the 0x11 long report via dev.                     |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20Controller::PerKeyCommit8080()
@@ -5364,7 +5364,7 @@ void LogitechHIDPP20Controller::PerKeyCommit8080()
 
     if(result <= 0)
     {
-        LOG_DEBUG("%s 0x8080 FlushLEDS commit not acked (result=%d) — "
+        LOG_DEBUG("%s 0x8080 FlushLEDS commit not acked (result=%d), "
                   "colors may not have latched", LOG_TAG, result);
     }
 }
