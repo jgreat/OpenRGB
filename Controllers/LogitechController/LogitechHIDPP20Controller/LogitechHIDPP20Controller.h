@@ -145,10 +145,11 @@ struct HIDPP20ZoneCluster
     std::vector<HIDPP20Effect>    effects;
 };
 
-/*---------------------------------------------------------*\
-| Per-model device quirks, behavioral differences that      |
-| can't be detected via feature probing.                    |
-\*---------------------------------------------------------*/
+
+/*-----------------------------------------------------*\
+| Per-model device quirks, behavioral differences that  |
+| can't be detected via feature probing.                |
+\*-----------------------------------------------------*/
 enum HIDPP20DeviceQuirks : uint32_t
 {
     HIDPP20_QUIRK_NONE                = 0,
@@ -245,24 +246,24 @@ struct HIDPP20DeviceCapabilities
     bool            nv_sleep_ramp_enabled;
     uint8_t         nv_sleep_ramp_seconds;
 
-    /*-----------------------------------------------------*\
-    | Device-firmware effect cards (0x8071 fn0              |
-    | GetEffectSpecificInfo). Populated by                  |
-    | DiscoverEffectCards at feature-discovery time.        |
-    |                                                       |
-    | has_effect_cards, probe returned a valid response     |
-    | for firmware card 0 page 1 (no InvalidArgument).      |
-    | effect_card_template[0..1], device-wide constant      |
-    | bytes read from that response at data[10..11].        |
-    | Echoed back into prep1 of DoObservedPerKeyPrep        |
-    | at SetEffectByIndex params[6..7].                     |
-    |                                                       |
-    | Gate for the observed per-key prep is now             |
-    | has_effect_cards, replaces the earlier                |
-    | "effects.size() < 5" heuristic, which was a proxy     |
-    | that correlated with "has cards" on the devices we    |
-    | happened to know but had no principled meaning.       |
-    \*-----------------------------------------------------*/
+    /*---------------------------------------------------*\
+    | Device-firmware effect cards (0x8071 fn0            |
+    | GetEffectSpecificInfo). Populated by                |
+    | DiscoverEffectCards at feature-discovery time.      |
+    |                                                     |
+    | has_effect_cards, probe returned a valid response   |
+    |   for firmware card 0 page 1 (no InvalidArgument).  |
+    | effect_card_template[0..1], device-wide constant    |
+    |   bytes read from that response at data[10..11].    |
+    |   Echoed back into prep1 of DoObservedPerKeyPrep    |
+    |   at SetEffectByIndex params[6..7].                 |
+    |                                                     |
+    | Gate for the observed per-key prep is now           |
+    | has_effect_cards, replaces the earlier              |
+    | "effects.size() < 5" heuristic, which was a proxy   |
+    | that correlated with "has cards" on the devices we  |
+    | happened to know but had no principled meaning.     |
+    \*---------------------------------------------------*/
     bool            has_effect_cards;
     uint8_t         effect_card_template[2];
 
@@ -293,9 +294,9 @@ struct HIDPP20LinkIndexMap
     bool                        valid               = false;
 };
 
-/*---------------------------------------------------------*\
-| Transport type, determines wire framing                   |
-\*---------------------------------------------------------*/
+/*------------------------------------------------------*\
+| Transport type, determines wire framing                |
+\*------------------------------------------------------*/
 enum HIDPP20TransportType
 {
     HIDPP20_TRANSPORT_STANDARD,       // 0xFF00/0xFF43: report IDs 0x10/0x11, 7/20 bytes
@@ -303,14 +304,14 @@ enum HIDPP20TransportType
                                     // with CPL framing and CentPPBridge sub-device routing
 };
 
-/*---------------------------------------------------------*\
-| Transport layer, abstracts wire format differences        |
-|                                                           |
-| Standard HID++ and Centurion both carry the same          |
-| feature/function/data payload, but with different         |
-| report framing. This struct holds transport state         |
-| so SendMessage/ReadMessage can adapt.                     |
-\*---------------------------------------------------------*/
+/*------------------------------------------------------*\
+| Transport layer, abstracts wire format differences     |
+|                                                        |
+| Standard HID++ and Centurion both carry the same       |
+| feature/function/data payload, but with different      |
+| report framing. This struct holds transport state      |
+| so SendMessage/ReadMessage can adapt.                  |
+\*------------------------------------------------------*/
 struct HIDPP20Transport
 {
     HIDPP20TransportType  type;
@@ -669,14 +670,14 @@ public:
     void            CancelRetryPaint();
     void            TickRetryPaintIfPending();
 
-    /*-----------------------------------------------------*\
-    | Observed per-key prep sequence. Two                   |
-    | SetEffectByIndex calls cloned byte-for-byte from a    |
-    | wire capture on a G502 X PLUS.                        |
-    | Used in place of the Static-pass-through prep when    |
-    | the device's RGBEffects enumeration matches the       |
-    | G502 shape, see DeviceUpdateLEDs for gating.          |
-    \*-----------------------------------------------------*/
+    /*--------------------------------------------------*\
+    | Observed per-key prep sequence. Two                |
+    | SetEffectByIndex calls cloned byte-for-byte from a |
+    | wire capture on a G502 X PLUS.                     |
+    | Used in place of the Static-pass-through prep when |
+    | the device's RGBEffects enumeration matches the    |
+    | G502 shape, see DeviceUpdateLEDs for gating.       |
+    \*--------------------------------------------------*/
     void            DoObservedPerKeyPrep();
 
     /*--------------------------------------------------*\
@@ -687,28 +688,28 @@ public:
     void            StartEventWatcher();
     bool            HasBridge() const;
 
-    /*-----------------------------------------------------*\
-    | The receiver watcher's connection nudge, the same     |
-    | flag the reader raises, so the power thread's         |
-    | handling and guards apply. Safe from any thread.      |
-    \*-----------------------------------------------------*/
+    /*--------------------------------------------------*\
+    | The receiver watcher's connection nudge, the same  |
+    | flag the reader raises, so the power thread's      |
+    | handling and guards apply. Safe from any thread.   |
+    \*--------------------------------------------------*/
     void            NudgeConnection(int direction)      { pending_connection.store(direction); }
     void            SetRepaintCallback(std::function<void()> repaint);
     void            SetReapplyActiveModeCallback(std::function<bool()> cb);
     void            SetPairingName(const std::string& name);   /* receiver-stored codename; watcher label + name-read fallback */
 
-    /*-----------------------------------------------------*\
-    | One wire transaction at a time. Responses land in one |
-    | queue and SendAcked drains it, discarding             |
-    | unrecognized frames, only safe while nothing else has |
-    | a transaction in flight. A per-key frame is a long    |
-    | transaction (prep, writes, FrameEnd matching the ACKs |
-    | back); the power thread sends on its own schedule and |
-    | would otherwise eat the frame's ACKs mid-flight,      |
-    | reading landed writes as uncommitted. Held across     |
-    | SendAcked, and by the RGB controller across a whole   |
-    | frame; recursive because a frame sends.               |
-    \*-----------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | One wire transaction at a time. Responses land in one     |
+    | queue and SendAcked drains it, discarding unrecognized    |
+    | frames, only safe while nothing else has a transaction in |
+    | flight. A per-key frame is a long transaction (prep,      |
+    | writes, FrameEnd matching the ACKs back); the power thread|
+    | sends on its own schedule and would otherwise eat the     |
+    | frame's ACKs mid-flight, reading landed writes as         |
+    | uncommitted. Held across SendAcked, and by the RGB        |
+    | controller across a whole frame; recursive because a      |
+    | frame sends.                                              |
+    \*---------------------------------------------------------*/
     std::recursive_mutex&   TransactionMutex()  { return transaction_mutex; }
 
     /*-----------------------------------------------------*\
@@ -842,14 +843,14 @@ private:
     uint32_t                    init_generation;
     std::string                 log_tag;
 
-    /*-----------------------------------------------------*\
-    | Transport-layer I/O                                   |
-    |                                                       |
-    | SendMessage/ReadMessage handle wire framing based     |
-    | on transport.type. Upper layers pass feature index,   |
-    | function ID, and payload, the transport layer         |
-    | wraps them in the correct report format.              |
-    \*-----------------------------------------------------*/
+    /*---------------------------------------------------*\
+    | Transport-layer I/O                                 |
+    |                                                     |
+    | SendMessage/ReadMessage handle wire framing based   |
+    | on transport.type. Upper layers pass feature index, |
+    | function ID, and payload, the transport layer       |
+    | wraps them in the correct report format.            |
+    \*---------------------------------------------------*/
     int             SendMessage(uint8_t feat_idx, uint8_t function,
                                 const uint8_t* data, size_t len);
     int             ReadMessage(uint8_t* feat_idx_out, uint8_t* function_out,
