@@ -37,12 +37,6 @@ const char* DETECTIONMANAGER = "DetectionManager";
 #define DETECTION_WAIT_TIMEOUT_MS   60000
 
 /*---------------------------------------------------------*\
-| Device watcher tick, and the node polling interval when   |
-| hidapi has no hotplug support.                            |
-\*---------------------------------------------------------*/
-static const unsigned int DEVICE_WATCHER_TICK_MS          = 1000;
-
-/*---------------------------------------------------------*\
 | Warning Dialog Strings                                    |
 \*---------------------------------------------------------*/
 const char* I2C_ERR_WIN =   QT_TRANSLATE_NOOP("DetectionManager",
@@ -152,9 +146,6 @@ DetectionManager::DetectionManager()
     dynamic_detectors_processed     = false;
     initial_detection               = true;
 
-    DeviceWatcherThread             = nullptr;
-    device_watcher_running          = false;
-
 #ifdef __linux__
 #ifdef __GLIBC__
     hidapi_libusb_handle            = nullptr;
@@ -170,12 +161,6 @@ DetectionManager::DetectionManager()
 
 DetectionManager::~DetectionManager()
 {
-    /*-----------------------------------------------------*\
-    | Stop the device watcher before anything else — it     |
-    | touches controllers and the HID library               |
-    \*-----------------------------------------------------*/
-    StopDeviceWatcher();
-
     /*-----------------------------------------------------*\
     | Exit HID in background thread                         |
     \*-----------------------------------------------------*/
@@ -238,10 +223,6 @@ void DetectionManager::Cleanup()
     ProcessCleanup();
 }
 
-/*---------------------------------------------------------*\
-| Device Watcher: services the connection events HID node   |
-| hotplug cannot observe.                                   |
-\*---------------------------------------------------------*/
 /*---------------------------------------------------------*\
 | Linked Devices — see HIDLinkedDeviceCallbacks in the      |
 | header for the model.                                     |
@@ -577,7 +558,7 @@ bool DetectionManager::HandleLinkedTransportRemoved(const std::string& path)
             {
                 /*-----------------------------------------*\
                 | Still bound to another node, so keep the  |
-                | record for the watcher to rebuild.        |
+                | record; RealizeLinkedDevice rebuilds it.  |
                 \*-----------------------------------------*/
                 doomed = linked_devices[idx].controller;
                 linked_devices[idx].controller = nullptr;
@@ -843,145 +824,6 @@ void DetectionManager::ClearLinkedDevices()
 {
     std::lock_guard<std::mutex> lock(LinkedDeviceMutex);
     linked_devices.clear();
-}
-
-void DetectionManager::NotifyControllerLost(RGBController* rgb_controller)
-{
-    if(rgb_controller == nullptr)
-    {
-        return;
-    }
-
-    /*-----------------------------------------------------*\
-    | Queue only — the caller is usually one of the         |
-    | controller's own threads, which the destructor joins. |
-    | The watcher thread does the delete.                   |
-    \*-----------------------------------------------------*/
-    LostControllerMutex.lock();
-
-    if(std::find(lost_controllers.begin(), lost_controllers.end(), rgb_controller) != lost_controllers.end())
-    {
-        LostControllerMutex.unlock();
-        return;
-    }
-
-    lost_controllers.push_back(rgb_controller);
-
-    LostControllerMutex.unlock();
-
-    LOG_INFO("[%s] Controller reported its device lost: %s", DETECTIONMANAGER, rgb_controller->GetName().c_str());
-
-    StartDeviceWatcher();
-}
-
-void DetectionManager::ReapLostControllers()
-{
-    std::vector<RGBController*> doomed;
-
-    LostControllerMutex.lock();
-    doomed.swap(lost_controllers);
-    LostControllerMutex.unlock();
-
-    for(RGBController* rgb_controller : doomed)
-    {
-        /*-------------------------------------------------*\
-        | Unregister first: the list must not hand this     |
-        | controller to anyone while it is being destroyed. |
-        \*-------------------------------------------------*/
-        UnregisterRGBController(rgb_controller);
-
-        delete rgb_controller;
-    }
-}
-
-bool DetectionManager::HasPendingWatcherWork()
-{
-    LostControllerMutex.lock();
-    bool pending = !lost_controllers.empty();
-    LostControllerMutex.unlock();
-
-    return(pending);
-}
-
-void DetectionManager::StartDeviceWatcher()
-{
-    WatcherMutex.lock();
-
-    if(!device_watcher_running.load())
-    {
-        /*-------------------------------------------------*\
-        | Reap a watcher that self-exited when it went idle |
-        | before starting a fresh one (already finished, so |
-        | this join returns immediately).                   |
-        \*-------------------------------------------------*/
-        if(DeviceWatcherThread != nullptr)
-        {
-            DeviceWatcherThread->join();
-            delete DeviceWatcherThread;
-            DeviceWatcherThread = nullptr;
-        }
-
-        device_watcher_running.store(true);
-        DeviceWatcherThread = new std::thread(&DetectionManager::DeviceWatcherThreadFunction, this);
-    }
-
-    WatcherMutex.unlock();
-}
-
-void DetectionManager::StopDeviceWatcher()
-{
-    /*-----------------------------------------------------*\
-    | Take the thread under the lock, join it outside so a  |
-    | watcher blocked on WatcherMutex cannot deadlock us.   |
-    \*-----------------------------------------------------*/
-    WatcherMutex.lock();
-    device_watcher_running.store(false);
-    std::thread* watcher = DeviceWatcherThread;
-    DeviceWatcherThread  = nullptr;
-    WatcherMutex.unlock();
-
-    if(watcher != nullptr)
-    {
-        if(watcher->joinable())
-        {
-            watcher->join();
-        }
-
-        delete watcher;
-    }
-}
-
-void DetectionManager::DeviceWatcherThreadFunction()
-{
-    while(true)
-    {
-        if(!device_watcher_running.load())
-        {
-            break;
-        }
-
-        /*-------------------------------------------------*\
-        | Reap controllers whose devices went away without  |
-        | their HID node leaving                            |
-        \*-------------------------------------------------*/
-        ReapLostControllers();
-
-        /*-------------------------------------------------*\
-        | Nothing left to watch: self-exit. The idle check  |
-        | holds WatcherMutex, serializing against Start, so |
-        | work queued concurrently is never missed.         |
-        \*-------------------------------------------------*/
-        WatcherMutex.lock();
-        if(!device_watcher_running.load() || !HasPendingWatcherWork())
-        {
-            device_watcher_running.store(false);
-            WatcherMutex.unlock();
-            break;
-        }
-        WatcherMutex.unlock();
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(DEVICE_WATCHER_TICK_MS));
-    }
 }
 
 std::vector<RGBController*>& DetectionManager::GetRGBControllers()
@@ -2433,17 +2275,6 @@ void DetectionManager::ProcessCleanup()
     | Make a copy of the list so that the controllers can   |
     | be deleted after the list is cleared                  |
     \*-----------------------------------------------------*/
-    /*-----------------------------------------------------*\
-    | Stop the watcher before teardown: it registers and    |
-    | reaps controllers and must not run while the list     |
-    | is deleted.                                           |
-    \*-----------------------------------------------------*/
-    StopDeviceWatcher();
-
-    LostControllerMutex.lock();
-    lost_controllers.clear();
-    LostControllerMutex.unlock();
-
     /*-----------------------------------------------------*\
     | These deletes bypass UnregisterRGBController, so      |
     | drop the device records pointing at them first.       |

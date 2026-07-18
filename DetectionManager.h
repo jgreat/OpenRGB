@@ -237,15 +237,6 @@ public:
     void                                ForgetLinkedDevice(const std::string& device_id);
 
     /*-----------------------------------------------------*\
-    | A controller that finds its device gone reports it    |
-    | here and is unregistered and deleted, as an unplug    |
-    | would — for devices that vanish with no node event.   |
-    | Safe from the controller's own thread: the delete     |
-    | is deferred.                                          |
-    \*-----------------------------------------------------*/
-    void                                NotifyControllerLost(RGBController* rgb_controller);
-
-    /*-----------------------------------------------------*\
     | A detector reports a booked linked device has         |
     | connected; build and register it now. Thread-safe.    |
     \*-----------------------------------------------------*/
@@ -338,10 +329,11 @@ private:
 
     /*-----------------------------------------------------*\
     | A device record is the device, not a node. controller |
-    | is null while the device is known but unreachable; the|
-    | watcher retries Create. transports is many-to-many: a |
-    | receiver node carries all its pairings, and a device  |
-    | can be on its receiver and its cable at once.         |
+    | is null while the device is known but unreachable;    |
+    | RealizeLinkedDevice builds it on connect. transports  |
+    | are many-to-many: a receiver node carries all its     |
+    | pairings, and a device can be on its receiver and its |
+    | cable at once.                                        |
     \*-----------------------------------------------------*/
     class LinkedDeviceRecord
     {
@@ -390,23 +382,6 @@ private:
     bool RealizeRecord(const LinkedDeviceRecord& record);
     void ClearLinkedDevices();
 
-    /*------------------------------------------------------*\
-    | Device watcher: on-demand thread that retries booked-  |
-    | but-unreachable linked devices and reaps lost          |
-    | controllers, then exits once no work remains.          |
-    \*------------------------------------------------------*/
-    std::vector<RGBController*>                 lost_controllers;
-    std::mutex                                  LostControllerMutex;
-
-    std::thread*                                DeviceWatcherThread;
-    std::atomic<bool>                           device_watcher_running;
-    std::mutex                                  WatcherMutex;
-
-    void StartDeviceWatcher();
-    void StopDeviceWatcher();
-    void DeviceWatcherThreadFunction();
-    void ReapLostControllers();
-    bool HasPendingWatcherWork();
 
 #ifdef __linux__
 #ifdef __GLIBC__
