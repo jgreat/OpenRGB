@@ -1857,7 +1857,6 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
     | effects, which render fine alongside per-key on the       |
     | devices we have data for.                                 |
     \*---------------------------------------------------------*/
-
     if(caps.has_perkey)
     {
         /*------------------------------------------------------*\
