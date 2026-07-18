@@ -6177,7 +6177,6 @@ void LogitechHIDPP20Controller::PowerThreadFunc()
     | Handles power state machine and sends commands.            |
     | Reads responses from the queue (filled by reader thread).  |
     \*----------------------------------------------------------*/
-
     while(power_thread_running.load())
     {
         /*---------------------------------------------------*\
@@ -6589,7 +6588,6 @@ void LogitechHIDPP20Controller::OnUserActivity(uint8_t activity_type)
     /*----------------------------------------------------------*\
     | power_mutex must already be held by the caller.            |
     \*----------------------------------------------------------*/
-
     if(activity_type == 0)
     {
         /*------------------------------------------------------*\
