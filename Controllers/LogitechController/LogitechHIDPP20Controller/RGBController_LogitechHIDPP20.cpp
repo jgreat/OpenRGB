@@ -1866,13 +1866,13 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
     sent_colors.clear();
 
-    /*-----------------------------------------------------*\
-    | Per-key devices: single-color non-animated modes      |
-    | (Off, Static) go through the per-key path so LEDs     |
-    | track the mode color; animated modes (HAS_SPEED)      |
-    | fall through to zone effects, which render fine       |
-    | alongside per-key on the devices we have data for.    |
-    \*-----------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | Per-key devices: single-color non-animated modes (Off,    |
+    | Static) go through the per-key path so LEDs track the mode|
+    | color; animated modes (HAS_SPEED) fall through to zone    |
+    | effects, which render fine alongside per-key on the       |
+    | devices we have data for.                                 |
+    \*---------------------------------------------------------*/
     if(caps.has_perkey)
     {
         /*------------------------------------------------------*\
