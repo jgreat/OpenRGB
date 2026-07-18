@@ -21,11 +21,53 @@ RazerController::RazerController(hid_device* dev_handle, hid_device* dev_argb_ha
 {
     dev               = dev_handle;
     dev_argb          = dev_argb_handle;
-    dev_pid           = pid;
     location          = path;
     name              = dev_name;
-    device_index      = 0;
     guard_manager_ptr = new DeviceGuardManager(new RazerDeviceGuard());
+
+    ApplyDeviceProfile(pid);
+
+    /*-----------------------------------------------------------------*\
+    | Seed the multilink transport map with this initial node (draft).  |
+    \*-----------------------------------------------------------------*/
+    active_path             = location;
+    transports[active_path] = std::make_pair(dev, dev_pid);
+
+    /*-----------------------------------------------------------------*\
+    | Software device mode for devices that require it                  |
+    \*-----------------------------------------------------------------*/
+    switch(dev_pid)
+    {
+        case RAZER_CHARGING_PAD_CHROMA_PID:
+        case RAZER_CHROMA_MUG_PID:
+        case RAZER_FIREFLY_HYPERFLUX_PID:
+            razer_set_device_mode(RAZER_DEVICE_MODE_SOFTWARE);
+            break;
+    }
+
+    /*-----------------------------------------------------------------*\
+    | Start keepalive thread for devices that need it to prevent RGB    |
+    | from timing out                                                   |
+    \*-----------------------------------------------------------------*/
+    switch(dev_pid)
+    {
+        case RAZER_BLADE_14_2021_PID:
+        case RAZER_BLADE_14_2022_PID:
+            keepalive_thread_run = true;
+            keepalive_thread     = new std::thread(&RazerController::KeepaliveThreadFunction, this);
+            break;
+
+        default:
+            keepalive_thread_run = false;
+            keepalive_thread     = NULL;
+            break;
+    }
+}
+
+void RazerController::ApplyDeviceProfile(unsigned short pid)
+{
+    dev_pid      = pid;
+    device_index = 0;
 
     /*-----------------------------------------------------------------*\
     | Loop through all known devices to look for a name match           |
@@ -61,17 +103,6 @@ RazerController::RazerController(hid_device* dev_handle, hid_device* dev_argb_ha
     | Determine transaction ID for device                               |
     \*-----------------------------------------------------------------*/
     dev_transaction_id = device_list[device_index]->transaction_id;
-
-    switch(dev_pid)
-    {
-        case RAZER_CHARGING_PAD_CHROMA_PID:
-        case RAZER_CHROMA_MUG_PID:
-        case RAZER_FIREFLY_HYPERFLUX_PID:
-            {
-            razer_set_device_mode(RAZER_DEVICE_MODE_SOFTWARE);
-            }
-            break;
-    }
 
     /*-----------------------------------------------------------------*\
     | Determine LED ID for device                                       |
@@ -176,24 +207,75 @@ RazerController::RazerController(hid_device* dev_handle, hid_device* dev_argb_ha
     | Determine matrix type for device                                  |
     \*-----------------------------------------------------------------*/
     matrix_type = device_list[device_index]->matrix_type;
+}
+
+/*---------------------------------------------------------------------------------*\
+| Multilink transport swap (draft). Point dev at a new HID node (a different        |
+| transport of the same physical device) and re-derive the protocol profile for its |
+| PID. All family transports share one layout so the RGBController zones stay valid; |
+| FIXME(hardware): if a model's transports differ, the RGBController must re-run     |
+| SetupZones() here instead of only re-deriving protocol params.                    |
+\*---------------------------------------------------------------------------------*/
+bool RazerController::AttachTransport(hid_device* new_dev, hid_device* new_argb, const std::string& path, unsigned short new_pid)
+{
+    std::lock_guard<std::mutex> lock(transport_mutex);
 
     /*-----------------------------------------------------------------*\
-    | Start keepalive thread for devices that need it to prevent RGB    |
-    | from timing out                                                   |
+    | Close a stale handle if this same path was already open           |
     \*-----------------------------------------------------------------*/
-    switch(dev_pid)
+    std::map<std::string, std::pair<hid_device*, unsigned short>>::iterator existing = transports.find(path);
+    if(existing != transports.end() && existing->second.first != new_dev)
     {
-        case RAZER_BLADE_14_2021_PID:
-        case RAZER_BLADE_14_2022_PID:
-            keepalive_thread_run = true;
-            keepalive_thread     = new std::thread(&RazerController::KeepaliveThreadFunction, this);
-            break;
-
-        default:
-            keepalive_thread_run = false;
-            keepalive_thread     = NULL;
-            break;
+        hid_close(existing->second.first);
     }
+
+    transports[path] = std::make_pair(new_dev, new_pid);
+
+    dev         = new_dev;
+    dev_argb    = new_argb;
+    location    = path;
+    active_path = path;
+    ApplyDeviceProfile(new_pid);
+
+    return(true);
+}
+
+/*---------------------------------------------------------------------------------*\
+| Multilink teardown (draft). A transport node left; close it. Return true if the   |
+| device is still reachable over another transport (promote it to active), false    |
+| when the last transport is gone so the DetectionManager unregisters this device.  |
+\*---------------------------------------------------------------------------------*/
+bool RazerController::TransportLost(const std::string& path)
+{
+    std::lock_guard<std::mutex> lock(transport_mutex);
+
+    std::map<std::string, std::pair<hid_device*, unsigned short>>::iterator it = transports.find(path);
+    if(it != transports.end())
+    {
+        hid_close(it->second.first);
+        transports.erase(it);
+    }
+
+    if(path == active_path)
+    {
+        if(!transports.empty())
+        {
+            std::map<std::string, std::pair<hid_device*, unsigned short>>::iterator promote = transports.begin();
+            dev         = promote->second.first;
+            dev_argb    = promote->second.first;
+            location    = promote->first;
+            active_path = promote->first;
+            ApplyDeviceProfile(promote->second.second);
+        }
+        else
+        {
+            dev      = nullptr;
+            dev_argb = nullptr;
+            active_path.clear();
+        }
+    }
+
+    return(!transports.empty());
 }
 
 RazerController::~RazerController()
@@ -204,7 +286,19 @@ RazerController::~RazerController()
         keepalive_thread->join();
     }
 
-    hid_close(dev);
+    /*-----------------------------------------------------------------*\
+    | Close every transport handle. dev/dev_argb alias entries in the   |
+    | map, so close by the map to avoid a double close.                 |
+    \*-----------------------------------------------------------------*/
+    std::lock_guard<std::mutex> lock(transport_mutex);
+    for(std::map<std::string, std::pair<hid_device*, unsigned short>>::iterator it = transports.begin(); it != transports.end(); ++it)
+    {
+        hid_close(it->second.first);
+    }
+    transports.clear();
+    dev      = nullptr;
+    dev_argb = nullptr;
+
     delete guard_manager_ptr;
 }
 
@@ -1889,6 +1983,14 @@ void RazerController::razer_set_mode_wave(unsigned char direction)
 
 int RazerController::razer_usb_receive(razer_report* report)
 {
+    /*-----------------------------------------------------------------*\
+    | transport_mutex so a multilink swap can't free dev mid-call       |
+    \*-----------------------------------------------------------------*/
+    std::lock_guard<std::mutex> lock(transport_mutex);
+    if(dev == nullptr)
+    {
+        return -1;
+    }
     return hid_get_feature_report(dev, (unsigned char*)report, sizeof(*report));
 }
 
@@ -1896,12 +1998,25 @@ int RazerController::razer_usb_send(razer_report* report)
 {
     report->crc = razer_calculate_crc(report);
 
+    /*-----------------------------------------------------------------*\
+    | Lock order: cross-process DeviceGuard first, then transport_mutex |
+    \*-----------------------------------------------------------------*/
     DeviceGuardLock _ = guard_manager_ptr->AwaitExclusiveAccess();
+    std::lock_guard<std::mutex> lock(transport_mutex);
+    if(dev == nullptr)
+    {
+        return -1;
+    }
     return hid_send_feature_report(dev, (unsigned char*)report, sizeof(*report));
 }
 
 int RazerController::razer_usb_send_argb(razer_argb_report* report)
 {
     DeviceGuardLock _ = guard_manager_ptr->AwaitExclusiveAccess();
+    std::lock_guard<std::mutex> lock(transport_mutex);
+    if(dev_argb == nullptr)
+    {
+        return -1;
+    }
     return hid_send_feature_report(dev_argb, (unsigned char*)report, sizeof(*report));
 }
