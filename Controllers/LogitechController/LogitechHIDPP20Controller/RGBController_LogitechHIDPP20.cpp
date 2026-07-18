@@ -1198,6 +1198,17 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
 void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 {
+    /*---------------------------------------------------------*\
+    | Don't paint while the controller is rediscovering its     |
+    | map: has_perkey and the zone/effect data flap false, so   |
+    | a paint here claims into an empty per-key layer. The      |
+    | effect engine repaints next tick once discovery ends.     |
+    \*---------------------------------------------------------*/
+    if(controller->DiscoveryInProgress())
+    {
+        return;
+    }
+
     /*-------------------------------------------------------*\
     | Per-key Direct rides the sender thread: snapshot, hand  |
     | over, return — the effect engine owns colors[] and is   |

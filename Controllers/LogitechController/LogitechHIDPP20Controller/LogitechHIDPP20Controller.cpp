@@ -178,6 +178,9 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
 
     this->initialized                  = false;
     this->sw_control_claimed           = false;
+    this->last_fap_error_              = 0;
+    this->pipelining_claim_            = false;
+    this->discovery_in_progress_.store(false);
     this->sw_control_needs_upgrade_to_5 = false;
     this->prep_applied                 = false;
     this->frame_counter                = 0;
@@ -641,6 +644,12 @@ int LogitechHIDPP20Controller::SendAcked
                               "feat=0x%02X func=0x%02X",
                               LOG_TAG, policy.name, err_code, feat_idx, function);
 
+                    /*-----------------------------------------------------*\
+                    | Kept for the cache self-heal: 0x06/0x07 is a stale    |
+                    | restored index.                                       |
+                    \*-----------------------------------------------------*/
+                    last_fap_error_ = err_code;
+
                     if(hidpp20_error_out)
                     {
                         *hidpp20_error_out = err_code;
@@ -734,6 +743,31 @@ int LogitechHIDPP20Controller::SendAckedIntoFAP
     | buffer, then reconstructs a blankFAPmessage on success.   |
     \*---------------------------------------------------------*/
     response.init();
+
+    /*---------------------------------------------------------*\
+    | Pipelined claim: fire the write, record it, don't block.  |
+    | VerifyClaimPipeline reconciles and re-sends any miss;     |
+    | claim commands ignore their response.                     |
+    \*---------------------------------------------------------*/
+    if(pipelining_claim_)
+    {
+        int wr = SendMessage(feat_idx, function, send_data, send_len);
+
+        if(wr > 0 && claim_pipeline_.size() < 16)
+        {
+            HIDPP20PendingClaimCmd cmd;
+            cmd.feat = feat_idx;
+            cmd.func = function;
+            cmd.len  = (send_len > sizeof(cmd.data)) ? sizeof(cmd.data) : send_len;
+            if(send_data != nullptr && cmd.len > 0)
+            {
+                memcpy(cmd.data, send_data, cmd.len);
+            }
+            claim_pipeline_.push_back(cmd);
+        }
+
+        return wr;
+    }
 
     uint8_t recv[60] = {};
     int     result   = SendAcked(feat_idx, function,
@@ -3215,33 +3249,12 @@ void LogitechHIDPP20Controller::SetHostMode()
     }
     else if(caps.idx_onboard_profiles != 0)
     {
-        /*-------------------------------------------------------*\
-        | Observed vendor-app wire pattern on G502 X PLUS:        |
-        | unconditional SetOnboardMode(host) immediately          |
-        | followed by a GetOnboardMode verify read. The vendor    |
-        | app never reads first — it writes fn1 with 0x02 then    |
-        | re-queries fn2, ignoring the response value (no retry   |
-        | logic, no branching on it). The verify appears to be a  |
-        | state-settle / sync point rather than a check, but      |
-        | since we don't know its firmware-side effect, we mirror |
-        | it.                                                     |
-        |                                                         |
-        | An earlier revision of this function added a pre-Set    |
-        | GetOnboardMode guard to skip the write when already     |
-        | in host mode. That deviated from the observed wire      |
-        | behavior, so it has been removed.                       |
-        \*-------------------------------------------------------*/
         uint8_t         set_data[1] = { 0x02 };
         blankFAPmessage set_response;
         SendAckedIntoFAP(caps.idx_onboard_profiles, FN_8100_SET_ONBOARD_MODE,
                          set_data, 1, set_response);
 
-        blankFAPmessage verify_response;
-        SendAckedIntoFAP(caps.idx_onboard_profiles, FN_8100_GET_ONBOARD_MODE,
-                         nullptr, 0, verify_response);
-
-        LOG_DEBUG("%s OnboardProfiles set to host mode, verify=0x%02X",
-                  LOG_TAG, verify_response.data[0]);
+        LOG_DEBUG("%s OnboardProfiles set to host mode", LOG_TAG);
     }
 }
 
@@ -3328,10 +3341,19 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
     | No power-timer writes at claim: our StartSleep trigger    |
     | fires SetRgbPowerMode(3) explicitly when a fade is wanted.|
     \*---------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | Fire the whole claim back-to-back, no per-command ACK     |
+    | wait; VerifyClaimPipeline reconciles it.                  |
+    \*---------------------------------------------------------*/
+    claim_pipeline_.clear();
+    pipelining_claim_ = true;
+
     int claim_result = SetSWControl(3, 6);
 
     if(claim_result <= 0)
     {
+        pipelining_claim_ = false;
+        claim_pipeline_.clear();
         LOG_DEBUG("%s SW control claim failed (SetSWControl(3,6) result=%d)",
                   LOG_TAG, claim_result);
         return false;
@@ -3362,7 +3384,11 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
         SetHostMode();
     }
 
-    WritePowerConfig(idle_timeout_s, sleep_timeout_s);
+    /*---------------------------------------------------------*\
+    | Reconcile the batch's ACKs; blocking-retry any miss.      |
+    \*---------------------------------------------------------*/
+    pipelining_claim_ = false;
+    VerifyClaimPipeline();
 
     written_idle_s  = idle_timeout_s;
     written_sleep_s = sleep_timeout_s;
@@ -3375,6 +3401,68 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
               "(effect engine still autonomous until first per-key frame)",
               LOG_TAG);
     return true;
+}
+
+void LogitechHIDPP20Controller::VerifyClaimPipeline()
+{
+    /*---------------------------------------------------------*\
+    | Reconcile the pipelined claim's ACKs. Acks arrive         |
+    | interleaved across features, so match each echoed         |
+    | (feat, func, sw_id) to any outstanding pending, not in    |
+    | send order; re-send an unmatched one blocking.            |
+    \*---------------------------------------------------------*/
+    /*---------------------------------------------------------*\
+    | Match to any outstanding pending by (feat, func, sw_id),  |
+    | not in send order: acks arrive interleaved across         |
+    | features. Unmatched -> re-send blocking.                  |
+    \*---------------------------------------------------------*/
+    std::vector<bool> acked(claim_pipeline_.size(), false);
+    size_t            need     = claim_pipeline_.size();
+    size_t            got      = 0;
+    size_t            max_read = claim_pipeline_.size() + 4;   /* slack for stray frames */
+
+    for(size_t r = 0; r < max_read && got < need; r++)
+    {
+        uint8_t rfeat     = 0;
+        uint8_t rfunc     = 0;
+        uint8_t rdata[60] = {};
+        int     rd        = ReadMessage(&rfeat, &rfunc, rdata, sizeof(rdata), 60);
+
+        if(rd <= 0)
+        {
+            break;   /* no more responses within the window */
+        }
+        if((rfunc & 0x0F) != HIDPP20_SW_ID)
+        {
+            continue;   /* not one of our acks */
+        }
+
+        for(size_t i = 0; i < claim_pipeline_.size(); i++)
+        {
+            if(!acked[i]
+               && rfeat == claim_pipeline_[i].feat
+               && (rfunc & 0xF0) == (claim_pipeline_[i].func & 0xF0))
+            {
+                acked[i] = true;
+                got++;
+                break;
+            }
+        }
+    }
+
+    for(size_t i = 0; i < claim_pipeline_.size(); i++)
+    {
+        if(!acked[i])
+        {
+            LOG_DEBUG("%s claim pipeline: re-sending feat=0x%02X func=0x%02X blocking",
+                      LOG_TAG, claim_pipeline_[i].feat, claim_pipeline_[i].func);
+            blankFAPmessage response;
+            SendAckedIntoFAP(claim_pipeline_[i].feat, claim_pipeline_[i].func,
+                             claim_pipeline_[i].data, claim_pipeline_[i].len, response);
+        }
+    }
+
+    claim_pipeline_.clear();
 }
 
 void LogitechHIDPP20Controller::UpgradeSwControlAfterFirstPaint()
@@ -5223,13 +5311,24 @@ void LogitechHIDPP20Controller::ReconnectDevice()
         }
     }
 
+    last_fap_error_ = 0;
     ReclaimSWControl("reconnect", true);
+    /*---------------------------------------------------------*\
+    | Catch a stale restored map whose reclaim raced the        |
+    | radio and didn't surface the mismatch.                    |
+    \*---------------------------------------------------------*/
+    HealStaleMapIfNeeded("reconnect (post-heal)");
 
     if(first_event && caps.has_power_mgmt)
     {
         ReadFirmwareTimers();
         ReadNvSleepRampConfig();
     }
+}
+
+bool LogitechHIDPP20Controller::DiscoveryInProgress() const
+{
+    return discovery_in_progress_.load();
 }
 
 void LogitechHIDPP20Controller::RediscoverFeatures()
@@ -5241,7 +5340,14 @@ void LogitechHIDPP20Controller::RediscoverFeatures()
     | at 0x09 wireless, elsewhere on USB); a stale map turns   |
     | every cached lookup into error 0x07. Caller owns state   |
     | outside the map (claim flag, counters, threads).         |
+    |                                                          |
+    | Fence the effect engine out during discovery:            |
+    | has_perkey and the zone/effect data flap false, so a     |
+    | paint/claim landing here would reach flags=5 with an     |
+    | empty per-key layer. DeviceUpdateLEDs gates on this.     |
     \*--------------------------------------------------------*/
+    discovery_in_progress_.store(true);
+
     caps.feature_map.clear();
     caps.feature_map_complete = false;
     caps.has_zone_effects      = false;
@@ -5313,6 +5419,100 @@ void LogitechHIDPP20Controller::RediscoverFeatures()
     }
     DiscoverPerKeyZones();
     DiscoverKeyboardLayout();
+
+    /*---------------------------------------------------------*\
+    | Discovery done: the map is whole, so let the effect       |
+    | engine paint again and cache this link for a switch-back. |
+    \*---------------------------------------------------------*/
+    discovery_in_progress_.store(false);
+    CacheCurrentLinkIndexMap();
+}
+
+/*---------------------------------------------------------*\
+| Per-link feature-index cache: indices are assigned per    |
+| transport, so a switch-back restores instead of           |
+| rediscovering.                                            |
+\*---------------------------------------------------------*/
+std::string LogitechHIDPP20Controller::CurrentLinkKey() const
+{
+    /*---------------------------------------------------------*\
+    | Key the current command link: rx#slot over the dongle,    |
+    | usb#idx direct. hidraw paths are reused by the kernel     |
+    | so aren't used. A slot collision across dongles is        |
+    | caught by the reclaim self-heal.                          |
+    \*---------------------------------------------------------*/
+    bool on_receiver = (!home_path.empty() && location == home_path);
+    return std::string(on_receiver ? "rx#" : "usb#") + std::to_string((int)device_index);
+}
+
+HIDPP20LinkIndexMap LogitechHIDPP20Controller::SnapshotLinkIndexMap() const
+{
+    /*---------------------------------------------------------*\
+    | Snapshot all of caps, not just indices: the effect-card   |
+    | template, zone clusters and per-key data are cleared      |
+    | and rediscovered per link too, so a partial-index         |
+    | restore would run prep with an empty template.            |
+    \*---------------------------------------------------------*/
+    HIDPP20LinkIndexMap m;
+    m.caps                = caps;
+    m.idx_unified_battery = idx_unified_battery;
+    m.valid               = true;
+    return m;
+}
+
+void LogitechHIDPP20Controller::RestoreLinkIndexMap(const HIDPP20LinkIndexMap& m)
+{
+    caps                = m.caps;
+    idx_unified_battery = m.idx_unified_battery;
+}
+
+void LogitechHIDPP20Controller::CacheCurrentLinkIndexMap()
+{
+    /*---------------------------------------------------------*\
+    | Skip an empty map and Centurion bridge sub-devices        |
+    | (their indices route through the bridge).                 |
+    \*---------------------------------------------------------*/
+    if(caps.idx_rgb_effects == 0 || transport.bridge_feat_idx != 0)
+    {
+        return;
+    }
+
+    /*---------------------------------------------------------*\
+    | Don't cache a partial discovery over a good entry: a      |
+    | flaky link can find RGB effects but read back an empty    |
+    | effect-card template.                                     |
+    \*---------------------------------------------------------*/
+    if(caps.has_effect_cards
+       && caps.effect_card_template[0] == 0
+       && caps.effect_card_template[1] == 0)
+    {
+        return;
+    }
+
+    link_index_cache_[CurrentLinkKey()] = SnapshotLinkIndexMap();
+}
+
+void LogitechHIDPP20Controller::HealStaleMapIfNeeded(const char* reclaim_reason)
+{
+    /*---------------------------------------------------------*\
+    | A reclaim hitting 0x06/0x07 means the loaded map is       |
+    | wrong (re-paired slot). Drop the entry, rediscover,       |
+    | reclaim once. No re-check, so it can't loop. A            |
+    | no-response failure leaves last_fap_error_ 0, so this     |
+    | only fires on a real index mismatch.                      |
+    \*---------------------------------------------------------*/
+    if(last_fap_error_ != 0x06 && last_fap_error_ != 0x07)
+    {
+        return;
+    }
+
+    LOG_WARNING("%s Feature map for %s rejected (err 0x%02X) — rediscovering",
+                LOG_TAG, CurrentLinkKey().c_str(), last_fap_error_);
+
+    link_index_cache_.erase(CurrentLinkKey());
+    RediscoverFeatures();
+    last_fap_error_ = 0;
+    ReclaimSWControl(reclaim_reason, false);
 }
 
 /*---------------------------------------------------------*\
@@ -5410,11 +5610,37 @@ void LogitechHIDPP20Controller::UseTransport
     reader_thread  = new std::thread(&LogitechHIDPP20Controller::ReaderThreadFunc, this);
 
     /*---------------------------------------------------------*\
-    | Feature indices are per-link. Must run after the reader is|
-    | back (discovery reads through its queue) and before the   |
-    | reapply, so the SW-control claim sees correct indices.    |
+    | If this link is already mapped, restore it and skip       |
+    | discovery: the map is whole at once, so has_perkey        |
+    | can't flap and the claim keeps the right branch.          |
     \*---------------------------------------------------------*/
-    RediscoverFeatures();
+    std::string link_key = CurrentLinkKey();
+    bool        restored = false;
+
+    if(transport.bridge_feat_idx == 0)
+    {
+        std::map<std::string, HIDPP20LinkIndexMap>::iterator it =
+            link_index_cache_.find(link_key);
+        if(it != link_index_cache_.end() && it->second.valid)
+        {
+            RestoreLinkIndexMap(it->second);
+            restored = true;
+            LOG_INFO("%s Restored cached feature map for %s — skipping rediscovery",
+                     LOG_TAG, link_key.c_str());
+        }
+    }
+
+    if(!restored)
+    {
+        RediscoverFeatures();
+    }
+
+    /*---------------------------------------------------------*\
+    | Stop settling before the reclaim: the new link's map is   |
+    | ready, so the reclaim's own paint may land instead of     |
+    | being parked, keeping flags=6 to one frame.               |
+    \*---------------------------------------------------------*/
+    transport_settling.store(false);
 
     /*---------------------------------------------------------*\
     | The device is on a new link and back on its onboard       |
@@ -5425,14 +5651,34 @@ void LogitechHIDPP20Controller::UseTransport
     | don't double-flash the firmware's onboard colors.         |
     | ReapplyActiveMode still runs the full push and prep.      |
     \*---------------------------------------------------------*/
+    last_fap_error_ = 0;
     ReclaimSWControl("link change", false);
+    HealStaleMapIfNeeded("link change (post-heal)");
 
     if(caps.has_power_mgmt)
     {
-        ReadFirmwareTimers();
-        ReadNvSleepRampConfig();
+        /*---------------------------------------------------------*\
+        | Firmware timers and NvConfig sleep ramp are               |
+        | device-constant; skip re-reading them on a restore.       |
+        | Power source can change on a plug, so those two run.      |
+        \*---------------------------------------------------------*/
+        if(!restored)
+        {
+            ReadFirmwareTimers();
+            ReadNvSleepRampConfig();
+        }
         QueryExternalPower();
         ApplyPowerSavingProfile();
+    }
+
+    /*---------------------------------------------------------*\
+    | If the reclaim took, drop a coincident reconnect nudge    |
+    | so it doesn't re-enter flags=6. If it didn't take         |
+    | (radio down), keep it so ReconnectDevice reclaims.        |
+    \*---------------------------------------------------------*/
+    if(sw_control_claimed)
+    {
+        pending_connection.store(0);
     }
 }
 
@@ -5728,6 +5974,13 @@ void LogitechHIDPP20Controller::StartPowerManager()
     {
         return;
     }
+
+    /*----------------------------------------------------------*\
+    | Cache the boot link's index map (initial discovery ran via |
+    | Initialize, not RediscoverFeatures) so the first switch    |
+    | away and back restores instead of rediscovering.           |
+    \*----------------------------------------------------------*/
+    CacheCurrentLinkIndexMap();
 
     ReadFirmwareTimers();
     ReadNvSleepRampConfig();
