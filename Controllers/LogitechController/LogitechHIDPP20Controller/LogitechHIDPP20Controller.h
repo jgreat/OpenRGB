@@ -179,6 +179,18 @@ static constexpr HIDPP20DeviceQuirkEntry HIDPP20_DEVICE_QUIRK_TABLE[] =
     { 0x408E, 0xC343, HIDPP20_QUIRK_KEEP_ONBOARD_MODE },  // G915 TKL
 };
 
+/*---------------------------------------------------------*\
+| One write fired during a pipelined claim, kept so its     |
+| ack can be reconciled and the write re-sent if dropped.   |
+\*---------------------------------------------------------*/
+struct HIDPP20PendingClaimCmd
+{
+    uint8_t     feat;
+    uint8_t     func;
+    uint8_t     data[20];
+    size_t      len;
+};
+
 /*-----------------------------------------------------*\
 | Device capabilities discovered via feature probing    |
 \*-----------------------------------------------------*/
@@ -269,6 +281,19 @@ struct HIDPP20DeviceCapabilities
     bool                            is_headset_rgb_hostmode;        /* 0x0620 path selected */
     bool                            has_numpad;
     uint8_t                         keyboard_layout_code;
+};
+
+/*---------------------------------------------------------*\
+| Full snapshot of one link's discovered caps. Feature      |
+| indices are per transport, and the effect-card template   |
+| and zone/per-key data are cleared per link too, so we     |
+| cache all of caps to restore a link without rediscovery.  |
+\*---------------------------------------------------------*/
+struct HIDPP20LinkIndexMap
+{
+    HIDPP20DeviceCapabilities   caps;
+    uint8_t                     idx_unified_battery = 0;   /* lives outside caps; also per-link */
+    bool                        valid               = false;
 };
 
 /*------------------------------------------------------*\
@@ -544,6 +569,14 @@ public:
     void SubmitPerKeyFrame(const std::vector<RGBColor>& frame);
     bool HasPerKeyFrameSender() const;
 
+    /*---------------------------------------------------------*\
+    | True while RediscoverFeatures rebuilds the map. The       |
+    | effect engine must not paint/claim during it: has_perkey  |
+    | and zone/effect data flap false, so a claim here reaches  |
+    | flags=5 with an empty per-key layer.                      |
+    \*---------------------------------------------------------*/
+    bool DiscoveryInProgress() const;
+
     /*-----------------------------------------------------*\
     | Per-key lighting (0x8081). Writes pipeline within a   |
     | frame; PerKeyFrameEnd attributes ACKs by payload echo |
@@ -762,8 +795,26 @@ private:
 
     bool                        wireless;
     std::shared_ptr<std::mutex> mutex;
+    std::atomic<bool>           discovery_in_progress_; /* RediscoverFeatures is rebuilding caps */
     HIDPP20DeviceCapabilities     caps;
     HIDPP20Transport              transport;
+
+    /*---------------------------------------------------------*\
+    | Per-link feature cache (this controller is one device),   |
+    | keyed by command link. last_fap_error_ is the last        |
+    | HID++ error, for the restore self-heal (0x06/0x07).       |
+    \*---------------------------------------------------------*/
+    std::map<std::string, HIDPP20LinkIndexMap> link_index_cache_;
+    uint8_t                     last_fap_error_;
+
+    /*---------------------------------------------------------*\
+    | While pipelining_claim_ is set, SendAckedIntoFAP fires    |
+    | the write and records it here instead of blocking;        |
+    | VerifyClaimPipeline reconciles the batch afterward.       |
+    \*---------------------------------------------------------*/
+    bool                                pipelining_claim_;
+    std::vector<HIDPP20PendingClaimCmd> claim_pipeline_;
+
     bool                        initialized;
     bool                        sw_control_claimed;
     bool                        sw_control_needs_upgrade_to_5;
@@ -918,6 +969,16 @@ private:
     \*-----------------------------------------------------*/
     bool            ReclaimSWControl(const char* reason, bool force);
     void            RediscoverFeatures();
+
+    /*----------------------------------------------------*\
+    | Per-link feature-index cache helpers                 |
+    \*----------------------------------------------------*/
+    std::string        CurrentLinkKey() const;          /* usb#idx or rx#slot for the current command link */
+    HIDPP20LinkIndexMap SnapshotLinkIndexMap() const;   /* pull the link-dependent indices out of caps */
+    void               RestoreLinkIndexMap(const HIDPP20LinkIndexMap& m); /* push them back */
+    void               CacheCurrentLinkIndexMap();       /* snapshot the current link if discovery is complete */
+    void               HealStaleMapIfNeeded(const char* reclaim_reason); /* rediscover if a reclaim hit 0x06/0x07 */
+    void               VerifyClaimPipeline(); /* reconcile a pipelined claim's ACKs, blocking-retry any miss */
 
     /*----------------------------------------------------*\
     | Platform-specific. Returns the friendly name for a   |
