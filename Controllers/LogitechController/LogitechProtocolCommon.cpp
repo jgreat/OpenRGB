@@ -225,7 +225,7 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
 
 /*----------------------------------------------------------*\
 | Receiver-stored serial for a paired slot: GET_LONG_REGISTER|
-| 0xB5 sub 0x30+N-1 (extended pairing info), bytes 1..4: the |
+| 0xB5 sub 0x30+N-1 (extended pairing info), bytes 1..4, the |
 | same value the device reports as its HID++ 2.0 unit id.    |
 | Answered from the receiver's own registers, so it works    |
 | while the device is asleep, off, or away on its cable: a   |
@@ -279,7 +279,7 @@ std::string getWirelessDeviceSerial(usages device_usages, uint8_t device_index)
 
         /*----------------------------------------------------------------*\
         | An all-zero serial is the receiver saying it has none. Useless as|
-        | an identity: callers must not treat it as one.                   |
+        | an identity, callers must not treat it as one.                   |
         \*----------------------------------------------------------------*/
         if(serial_str == "00000000")
         {
