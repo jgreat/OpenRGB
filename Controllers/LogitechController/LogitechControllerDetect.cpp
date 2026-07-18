@@ -428,10 +428,20 @@ DetectedControllers DetectLogitechKeyboardG915Receiver2(hid_device_info* info, c
         if(ok)
         {
             /*-------------------------------------------------*\
-            | Route based on probed name. Check for TKL before  |
-            | full G915 since both contain "G915".              |
+            | Route based on probed name. G915 X first, then    |
+            | TKL before full G915 (all contain "G915").        |
             \*-------------------------------------------------*/
-            if(probed_name.find("G915 TKL") != std::string::npos)
+            if(probed_name.find("G915 X") != std::string::npos)
+            {
+                /*---------------------------------------------*\
+                | G915 X family: the unified HID++ 2.0          |
+                | controller handles it. Skip so the C547       |
+                | linked detector claims it.                    |
+                \*---------------------------------------------*/
+                LOG_DEBUG("[LogitechControllerDetect] 0xC547 G915 X -> unified controller, skipping legacy");
+                hid_close(dev);
+            }
+            else if(probed_name.find("G915 TKL") != std::string::npos)
             {
                 LogitechG915Controller*     controller     = new LogitechG915Controller(dev, false, name);
                 RGBController_LogitechG915* rgb_controller = new RGBController_LogitechG915(controller, true);
