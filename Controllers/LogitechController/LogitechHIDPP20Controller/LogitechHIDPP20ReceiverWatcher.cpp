@@ -16,7 +16,7 @@
 
 /*---------------------------------------------------------*\
 | Give up on the node after this many consecutive read      |
-| errors — the receiver was unplugged.                      |
+| errors; the receiver was unplugged.                       |
 \*---------------------------------------------------------*/
 static const int WATCHER_READ_ERROR_LIMIT = 10;
 
@@ -194,7 +194,7 @@ void LogitechHIDPP20ReceiverWatcher::OnConnection(uint8_t index, int direction)
 
 /*---------------------------------------------------------*\
 | Sole reader of the watcher's handle. NEVER sends, never   |
-| builds — decode, flag, continue. Realizing happens on the |
+| builds: decode, flag, continue. Realizing happens on the  |
 | worker so a slow build cannot back the wire up.           |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc()
@@ -270,7 +270,7 @@ void LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc()
         | HID++ 1.0 connection notifications from the receiver: |
         | 0x41 device connection (flags bit 0x40 = paired but   |
         | not linked), 0x40 device disconnection. Disconnects   |
-        | are logged only — built controllers find out on their |
+        | are logged only, built controllers find out on their  |
         | own and booked slots have nothing to tear down.       |
         \*-----------------------------------------------------*/
         if(buf[0] != LOGITECH_SHORT_MESSAGE && buf[0] != LOGITECH_LONG_MESSAGE)

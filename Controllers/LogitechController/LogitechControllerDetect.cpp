@@ -854,7 +854,7 @@ static const std::set<uint16_t> hidpp20_legacy_wireless_pids =
 
 /*---------------------------------------------------------*\
 | A paired slot on a receiver, keyed by the serial the      |
-| receiver stores for it — the same string the device       |
+| receiver stores for it: the same string the device        |
 | reports as its unit id, so cable and receiver sightings   |
 | land on one identity without either being awake. Slots    |
 | share the receiver's node and the mutex serializing it.   |
@@ -876,7 +876,7 @@ static bool                                                     hidpp20_hook_reg
 
 /*---------------------------------------------------------*\
 | One persistent watcher per receiver node. Watchers        |
-| outlive detection passes — they are what hears a device   |
+| outlive detection passes; they are what hears a device    |
 | wake between them. A watcher that lost its node is        |
 | held for destruction on the detection thread:             |
 | destroying one joins its threads, and its own worker      |
@@ -1037,7 +1037,7 @@ static std::shared_ptr<std::mutex> HIDPP20NodeMutex(const std::string& node_path
 | Is the node in hand this device's receiver slot?                                                  |
 |                                                                                                   |
 | Keyed on the node as well as the device, because a device reachable over its receiver AND over its|
-| cable answers to the same id on both. Ask only whether THIS node is the slot — otherwise the cable|
+| cable answers to the same id on both. Ask only whether THIS node is the slot, otherwise the cable |
 | gets mistaken for the receiver it is also paired to, and the link we were handed is never taken.  |
 \*-------------------------------------------------------------------------------------------------*/
 static bool HIDPP20LookupSlot(const std::string& device_id, const std::string& node_path, HIDPP20Slot& slot_out)
@@ -1061,7 +1061,7 @@ static bool HIDPP20LookupSlot(const std::string& device_id, const std::string& n
 | answers for itself (unit id). A receiver answers for      |
 | everything paired to it out of its own registers, so a    |
 | device that is asleep or away on its cable is still       |
-| known — under the same identity it has everywhere else.   |
+| known: under the same identity it has everywhere else.    |
 \*---------------------------------------------------------*/
 static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
 {
@@ -1091,7 +1091,7 @@ static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
 
     /*-----------------------------------------------------*\
     | Is the node itself a device? The probe controller is a|
-    | stack object that is never Initialize()d — it changes |
+    | stack object that is never Initialize()d; it changes  |
     | nothing on the device, so it is safe against hardware |
     | another controller is driving.                        |
     \*-----------------------------------------------------*/
@@ -1119,7 +1119,7 @@ static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
 
     /*-----------------------------------------------------*\
     | Not a device. On the standard transport that is the   |
-    | receiver signature — ask it who is paired to it.      |
+    | receiver signature: ask it who is paired to it.       |
     \*-----------------------------------------------------*/
     if(info->usage_page != 0xFF00)
     {
@@ -1176,7 +1176,7 @@ static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
             /*---------------------------------------------*\
             | Some receivers store no serial. The slot is   |
             | still a device, it just cannot be recognized  |
-            | as the same one over another link — name it   |
+            | as the same one over another link, name it    |
             | after where it lives.                         |
             \*---------------------------------------------*/
             if(serial.empty())
@@ -1226,8 +1226,8 @@ static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
 /*------------------------------------------------------------------------------------------------*\
 | Create: build the controller for a device we have not seen before.                               |
 |                                                                                                  |
-| Returning nothing means "it is there, we just cannot reach it yet" — asleep, switched off, paired|
-| to another host — and DetectionManager keeps trying. A device that answers but has no lighting is|
+| Returning nothing means "it is there, we just cannot reach it yet": asleep, switched off, paired |
+| to another host: and DetectionManager keeps trying. A device that answers but has no lighting is |
 | a different thing, and says so, or it would be probed for ever.                                  |
 \*------------------------------------------------------------------------------------------------*/
 static DetectedControllers HIDPP20Create(hid_device_info* info, const std::string& device_id)
@@ -1260,7 +1260,7 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
     {
         /*-------------------------------------------------*\
         | The receiver says it is paired here; it just is   |
-        | not answering. Leave it on the books — the node   |
+        | not answering. Leave it on the books, the node    |
         | watcher hears the 0x41 when it wakes and asks     |
         | DetectionManager to build it.                     |
         \*-------------------------------------------------*/
@@ -1303,7 +1303,7 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
         else if(behind_receiver || controller->HasBridge())
         {
             /*---------------------------------------------*\
-            | No power management and no WirelessStatus —   |
+            | No power management and no WirelessStatus;    |
             | threads anyway, so the node watcher's nudge   |
             | has a power thread to land on.                |
             \*---------------------------------------------*/
@@ -1372,7 +1372,7 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
 /*----------------------------------------------------------------------------------------------*\
 | Attach: a further link to a device we already hold.                                            |
 |                                                                                                |
-| The controller decides what the link is worth — a receiver slot becomes the link it listens on,|
+| The controller decides what the link is worth, a receiver slot becomes the link it listens on, |
 | whatever order the nodes turned up in, and the cable takes over the painting.                  |
 \*----------------------------------------------------------------------------------------------*/
 static bool HIDPP20Attach(RGBController* owner, hid_device_info* info, const std::string& device_id)
@@ -1447,12 +1447,12 @@ static HIDLinkedDeviceCallbacks HIDPP20LinkedCallbacks()
 }
 
 /*----------------------------------------------------------------------------------*\
-| Unified HID++ 2.0 — generic detection. These run only for                          |
+| Unified HID++ 2.0: generic detection. These run only for                           |
 | devices with no enabled VID/PID-specific detector, so                              |
 | every unclaimed Logitech device falls through. They cover                          |
 | the known HID++ transports: standard (0xFF00 usage 2),                             |
 | the 0xFF43 keyboard transport, Centurion (0xFFA0).                                 |
-| Receivers are recognized at runtime — the device probe                             |
+| Receivers are recognized at runtime, the device probe                              |
 | fails and the pairing table answers instead.                                       |
 |                                                                                    |
 | udev metadata for the rules generator (generic                                     |
@@ -1488,7 +1488,7 @@ REGISTER_HID_DETECTOR_IPU("Logitech G915TKL Wireless RGB Mechanical Gaming Keybo
 REGISTER_HID_DETECTOR_IPU("Logitech G915TKL Wireless RGB Mechanical Gaming Keyboard (Wired)",   DetectLogitechKeyboardG915Wired, LOGITECH_VID, LOGITECH_G915TKL_WIRED_PID,      2, 0xFF00, 2);
 /*-----------------------------------------------------------------------------------------------------------------------------------------------*\
 | C547 carve-out: the legacy G915 Receiver 2 registration above makes C547 a VID/PID-specific match, which suppresses the generic HID++ 2.0       |
-| detector for every C547 node — including receivers with non-G915 devices paired. This specific entry runs after the G915 detector (registration |
+| detector for every C547 node: including receivers with non-G915 devices paired. This specific entry runs after the G915 detector (registration  |
 | order); when that returns nothing, the unified pairing-table enumeration takes the receiver. Literal PID: the macro token-pastes the object name|
 | and LOGITECH_G915_RECEIVER_2_PID is already used above.                                                                                         |
 \*-----------------------------------------------------------------------------------------------------------------------------------------------*/

@@ -5,7 +5,7 @@
 |   HID++ 2.0 devices. Two profiles (on_battery, plugged_in)|
 |   selected at runtime based on the device's external-     |
 |   power flag. `configured == false` means the JSON key    |
-|   is absent entirely — the controller defers to firmware. |
+|   is absent entirely, the controller defers to firmware.  |
 |   Qt-free so the controller can consume it directly.      |
 |                                                           |
 |   This file is part of the OpenRGB project                |
