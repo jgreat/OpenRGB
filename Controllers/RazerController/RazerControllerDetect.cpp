@@ -66,8 +66,8 @@ DetectedControllers DetectRazerControllers(hid_device_info* info, const std::str
 | Family table. Each row is one physical mouse and its      |
 | transport PIDs (0 = that transport absent/unknown).       |
 |                                                           |
-| FIXME(hardware): the PID grouping — that these PIDs are   |
-| the SAME physical mouse on its transports — and the BT    |
+| FIXME(hardware): the PID grouping (that these PIDs are    |
+| the SAME physical mouse on its transports) and the BT     |
 | VID are best-effort from OpenRazer/the device table and   |
 | are the edit point to confirm against real hardware.      |
 \*---------------------------------------------------------*/
@@ -175,7 +175,7 @@ static std::vector<std::string> RazerWirelessEnumerate(hid_device_info* info)
         }
         /*-------------------------------------------------*\
         | Blank serial: asleep/unreadable on this node.     |
-        | Return nothing (never a path-based id — it would  |
+        | Return nothing (never a path-based id; it would   |
         | break cross-transport dedup). See the wake FIXME. |
         \*-------------------------------------------------*/
     }
