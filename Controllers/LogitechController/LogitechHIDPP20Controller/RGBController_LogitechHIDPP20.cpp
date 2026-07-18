@@ -254,7 +254,7 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
     | but-unstuffed positions instead of unknowns.          |
     \*-----------------------------------------------------*/
     { KEY_EN_POWER,           99  },
-    { "Keypad =",             100 },
+    { KEY_EN_NUMPAD_EQUAL,    100 },
     { KEY_EN_F13,             101 },
     { KEY_EN_F14,             102 },
     { KEY_EN_F15,             103 },
