@@ -239,7 +239,7 @@ struct HIDPP20DeviceCapabilities
     std::string     unit_id;            // stable hardware ID (from FirmwareInfo fn0)
     uint16_t        pid_wireless;       // wireless virtual PID (from FirmwareInfo fn0)
     uint16_t        pid_wired;          // wired USB PID (from FirmwareInfo fn0)
-    uint16_t        pid_third;          // third modelId slot: a USB-only device's PID lands here
+    uint16_t        pid_third;          // third modelId slot, a USB-only device's PID lands here
     uint32_t        quirks;             // resolved from HIDPP20_DEVICE_QUIRK_TABLE after PID discovery
 
     /*-----------------------------------------------------*\
@@ -598,7 +598,7 @@ public:
 
     /*-----------------------------------------------------*\
     | The name the device answers with, or "" when it       |
-    | has none we can trust: a placeholder, or bytes        |
+    | has none we can trust, a placeholder, or bytes        |
     | that don't read as a name. Callers persist this,      |
     | so a guess is worse than nothing. Run after           |
     | ProbeIdentity, on the same probe object.              |
@@ -958,7 +958,7 @@ private:
     | Feature 0x8080 very-long (0x12) frame transport.      |
     | Writes a 64-byte report to dev_perkey_vl; the ACK     |
     | lands on dev and is drained by the reader thread.     |
-    | Fire-and-forget: do NOT route through SendStandard    |
+    | Fire-and-forget, do NOT route through SendStandard    |
     | (which caps at the 0x11 long report).                 |
     \*-----------------------------------------------------*/
     int             SendVeryLongFrame(uint8_t feat_idx, uint8_t function,

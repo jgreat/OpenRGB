@@ -311,7 +311,7 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
 | Named extras: real positions on G-boards that no KLM      |
 | layout places (media strip, G-keys, logo). Zone-keyed, but|
 | the numbering is board-specific, the PRO X RAPID          |
-| renumbered brightness/play/next to 150/152/154: so the    |
+| renumbered brightness/play/next to 150/152/154, so the    |
 | same label may sit at a different id on another board.    |
 \*---------------------------------------------------------*/
 static const std::map<uint16_t, std::string> hidpp20_extras_names =
@@ -1813,7 +1813,7 @@ void RGBController_LogitechHIDPP20::SetupZones()
             const KbZonePolicy* zone_policy = FindKbZonePolicy(caps.pid_wired, caps.pid_wireless);
 
             /*-------------------------------------------------------*\
-            | Plugin override: surface every suppressed zone: for     |
+            | Plugin override: surface every suppressed zone, for     |
             | boards that stuff a position no layout places (F13,     |
             | Keypad =) and for auditing policy entries. Reserved ids |
             | stay hidden: 0xFF is the all-keys broadcast, not an LED.|
@@ -2088,7 +2088,7 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
 
     /*--------------------------------------------------------*\
     | Known model: use the ported per-model layout (legacy     |
-    | matrix + names + keyType/keyId): supplies geometry the   |
+    | matrix + names + keyType/keyId), supplies geometry the   |
     | device cannot report plus the wire addressing, so per-key|
     | works even without fn2 reads. Unknown 0x8080 devices fall|
     | through to the enumeration-driven build below.           |
@@ -2414,7 +2414,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         /*---------------------------------------------------*\
         | Group painted LEDs by keyType, preserving keyType   |
         | order of first appearance. Skip unaddressable LEDs  |
-        | (keyType 0 + keyId 0: present in the matrix but not |
+        | (keyType 0 + keyId 0, present in the matrix but not |
         | enumerated on the device).                          |
         \*---------------------------------------------------*/
         std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>> by_type;
@@ -2949,7 +2949,7 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
                 \*------------------------------------------*/
                 if(++zone_miss_counts[zid] >= 5 && dead_zones.insert(zid).second)
                 {
-                    LOG_INFO("[LogitechHID++2.0 %s] zone %u never acknowledges: muted "
+                    LOG_INFO("[LogitechHID++2.0 %s] zone %u never acknowledges, muted "
                              "(the firmware refuses this position)",
                              name.c_str(), (unsigned)zid);
                 }
@@ -3286,7 +3286,7 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
         /*------------------------------------------------------*\
         | Per-LED modes carry their colors in the LED buffer,    |
-        | not the mode color list: the UI paints leds/colors.    |
+        | not the mode color list, the UI paints leds/colors.    |
         \*------------------------------------------------------*/
         if(current.color_mode == MODE_COLORS_PER_LED && i < colors.size())
         {

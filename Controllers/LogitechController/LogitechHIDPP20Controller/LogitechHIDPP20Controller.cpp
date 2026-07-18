@@ -3010,12 +3010,12 @@ size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
 | Feature 0x8080 (Per Key Lighting) discovery. Separate from|
 | 0x8081: keys are (keyType u16 BE, keyId u8 = USB HID      |
 | usage); SetKeyColors rides the 0x12 very-long report.     |
-| Nothing lists the keyTypes: fn0 GetInfo returns only a    |
-| count and a typeFlags word: so sweep candidates (low byte |
+| Nothing lists the keyTypes, fn0 GetInfo returns only a    |
+| count and a typeFlags word, so sweep candidates (low byte |
 | 0x00..0xFF plus the u16 high-bit values) and confirm each |
 | the way the official app does: fn2 GetKeyColors returning |
 | >= 1 real keyId. fn1 GetKeyTypeInfo is advisory, never a  |
-| gate: V1 firmware (G810) errors on fn1 yet drives per-key |
+| gate, V1 firmware (G810) errors on fn1 yet drives per-key |
 | fine. typeFlags is a completeness oracle only and must not|
 | restrict the sweep (the C32B mask would drop the G910's   |
 | media keyType). Read-only: fn0/fn1/fn2, all on dev.       |
@@ -3030,7 +3030,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
     caps.perkey_8080_types.clear();
 
     /*-----------------------------------------------------*\
-    | Discovery via IRoot: any version, no hardcoded index  |
+    | Discovery via IRoot, any version, no hardcoded index  |
     | fallback. If the device doesn't advertise 0x8080 the  |
     | path simply doesn't engage.                           |
     \*-----------------------------------------------------*/
@@ -3111,7 +3111,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
         /*-------------------------------------------------*\
         | fn2 GetKeyColors is the confirmation: a keyType   |
         | is real on this device iff it returns >= 1 keyId  |
-        | != 0: how the official app walks its keyType      |
+        | != 0, how the official app walks its keyType      |
         | list, and it needs no fn1 echo.                   |
         \*-------------------------------------------------*/
         std::vector<uint8_t> key_ids;
@@ -3197,7 +3197,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
               LOG_TAG, caps.perkey_8080_types.size(),
               caps.has_perkey_8080 ? "yes" : "no",
               (dev_perkey_vl == nullptr)
-                ? " (NOTE: no 0x12 very-long handle: read-only, cannot paint)" : "");
+                ? " (NOTE: no 0x12 very-long handle, read-only, cannot paint)" : "");
 }
 
 void LogitechHIDPP20Controller::DiscoverKeyboardLayout()

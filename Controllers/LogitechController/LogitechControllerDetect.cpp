@@ -874,7 +874,7 @@ static bool HIDPP20SlotOwnedByLegacy(uint16_t dev_pid, std::string& detector_nam
 
 /*---------------------------------------------------------*\
 | A paired slot on a receiver, keyed by the serial the      |
-| receiver stores for it: the same string the device        |
+| receiver stores for it, the same string the device        |
 | reports as its unit id, so cable and receiver sightings   |
 | land on one identity without either being awake. Slots    |
 | share the receiver's node and the mutex serializing it.   |
@@ -1568,7 +1568,7 @@ static HIDLinkedDeviceCallbacks HIDPP20LinkedCallbacks()
 |  any interface, 0xFFA0 usage 1    Centurion (G522, PRO X 2)                                                                           |
 |                                                                                                                                       |
 | Not covered, deliberately: the G600 (page 0xFF80) and the X56 (own VID) are not HID++ 2.0. A matching non-HID++ node costs one failed |
-| probe: ProbeIdentity changes nothing on the device. Receivers are recognized at runtime: the device probe fails and the pairing table |
+| probe, ProbeIdentity changes nothing on the device. Receivers are recognized at runtime: the device probe fails and the pairing table |
 | answers; paired slots follow the same enabled/disabled rule (hidpp20_legacy_wireless_pids).                                           |
 |                                                                                                                                       |
 | udev metadata for the rules generator (VID/PID-generic registrations carry no ids of their own):                                      |

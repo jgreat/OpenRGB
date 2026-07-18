@@ -121,7 +121,7 @@ private:
     | Zones the firmware refuses: surfaced unknowns may never |
     | ACK, and left in the delta they re-send every frame and |
     | hold the buffer-complete gate open. Too many consecutive|
-    | misses mutes the zone: kept in the UI, dropped from the |
+    | misses mutes the zone, kept in the UI, dropped from the |
     | wire and the gate. Reset on reinit.                     |
     \*-------------------------------------------------------*/
     std::map<uint16_t, uint8_t> zone_miss_counts;
