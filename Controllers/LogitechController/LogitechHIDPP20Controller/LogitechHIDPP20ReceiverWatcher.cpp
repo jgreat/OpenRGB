@@ -194,7 +194,7 @@ void LogitechHIDPP20ReceiverWatcher::OnConnection(uint8_t index, int direction)
 
 /*---------------------------------------------------------*\
 | Sole reader of the watcher's handle. NEVER sends, never   |
-| builds: decode, flag, continue. Realizing happens on the  |
+| builds, decode, flag, continue. Realizing happens on the  |
 | worker so a slow build cannot back the wire up.           |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc()

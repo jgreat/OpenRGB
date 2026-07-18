@@ -149,7 +149,7 @@ struct HIDPP20ZoneCluster
 
 
 /*-----------------------------------------------------*\
-| Per-model device quirks: behavioral differences that  |
+| Per-model device quirks, behavioral differences that  |
 | can't be detected via feature probing.                |
 \*-----------------------------------------------------*/
 enum HIDPP20DeviceQuirks : uint32_t
@@ -253,15 +253,15 @@ struct HIDPP20DeviceCapabilities
     | GetEffectSpecificInfo). Populated by                |
     | DiscoverEffectCards at feature-discovery time.      |
     |                                                     |
-    | has_effect_cards: probe returned a valid response   |
+    | has_effect_cards, probe returned a valid response   |
     |   for firmware card 0 page 1 (no InvalidArgument).  |
-    | effect_card_template[0..1]: device-wide constant    |
+    | effect_card_template[0..1], device-wide constant    |
     |   bytes read from that response at data[10..11].    |
     |   Echoed back into prep1 of DoObservedPerKeyPrep    |
     |   at SetEffectByIndex params[6..7].                 |
     |                                                     |
     | Gate for the observed per-key prep is now           |
-    | has_effect_cards: replaces the earlier              |
+    | has_effect_cards, replaces the earlier              |
     | "effects.size() < 5" heuristic, which was a proxy   |
     | that correlated with "has cards" on the devices we  |
     | happened to know but had no principled meaning.     |
@@ -297,7 +297,7 @@ struct HIDPP20LinkIndexMap
 };
 
 /*------------------------------------------------------*\
-| Transport type: determines wire framing                |
+| Transport type, determines wire framing                |
 \*------------------------------------------------------*/
 enum HIDPP20TransportType
 {
@@ -307,7 +307,7 @@ enum HIDPP20TransportType
 };
 
 /*------------------------------------------------------*\
-| Transport layer: abstracts wire format differences     |
+| Transport layer, abstracts wire format differences     |
 |                                                        |
 | Standard HID++ and Centurion both carry the same       |
 | feature/function/data payload, but with different      |
@@ -425,7 +425,7 @@ static constexpr uint16_t HIDPP20_RECLAIM_BACKOFF_MS[] =
 | ready; the wait is the frame cadence, and coalescing      |
 | means the next frame sent is the newest one.              |
 | NEAR: after a predicted sleep any BUSY means ready is     |
-| imminent: poll tight.                                     |
+| imminent, poll tight.                                     |
 | Probe: every PROBE_INTERVAL frames sleep PROBE_STEP_MS    |
 | short to test whether the device got faster; a clean      |
 | accept adopts the shorter window.                         |
@@ -580,7 +580,7 @@ public:
     /*-----------------------------------------------------*\
     | Per-key lighting (0x8081). Writes pipeline within a   |
     | frame; PerKeyFrameEnd attributes ACKs by payload echo |
-    | and reports exactly which zones committed: misses     |
+    | and reports exactly which zones committed, misses     |
     | ride the next frame's delta.                          |
     \*-----------------------------------------------------*/
     void              SetPerKeyColors(const std::vector<std::pair<uint16_t, RGBColor>>& zone_colors);
@@ -675,7 +675,7 @@ public:
     | wire capture on a G502 X PLUS.                     |
     | Used in place of the Static-pass-through prep when |
     | the device's RGBEffects enumeration matches the    |
-    | G502 shape: see DeviceUpdateLEDs for gating.       |
+    | G502 shape, see DeviceUpdateLEDs for gating.       |
     \*--------------------------------------------------*/
     void            DoObservedPerKeyPrep();
 
@@ -688,7 +688,7 @@ public:
     bool            HasBridge() const;
 
     /*--------------------------------------------------*\
-    | The receiver watcher's connection nudge: the same  |
+    | The receiver watcher's connection nudge, the same  |
     | flag the reader raises, so the power thread's      |
     | handling and guards apply. Safe from any thread.   |
     \*--------------------------------------------------*/
@@ -700,7 +700,7 @@ public:
     /*---------------------------------------------------------*\
     | One wire transaction at a time. Responses land in one     |
     | queue and SendAcked drains it, discarding unrecognized    |
-    | frames: only safe while nothing else has a transaction in |
+    | frames, only safe while nothing else has a transaction in |
     | flight. A per-key frame is a long transaction (prep,      |
     | writes, FrameEnd matching the ACKs back); the power thread|
     | sends on its own schedule and would otherwise eat the     |
@@ -841,7 +841,7 @@ private:
     |                                                     |
     | SendMessage/ReadMessage handle wire framing based   |
     | on transport.type. Upper layers pass feature index, |
-    | function ID, and payload: the transport layer       |
+    | function ID, and payload, the transport layer       |
     | wraps them in the correct report format.            |
     \*---------------------------------------------------*/
     int             SendMessage(uint8_t feat_idx, uint8_t function,
@@ -1112,7 +1112,7 @@ private:
     /*-----------------------------------------------------*\
     | Learned FrameEnd busy window, us per zone: the        |
     | commit's not-ready time scales with update size, so   |
-    | predict it: sleep the prediction before the first     |
+    | predict it, sleep the prediction before the first     |
     | FrameEnd attempt (link stays free for input), keep    |
     | the BUSY poll as corrector. BUSY -> pull toward the   |
     | measurement; clean first-try accept -> decay slowly   |
@@ -1125,7 +1125,7 @@ private:
     /*-----------------------------------------------------*\
     | Zones staged on the device since the last             |
     | successful FrameEnd. This: not the current            |
-    | frame's zone count: is what the commit has to         |
+    | frame's zone count, is what the commit has to         |
     | chew through: an aborted frame skips its FrameEnd     |
     | and its landed writes latch with the next one.        |
     \*-----------------------------------------------------*/
@@ -1141,7 +1141,7 @@ private:
     | True while ApplyPendingTransport is carrying out      |
     | a link change (rediscovery + reclaim). Feature        |
     | indices are per-link; a frame sent in this window     |
-    | uses the old link's indices: bad control input,       |
+    | uses the old link's indices, bad control input,       |
     | which makes the device render the saved card.         |
     \*-----------------------------------------------------*/
     std::atomic<bool> transport_settling{false};
