@@ -591,9 +591,10 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
                     Breathing.brightness_max = 100;
                     Breathing.brightness     = 100;
 
-                    /*-----------------------------------------------------*\
-                    | See Static above, multi-cluster gets per-LED colors.  |
-                    \*-----------------------------------------------------*/
+                    /*-------------------------------------*\
+                    | See Static above, multi-              |
+                    | cluster gets per-LED colors.          |
+                    \*-------------------------------------*/
                     if(caps.zone_clusters.size() > 1)
                     {
                         Breathing.flags      = MODE_FLAG_HAS_PER_LED_COLOR
@@ -709,12 +710,13 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
 
                 case 0x0017:    // Ripple (saturation variant)
                 {
-                    /*-----------------------------------------------*\
-                    | Saturation-bearing variant of 0x000B. Carries   |
-                    | color + period only, no intensity param, so     |
-                    | no brightness slider. Saturation is hardcoded   |
-                    | full on the wire.                               |
-                    \*-----------------------------------------------*/
+                    /*-------------------------------------*\
+                    | Saturation-bearing variant of         |
+                    | 0x000B. Carries color + period        |
+                    | only, no intensity param, so no       |
+                    | brightness slider. Saturation         |
+                    | is hardcoded full on the wire.        |
+                    \*-------------------------------------*/
                     mode Ripple;
                     Ripple.name           = "Ripple";
                     Ripple.value          = fx.index;
@@ -735,11 +737,12 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
                 case 0x000F:    // Signature1
                 case 0x0010:    // Signature2
                 {
-                    /*------------------------------------------*\
-                    | Animated, no user color (period + intensity|
-                    | only), per Solaar's LEDEffects table. Wire |
-                    | param offsets handled in SetZoneEffect.    |
-                    \*------------------------------------------*/
+                    /*-------------------------------------*\
+                    | Animated, no user color (period +     |
+                    | intensity only), per Solaar's         |
+                    | LEDEffects table. Wire param          |
+                    | offsets handled in SetZoneEffect.     |
+                    \*-------------------------------------*/
                     mode Anim;
                     Anim.name           = (fx.effect_id == 0x000E) ? "Decomposition"
                                         : (fx.effect_id == 0x000F) ? "Signature 1"
@@ -798,10 +801,10 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
     controller->SetReapplyActiveModeCallback(
         std::bind(&RGBController_LogitechHIDPP20::ReapplyActiveMode, this));
 
-    /*--------------------------------------------------------*\
-    | Per-key Direct frames ride the controller's sender thread|
-    | so the effect engine never blocks on the wire.           |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key Direct frames ride the controller's sender    |
+    | thread so the effect engine never blocks on the wire. |
+    \*-----------------------------------------------------*/
     if(controller->GetCapabilities().has_perkey)
     {
         controller->SetPerKeyFrameSender(
@@ -817,14 +820,14 @@ void RGBController_LogitechHIDPP20::OnRepaintRequest()
 {
     std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
 
-    /*-------------------------------------------------*\
-    | If Wake() signaled a full repaint, invalidate     |
-    | sent_colors so DeviceUpdateLEDs pushes every zone |
-    | regardless of delta. Uses HIDPP20_UNCOMMITTED     |
-    | rather than clear() so sent_colors is non-empty;  |
-    | that avoids the first_frame / prep trigger while  |
-    | still forcing a full push.                        |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | If Wake() signaled a full repaint, invalidate         |
+    | sent_colors so DeviceUpdateLEDs pushes every zone     |
+    | regardless of delta. Uses HIDPP20_UNCOMMITTED         |
+    | rather than clear() so sent_colors is non-empty;      |
+    | that avoids the first_frame / prep trigger while      |
+    | still forcing a full push.                            |
+    \*-----------------------------------------------------*/
     if(controller->ConsumeWakeFullRepaint())
     {
         for(size_t i = 0; i < sent_colors.size(); i++)
@@ -968,12 +971,13 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 std::string key_name = klm.GetKeyNameAt(i);
                 new_led.name = key_name;
 
-                /*---------------------------------------------*\
-                | Zone ID: a nonzero KLM value is a board-      |
-                | specific wire address from a layout edit (e.g.|
-                | renumbered top-strip keys); otherwise look it |
-                | up by key name from the standard table.       |
-                \*---------------------------------------------*/
+                /*-----------------------------------------*\
+                | Zone ID: a nonzero KLM value is a         |
+                | board- specific wire address from a       |
+                | layout edit (e.g. renumbered top-         |
+                | strip keys); otherwise look it up by      |
+                | key name from the standard table.         |
+                \*-----------------------------------------*/
                 unsigned int zone_id = klm.GetKeyValueAt(i);
                 if(zone_id == 0)
                 {
@@ -986,13 +990,15 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 led_to_zone_id.push_back((uint16_t)zone_id);
             }
 
-            /*--------------------------------------------------------*\
-            | Extras: reported zones KLM did not claim (G915: media    |
-            | keys, G1-G5, brightness, logo), appended as a linear zone|
-            | so they stay addressable. Skipped when a board-specific  |
-            | top-strip edit applied; that strip is authoritative and  |
-            | other reported zones are phantoms.                       |
-            \*--------------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Extras: reported zones KLM did not            |
+            | claim (G915: media keys, G1-G5,               |
+            | brightness, logo), appended as a linear       |
+            | zone so they stay addressable. Skipped        |
+            | when a board-specific top-strip edit          |
+            | applied; that strip is authoritative          |
+            | and other reported zones are phantoms.        |
+            \*---------------------------------------------*/
             std::set<uint16_t> klm_claimed_zones;
             for(uint16_t zid : led_to_zone_id)
             {
@@ -1002,13 +1008,14 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 }
             }
 
-            /*-------------------------------------------------------*\
-            | Extras candidates: unclaimed reported zones that are in |
-            | the allowlist. Everything else is deliberately dropped. |
-            | GetInfo bitmaps enumerate phantom/reserved slots (ISO's |
-            | 46, ANSI's 47/97, G515's 99-103/254) with no physical   |
-            | LEDs behind them.                                       |
-            \*-------------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Extras candidates: unclaimed reported zones   |
+            | that are in the allowlist. Everything else is |
+            | deliberately dropped. GetInfo bitmaps         |
+            | enumerate phantom/reserved slots (ISO's 46,   |
+            | ANSI's 47/97, G515's 99-103/254) with no      |
+            | physical LEDs behind them.                    |
+            \*---------------------------------------------*/
             std::vector<std::pair<uint16_t, std::string>> extras;
             for(uint16_t zid : caps.perkey_zone_ids)
             {
@@ -1114,12 +1121,13 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
         if(hl != nullptr && caps.headset_rgb_hostmode_zone_ids.size() == layout_leds)
         {
-            /*--------------------------------------------------------*\
-            | Known headset: one matrix zone per earcup on the physical|
-            | 2x2 grid; LED value = the firmware zone ID the write path|
-            | addresses. A zone-count mismatch (firmware variant) falls|
-            | through to the generic path.                             |
-            \*--------------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Known headset: one matrix zone per earcup     |
+            | on the physical 2x2 grid; LED value = the     |
+            | firmware zone ID the write path addresses.    |
+            | A zone-count mismatch (firmware variant)      |
+            | falls through to the generic path.            |
+            \*---------------------------------------------*/
             for(unsigned int e = 0; e < hl->earcup_count; e++)
             {
                 const HeadsetEarcup& ec = hl->earcups[e];
@@ -1135,11 +1143,11 @@ void RGBController_LogitechHIDPP20::SetupZones()
         }
         else
         {
-            /*----------------------------------------------*\
-            | Unknown 0x0620 headset: no geometry table, so a|
-            | single linear zone with one LED per discovered |
-            | zone ID.                                       |
-            \*----------------------------------------------*/
+            /*---------------------------------------------*\
+            | Unknown 0x0620 headset: no geometry           |
+            | table, so a single linear zone with           |
+            | one LED per discovered zone ID.               |
+            \*---------------------------------------------*/
             std::vector<std::pair<std::string, uint16_t>> headset_leds;
             for(size_t i = 0; i < caps.headset_rgb_hostmode_zone_ids.size(); i++)
             {
@@ -1198,24 +1206,25 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
 void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 {
-    /*---------------------------------------------------------*\
-    | Don't paint while the controller is rediscovering its     |
-    | map: has_perkey and the zone/effect data flap false, so   |
-    | a paint here claims into an empty per-key layer. The      |
-    | effect engine repaints next tick once discovery ends.     |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Don't paint while the controller is                   |
+    | rediscovering its map: has_perkey and the             |
+    | zone/effect data flap false, so a paint here          |
+    | claims into an empty per-key layer. The effect        |
+    | engine repaints next tick once discovery ends.        |
+    \*-----------------------------------------------------*/
     if(controller->DiscoveryInProgress())
     {
         return;
     }
 
-    /*-------------------------------------------------------*\
-    | Per-key Direct rides the sender thread: snapshot, hand  |
-    | over, return, the effect engine owns colors[] and is    |
-    | never throttled by the wire. Checked before the         |
-    | transaction guard so a frame in flight cannot block this|
-    | thread either.                                          |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key Direct rides the sender thread: snapshot,     |
+    | hand over, return, the effect engine owns             |
+    | colors[] and is never throttled by the wire.          |
+    | Checked before the transaction guard so a frame       |
+    | in flight cannot block this thread either.            |
+    \*-----------------------------------------------------*/
     {
         const HIDPP20DeviceCapabilities& caps_pre = controller->GetCapabilities();
 
@@ -1244,23 +1253,25 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
 
-    /*----------------------------------------------------------*\
-    | Frame handling during SLEEPING:                            |
-    |                                                            |
-    | Default, suppress frames. A suppressed frame cannot        |
-    | wake a device that treats writes as activity, so this is   |
-    | the safe choice when we don't know how a particular        |
-    | firmware handles host traffic during its fade.             |
-    |                                                            |
-    | Quirk-gated, devices flagged FADE_ACCEPTS_WRITES opt out   |
-    | of suppression because their firmware accepts writes       |
-    | without cancelling sleep. Frames flow through SLEEPING     |
-    | until deep sleep starts BUSY-NACKing every FrameEnd;       |
-    | consecutive-failure tracking then sets deep_sleep and the  |
-    | top IsDeepSleep() check takes over.                        |
-    |                                                            |
-    | Both paths suppress until Wake() clears the state.         |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Frame handling during SLEEPING:                       |
+    |                                                       |
+    | Default, suppress frames. A suppressed frame          |
+    | cannot wake a device that treats writes as            |
+    | activity, so this is the safe choice when we          |
+    | don't know how a particular firmware handles          |
+    | host traffic during its fade.                         |
+    |                                                       |
+    | Quirk-gated, devices flagged FADE_ACCEPTS_WRITES      |
+    | opt out of suppression because their firmware         |
+    | accepts writes without cancelling sleep. Frames       |
+    | flow through SLEEPING until deep sleep starts BUSY-   |
+    | NACKing every FrameEnd; consecutive-failure           |
+    | tracking then sets deep_sleep and the top             |
+    | IsDeepSleep() check takes over.                       |
+    |                                                       |
+    | Both paths suppress until Wake() clears the state.    |
+    \*-----------------------------------------------------*/
     if(controller->IsDeepSleep())
     {
         return;
@@ -1272,12 +1283,13 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         return;
     }
 
-    /*--------------------------------------------------------*\
-    | 0x0620 headset (G522 / PRO X 2): static color only, two  |
-    | earcup zones; bypasses the per-key, zone-effect and      |
-    | effect-card paths (0x0620 has none). Host mode is already|
-    | claimed (sticky); just colors + FrameEnd[0x01].          |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | 0x0620 headset (G522 / PRO X 2): static color         |
+    | only, two earcup zones; bypasses the per-key,         |
+    | zone-effect and effect-card paths (0x0620 has         |
+    | none). Host mode is already claimed (sticky);         |
+    | just colors + FrameEnd[0x01].                         |
+    \*-----------------------------------------------------*/
     if(caps.is_headset_rgb_hostmode)
     {
         controller->SetHeadsetRGBHostmodeColors(colors);
@@ -1337,8 +1349,8 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     uint8_t perkey_idx = (caps.idx_perkey_v2 != 0) ? caps.idx_perkey_v2 : caps.idx_perkey_v1;
 
     /*-----------------------------------------------------*\
-    | Detect re-initialization (reconnect, wake from sleep).|
-    | Device state is unknown, force full resend.           |
+    | Detect re-initialization (reconnect, wake from        |
+    | sleep). Device state is unknown, force full resend.   |
     \*-----------------------------------------------------*/
     uint32_t gen = controller->GetInitGeneration();
 
@@ -1349,18 +1361,18 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
         last_init_gen = gen;
     }
 
-    /*---------------------------------------------------------*\
-    | Per-key prep, selected by a capability probe at discovery:|
-    | (A) Observed prep (DoObservedPerKeyPrep): two             |
-    |    SetEffectByIndex calls on 0x8071 cloned from the       |
-    |    official app, parameterized from discovery (template   |
-    |    bytes, effect count) so it fits any device with        |
-    |    effect cards. Gated on caps.has_effect_cards (set iff  |
-    |    GetEffectSpecificInfo answers).                        |
-    | (B) Static-pass-through (doc-verified on G515), for       |
-    |    devices without effect cards or on 0x8070/0x0600:      |
-    |    SetEffect cluster=0xFF, Static, RGB 0, persist=1.      |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key prep, selected by a capability probe at       |
+    | discovery: (A) Observed prep (DoObservedPerKeyPrep):  |
+    | two SetEffectByIndex calls on 0x8071 cloned from the  |
+    | official app, parameterized from discovery (template  |
+    | bytes, effect count) so it fits any device with       |
+    | effect cards. Gated on caps.has_effect_cards (set iff |
+    | GetEffectSpecificInfo answers). (B) Static-pass-      |
+    | through (doc-verified on G515), for devices without   |
+    | effect cards or on 0x8070/0x0600: SetEffect           |
+    | cluster=0xFF, Static, RGB 0, persist=1.               |
+    \*-----------------------------------------------------*/
     bool needs_prep = controller->NeedsPrepSequence();
     bool prep_ran   = false;
 
@@ -1369,9 +1381,9 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
         prep_ran = true;
 
         /*-------------------------------------------------*\
-        | Once per claim. The prep wipes the per-key buffer,|
-        | so running it again on a later frame throws away  |
-        | everything painted since.                         |
+        | Once per claim. The prep wipes the per-key        |
+        | buffer, so running it again on a later            |
+        | frame throws away everything painted since.       |
         \*-------------------------------------------------*/
         controller->MarkPrepApplied();
 
@@ -1428,11 +1440,12 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     }
 
 
-    /*------------------------------------------------------*\
-    | Apply dim brightness scaling if not at full brightness.|
-    | This modifies the OUTPUT only: the internal colors[]   |
-    | buffer stays at full brightness for the animation.     |
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Apply dim brightness scaling if not at                |
+    | full brightness. This modifies the OUTPUT             |
+    | only: the internal colors[] buffer stays              |
+    | at full brightness for the animation.                 |
+    \*-----------------------------------------------------*/
     int brightness = controller->GetDimBrightness();
 
     if(brightness < 100)
@@ -1446,14 +1459,15 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
         }
     }
 
-    /*---------------------------------------------------------*\
-    | Delta against last committed state; the first call sends  |
-    | everything. A prep frame sends everything too: the prep   |
-    | wipes the device buffer, so nothing sent_colors calls     |
-    | committed is still there, and an empty delta would return |
-    | without painting, leaving the device wiped, the 6->5      |
-    | upgrade never firing, and the prep re-running every frame.|
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Delta against last committed state; the first call    |
+    | sends everything. A prep frame sends everything       |
+    | too: the prep wipes the device buffer, so nothing     |
+    | sent_colors calls committed is still there, and an    |
+    | empty delta would return without painting, leaving    |
+    | the device wiped, the 6->5 upgrade never firing,      |
+    | and the prep re-running every frame.                  |
+    \*-----------------------------------------------------*/
     bool full_update = (sent_colors.size() != snapshot.size()) || prep_ran;
 
     std::map<RGBColor, std::vector<uint8_t>> color_to_zones;
@@ -1524,14 +1538,14 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     \*-----------------------------------------------------*/
     controller->FlushResponseQueue();
 
-    /*-------------------------------------------------------*\
-    | Batch changed keys for wire encoding:                   |
-    |  same-color groups (2+): sort zones; runs of 3+ go fn5  |
-    |  SET_RANGE [start,end,R,G,B] x3/packet; scattered go fn6|
-    |  SET_SINGLE_VALUE [R,G,B,zid...] up to 13/packet        |
-    |  single-occurrence colors: fn1 SET_INDIVIDUAL           |
-    |  [zid,R,G,B] x4/packet                                  |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Batch changed keys for wire encoding: same-color      |
+    | groups (2+): sort zones; runs of 3+ go fn5            |
+    | SET_RANGE [start,end,R,G,B] x3/packet; scattered      |
+    | go fn6 SET_SINGLE_VALUE [R,G,B,zid...] up to          |
+    | 13/packet single-occurrence colors: fn1               |
+    | SET_INDIVIDUAL [zid,R,G,B] x4/packet                  |
+    \*-----------------------------------------------------*/
     std::vector<std::pair<uint16_t, RGBColor>> individual_pairs;
 
     for(std::pair<const RGBColor, std::vector<uint8_t>>& entry : color_to_zones)
@@ -1651,13 +1665,14 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     PerKeyFrameResult commit = controller->PerKeyFrameEnd();
 
 
-    /*------------------------------------------------------*\
-    | Size sent_colors to the snapshot before the commit loop|
-    | writes by index, empty on the first frame (or after a  |
-    | reinit clear) the writes would no-op and the prep would|
-    | re-fire every frame. Fill with HIDPP20_UNCOMMITTED so  |
-    | untouched LEDs schedule for the next delta.            |
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Size sent_colors to the snapshot before the           |
+    | commit loop writes by index, empty on the             |
+    | first frame (or after a reinit clear) the             |
+    | writes would no-op and the prep would re-fire         |
+    | every frame. Fill with HIDPP20_UNCOMMITTED so         |
+    | untouched LEDs schedule for the next delta.           |
+    \*-----------------------------------------------------*/
     if(sent_colors.size() != snapshot.size())
     {
         sent_colors.assign(snapshot.size(), HIDPP20_UNCOMMITTED);
@@ -1698,11 +1713,12 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     }
     else
     {
-        /*--------------------------------------------------------*\
-        | FrameEnd timed out: unknown what committed, mark every   |
-        | attempted LED uncommitted for re-push. ACKed writes still|
-        | sit un-swapped in staging, so per-zone ACK info is moot. |
-        \*--------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | FrameEnd timed out: unknown what committed,       |
+        | mark every attempted LED uncommitted for          |
+        | re-push. ACKed writes still sit un-swapped        |
+        | in staging, so per-zone ACK info is moot.         |
+        \*-------------------------------------------------*/
         for(uint8_t zid : commit.attempted_zones)
         {
             int led_idx = zone_id_to_led_idx[zid];
@@ -1713,23 +1729,24 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
         }
     }
 
-    /*--------------------------------------------------------*\
-    | Upgrade SW control 6 -> 5 only once the per-key buffer   |
-    | holds a complete picture: at flags=5 the per-key layer   |
-    | masks the zone layer, and unwritten keys render black.   |
-    | "Every zone this frame attempted ACKed" is not enough, a |
-    | clean two-key delta right after the prep wipe would      |
-    | upgrade a device holding two keys and 93 blanks.         |
-    | sent_colors knows: when no mapped LED is still           |
-    | HIDPP20_UNCOMMITTED, the device holds the whole picture; |
-    | reachable across several frames, where one perfect frame |
-    | on a 95-key board is not.                                |
-    \*--------------------------------------------------------*/
-    /*------------------------------------------------------*\
-    | Is the device holding the whole picture? An LED stays  |
-    | HIDPP20_UNCOMMITTED until a frame commits it, ask the  |
-    | buffer, not whether one frame happened to go perfectly.|
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Upgrade SW control 6 -> 5 only once the per-key       |
+    | buffer holds a complete picture: at flags=5 the per-  |
+    | key layer masks the zone layer, and unwritten keys    |
+    | render black. "Every zone this frame attempted ACKed" |
+    | is not enough, a clean two-key delta right after the  |
+    | prep wipe would upgrade a device holding two keys and |
+    | 93 blanks. sent_colors knows: when no mapped LED is   |
+    | still HIDPP20_UNCOMMITTED, the device holds the whole |
+    | picture; reachable across several frames, where one   |
+    | perfect frame on a 95-key board is not.               |
+    \*-----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Is the device holding the whole picture? An           |
+    | LED stays HIDPP20_UNCOMMITTED until a frame           |
+    | commits it, ask the buffer, not whether one           |
+    | frame happened to go perfectly.                       |
+    \*-----------------------------------------------------*/
     bool buffer_complete = commit.frame_end_acked;
 
     for(size_t i = 0; buffer_complete && i < sent_colors.size() && i < led_to_zone_id.size(); i++)
@@ -1747,26 +1764,28 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
 
     if(buffer_complete)
     {
-        /*--------------------------------------------------*\
-        | Now, and not one frame before. At flags=5 the      |
-        | per-key layer masks the zone layer, so whatever is |
-        | in that buffer is what the device shows, hand it   |
-        | the screen while it is half painted and the keys we|
-        | have not written render as the prep left them.     |
-        \*--------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Now, and not one frame before. At flags=5         |
+        | the per-key layer masks the zone layer, so        |
+        | whatever is in that buffer is what the            |
+        | device shows, hand it the screen while it is      |
+        | half painted and the keys we have not             |
+        | written render as the prep left them.             |
+        \*-------------------------------------------------*/
         controller->UpgradeSwControlAfterFirstPaint();
 
         controller->CancelRetryPaint();
     }
     else if(controller->AwaitingSWControlUpgrade())
     {
-        /*---------------------------------------------------------*\
-        | First paint after a claim: nothing guarantees a next frame|
-        | (a static color never calls again), so retry until the    |
-        | buffer completes. Only in this window, streaming frames   |
-        | partial-commit routinely and their stragglers ride the    |
-        | next tick's delta; retrying those stalls the animation.   |
-        \*---------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | First paint after a claim: nothing guarantees a   |
+        | next frame (a static color never calls again), so |
+        | retry until the buffer completes. Only in this    |
+        | window, streaming frames partial-commit routinely |
+        | and their stragglers ride the next tick's delta;  |
+        | retrying those stalls the animation.              |
+        \*-------------------------------------------------*/
         controller->ScheduleRetryPaint();
     }
     else
@@ -1799,13 +1818,14 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
         return;
     }
 
-    /*----------------------------------------------------------*\
-    | Drop mode changes while the firmware is fading to off.     |
-    | The device owns its own power state; we don't force-wake   |
-    | it from software. active_mode stays tracked framework-     |
-    | side, and the next wake (firmware onUserActivity) or       |
-    | reconnect will re-apply it through the reinit callback.    |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Drop mode changes while the firmware is fading        |
+    | to off. The device owns its own power state; we       |
+    | don't force-wake it from software. active_mode        |
+    | stays tracked framework- side, and the next           |
+    | wake (firmware onUserActivity) or reconnect           |
+    | will re-apply it through the reinit callback.         |
+    \*-----------------------------------------------------*/
     if(controller->GetPowerState() == HIDPP20_POWER_SLEEPING)
     {
         return;
@@ -1850,13 +1870,13 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
     sent_colors.clear();
 
-    /*---------------------------------------------------------*\
-    | Per-key devices: single-color non-animated modes (Off,    |
-    | Static) go through the per-key path so LEDs track the mode|
-    | color; animated modes (HAS_SPEED) fall through to zone    |
-    | effects, which render fine alongside per-key on the       |
-    | devices we have data for.                                 |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key devices: single-color non-animated modes      |
+    | (Off, Static) go through the per-key path so LEDs     |
+    | track the mode color; animated modes (HAS_SPEED)      |
+    | fall through to zone effects, which render fine       |
+    | alongside per-key on the devices we have data for.    |
+    \*-----------------------------------------------------*/
     if(caps.has_perkey)
     {
         /*------------------------------------------------------*\
@@ -1934,25 +1954,26 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
         return;
     }
 
-    /*----------------------------------------------------------*\
-    | Effect mode: apply to all clusters.                        |
-    |                                                            |
-    | Color source per cluster:                                  |
-    |   MODE_COLORS_PER_LED: current.colors[i] maps to           |
-    |                                caps.zone_clusters[i]       |
-    |                                (one LED per cluster on the |
-    |                                0x8070 zone path)           |
-    |   MODE_COLORS_MODE_SPECIFIC, current.colors[0] for all     |
-    |   MODE_COLORS_NONE: zero (effect ignores RGB)              |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Effect mode: apply to all clusters.                   |
+    |                                                       |
+    | Color source per cluster:                             |
+    | MODE_COLORS_PER_LED: current.colors[i] maps to        |
+    | caps.zone_clusters[i]                                 |
+    | (one LED per cluster on the                           |
+    | 0x8070 zone path)                                     |
+    | MODE_COLORS_MODE_SPECIFIC, current.colors[0] for all  |
+    | MODE_COLORS_NONE: zero (effect ignores RGB)           |
+    \*-----------------------------------------------------*/
     uint16_t period = SpeedSliderToPeriodMs(current.speed);
 
-    /*---------------------------------------------------------*\
-    | Brightness defaults to 100 for modes that don't expose    |
-    | a brightness slider; those modes ignore the value at the  |
-    | wire level anyway. Modes flagged HAS_BRIGHTNESS take the  |
-    | user-set value from current.brightness.                   |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Brightness defaults to 100 for modes that             |
+    | don't expose a brightness slider; those               |
+    | modes ignore the value at the wire level              |
+    | anyway. Modes flagged HAS_BRIGHTNESS take             |
+    | the user-set value from current.brightness.           |
+    \*-----------------------------------------------------*/
     unsigned char brightness = (current.flags & MODE_FLAG_HAS_BRIGHTNESS)
                              ? (unsigned char)current.brightness
                              : 100;
@@ -1986,15 +2007,16 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
             b = RGBGetBValue(current.colors[0]);
         }
 
-        /*------------------------------------------------------*\
-        | Ripple wants a narrower, much faster period range      |
-        | (2..200ms) than the breathing/wave baseline of 1..20s. |
-        | Both Ripple variants, 0x000B and the saturation        |
-        | 0x0017: use the fast range; this mirrors Solaar's      |
-        | LEDEffects table, where only Ripple carries a period   |
-        | range override. Cycle (0x0003/0x0015) and Wave         |
-        | (0x0004/0x0016) stay on the standard 1..20s range.     |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Ripple wants a narrower, much faster period       |
+        | range (2..200ms) than the breathing/wave          |
+        | baseline of 1..20s. Both Ripple variants, 0x000B  |
+        | and the saturation 0x0017: use the fast range;    |
+        | this mirrors Solaar's LEDEffects table, where     |
+        | only Ripple carries a period range override.      |
+        | Cycle (0x0003/0x0015) and Wave (0x0004/0x0016)    |
+        | stay on the standard 1..20s range.                |
+        \*-------------------------------------------------*/
         uint16_t cluster_period = (eff_id == 0x000B
                                 || eff_id == 0x0017)
                                 ? RippleSpeedSliderToPeriodMs(current.speed)
@@ -2023,13 +2045,13 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
             WaveDirectionToWire(current.direction), effect_persist);
     }
 
-    /*-----------------------------------------------------------*\
-    | The zone effects are now committed, safe to upgrade from    |
-    | flags=6 to flags=5. Without this, devices that only use     |
-    | zone effects (no per-key Direct path) would stay at         |
-    | flags=6 forever and the firmware would never send           |
-    | onUserActivity events for idle/sleep.                       |
-    \*-----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | The zone effects are now committed, safe to upgrade   |
+    | from flags=6 to flags=5. Without this, devices that   |
+    | only use zone effects (no per-key Direct path) would  |
+    | stay at flags=6 forever and the firmware would never  |
+    | send onUserActivity events for idle/sleep.            |
+    \*-----------------------------------------------------*/
     controller->UpgradeSwControlAfterFirstPaint();
 }
 
@@ -2037,19 +2059,19 @@ void RGBController_LogitechHIDPP20::DeviceSaveMode()
 {
     std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
 
-    /*----------------------------------------------------------*\
-    | 0x8071/0x0600 already write persist=true on every mode     |
-    | change, so the Save button isn't exposed on those pages    |
-    | (MODE_FLAG_MANUAL_SAVE is only set for 0x8070 modes in     |
-    | the constructor). If a save ever lands here from those     |
-    | pages anyway, nothing needs doing, the active mode is      |
-    | already committed to NVM.                                  |
-    |                                                            |
-    | 0x8070: replay the active mode through DeviceUpdateMode    |
-    | with save_pending true so the zone effect writes go out    |
-    | with persist=true, committing the currently-live effect    |
-    | to flash.                                                  |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | 0x8071/0x0600 already write persist=true on every     |
+    | mode change, so the Save button isn't exposed on      |
+    | those pages (MODE_FLAG_MANUAL_SAVE is only set for    |
+    | 0x8070 modes in the constructor). If a save ever      |
+    | lands here from those pages anyway, nothing needs     |
+    | doing, the active mode is already committed to NVM.   |
+    |                                                       |
+    | 0x8070: replay the active mode through                |
+    | DeviceUpdateMode with save_pending true so the        |
+    | zone effect writes go out with persist=true,          |
+    | committing the currently-live effect to flash.        |
+    \*-----------------------------------------------------*/
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
     if(caps.rgb_feature_page != HIDPP20_FEAT_COLOR_LED_EFFECTS)
     {
