@@ -48,19 +48,23 @@ DetectedControllers DetectRazerControllers(hid_device_info* info, const std::str
     return(detected_controllers);
 }
 
-/*---------------------------------------------------------------------------------*\
-| Razer wireless multilink (DRAFT / scaffold for upstream).                         |
-|                                                                                   |
-| Unifies a wireless mouse's separate transport PIDs (wired / dongle / Bluetooth)   |
-| into ONE OpenRGB device that follows the mouse across transports, using the       |
-| fork's linked-device API. The RGB path is the existing per-PID Razer protocol,    |
-| unchanged; the only new hardware surface is RazerController::AttachTransport /    |
-| TransportLost. Genuine unknowns are FIXME-stubbed below.                          |
-|                                                                                   |
-| This is model-agnostic: the whole Razer extended-matrix wireless-mouse family     |
-| shares one protocol, so one generic detector + a data-driven model table cover    |
-| them all. Add a model = add a row (and disable its legacy per-node registration). |
-\*---------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Razer wireless multilink (DRAFT / scaffold for upstream). |
+|                                                           |
+| Unifies a wireless mouse's separate transport PIDs        |
+| (wired, dongle, Bluetooth) into ONE OpenRGB device that   |
+| follows the mouse across transports, using the fork's     |
+| linked-device API. The RGB path is the existing per-PID   |
+| Razer protocol, unchanged; the only new hardware surface  |
+| is RazerController::AttachTransport / TransportLost.      |
+| Genuine unknowns are FIXME-stubbed below.                 |
+|                                                           |
+| This is model-agnostic: the whole Razer extended-matrix   |
+| wireless-mouse family shares one protocol, so one generic |
+| detector + a data-driven model table cover them all. Add  |
+| a model = add a row (and disable its legacy per-node      |
+| registration).                                            |
+\*---------------------------------------------------------*/
 
 /*---------------------------------------------------------*\
 | Family table. Each row is one physical mouse and its      |
@@ -283,7 +287,7 @@ static HIDLinkedDeviceCallbacks RazerWirelessLinkedCallbacks()
 }
 
 /*---------------------------------------------------------*\
-| Register a linked detector for every present transport PID |
+| Register a linked detector for each present transport PID |
 | in the family table. Same name per model = one settings   |
 | entry per model; Label gives the per-unit (serial) entry. |
 |                                                           |

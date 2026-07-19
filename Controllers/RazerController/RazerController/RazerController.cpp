@@ -224,9 +224,9 @@ bool RazerController::AttachTransport(hid_device* new_dev, hid_device* new_argb,
 {
     std::lock_guard<std::mutex> lock(transport_mutex);
 
-    /*-----------------------------------------------------------------*\
-    | Close a stale handle if this same path was already open           |
-    \*-----------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Close a stale handle if this path was already open    |
+    \*-----------------------------------------------------*/
     std::map<std::string, std::pair<hid_device*, unsigned short>>::iterator existing = transports.find(path);
     if(existing != transports.end() && existing->second.first != new_dev)
     {
@@ -1990,9 +1990,9 @@ void RazerController::razer_set_mode_wave(unsigned char direction)
 
 int RazerController::razer_usb_receive(razer_report* report)
 {
-    /*-----------------------------------------------------------------*\
-    | transport_mutex so a multilink swap can't free dev mid-call       |
-    \*-----------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | transport_mutex so a swap can't free dev mid-call     |
+    \*-----------------------------------------------------*/
     std::lock_guard<std::mutex> lock(transport_mutex);
     if(dev == nullptr)
     {

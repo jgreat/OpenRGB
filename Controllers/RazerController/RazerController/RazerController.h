@@ -256,10 +256,10 @@ public:
     bool                    SupportsReactive();
     bool                    SupportsWave();
 
-    /*---------------------------------------------------------*\
-    | Multilink transport swap (draft): follow one physical     |
-    | device across its wired / dongle / Bluetooth HID nodes.   |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Multilink transport swap (draft): follow one device   |
+    | across its wired / dongle / Bluetooth HID nodes.      |
+    \*-----------------------------------------------------*/
     bool                    AttachTransport(hid_device* new_dev, hid_device* new_argb, const std::string& path, unsigned short new_pid);
     bool                    TransportLost(const std::string& path);
 
