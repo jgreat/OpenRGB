@@ -54,7 +54,7 @@ DetectedControllers DetectRazerControllers(hid_device_info* info, const std::str
 | Unifies a wireless mouse's separate transport PIDs (wired / dongle / Bluetooth)   |
 | into ONE OpenRGB device that follows the mouse across transports, using the       |
 | fork's linked-device API. The RGB path is the existing per-PID Razer protocol,    |
-| unchanged; the only new hardware surface is RazerController::AttachTransport /     |
+| unchanged; the only new hardware surface is RazerController::AttachTransport /    |
 | TransportLost. Genuine unknowns are FIXME-stubbed below.                          |
 |                                                                                   |
 | This is model-agnostic: the whole Razer extended-matrix wireless-mouse family     |
@@ -284,8 +284,8 @@ static HIDLinkedDeviceCallbacks RazerWirelessLinkedCallbacks()
 
 /*---------------------------------------------------------*\
 | Register a linked detector for every present transport PID |
-| in the family table. Same name per model = one settings    |
-| entry per model; Label gives the per-unit (serial) entry.  |
+| in the family table. Same name per model = one settings   |
+| entry per model; Label gives the per-unit (serial) entry. |
 |                                                           |
 | Interface 0x00 / usage-page 0x01 / usage 0x02 matches the |
 | legacy per-node mouse registrations (disabled below).     |
@@ -318,8 +318,8 @@ static bool RazerWirelessRegisterAll()
 }
 
 /*---------------------------------------------------------*\
-| Static-init trampoline, mirroring how the REGISTER_* macro |
-| objects self-register before detection starts.           |
+| Static-init trampoline, mirroring how the REGISTER_*      |
+| macro objects self-register before detection starts.      |
 \*---------------------------------------------------------*/
 static bool razer_wireless_multilink_registered = RazerWirelessRegisterAll();
 

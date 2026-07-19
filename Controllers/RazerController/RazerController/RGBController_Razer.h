@@ -41,10 +41,11 @@ public:
 
     void        DeviceUpdateMode();
 
-    /*---------------------------------------------------------*\
-    | Multilink (draft): the linked detector's Attach/Detach    |
-    | callbacks reach the transport-swap API through this.      |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Multilink (draft): the linked detector's              |
+    | Attach/Detach callbacks reach the                     |
+    | transport-swap API through this.                      |
+    \*-----------------------------------------------------*/
     RazerController* GetController() const { return controller; }
 
 private:

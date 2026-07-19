@@ -268,11 +268,12 @@ private:
     hid_device*             dev_argb;
     unsigned short          dev_pid;
 
-    /*---------------------------------------------------------*\
-    | Multilink transports (draft): path -> {handle, pid}. dev  |
-    | points at the active_path entry; transport_mutex guards   |
-    | the swap and the hid I/O so a swap can't free dev mid-call.|
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Multilink transports (draft): path -> {handle,        |
+    | pid}. dev points at the active_path entry;            |
+    | transport_mutex guards the swap and the hid           |
+    | I/O so a swap can't free dev mid-call.                |
+    \*-----------------------------------------------------*/
     std::map<std::string, std::pair<hid_device*, unsigned short>> transports;
     std::string             active_path;
     std::mutex              transport_mutex;
@@ -311,11 +312,11 @@ private:
     \*---------------------------------------------------------*/
     DeviceGuardManager*     guard_manager_ptr;
 
-    /*---------------------------------------------------------*\
-    | Derive the per-PID protocol params (device index,         |
-    | transaction id, led id, matrix type) for the active       |
-    | transport. Shared by the ctor and AttachTransport.        |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Derive the per-PID protocol params (device index,     |
+    | transaction id, led id, matrix type) for the active   |
+    | transport. Shared by the ctor and AttachTransport.    |
+    \*-----------------------------------------------------*/
     void                    ApplyDeviceProfile(unsigned short pid);
 
     /*---------------------------------------------------------*\

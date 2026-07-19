@@ -27,15 +27,16 @@ RazerController::RazerController(hid_device* dev_handle, hid_device* dev_argb_ha
 
     ApplyDeviceProfile(pid);
 
-    /*-----------------------------------------------------------------*\
-    | Seed the multilink transport map with this initial node (draft).  |
-    \*-----------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Seed the multilink transport map with this            |
+    | initial node (draft).                                 |
+    \*-----------------------------------------------------*/
     active_path             = location;
     transports[active_path] = std::make_pair(dev, dev_pid);
 
-    /*-----------------------------------------------------------------*\
-    | Software device mode for devices that require it                  |
-    \*-----------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Software device mode for devices that require it      |
+    \*-----------------------------------------------------*/
     switch(dev_pid)
     {
         case RAZER_CHARGING_PAD_CHROMA_PID:
@@ -209,13 +210,16 @@ void RazerController::ApplyDeviceProfile(unsigned short pid)
     matrix_type = device_list[device_index]->matrix_type;
 }
 
-/*---------------------------------------------------------------------------------*\
-| Multilink transport swap (draft). Point dev at a new HID node (a different        |
-| transport of the same physical device) and re-derive the protocol profile for its |
-| PID. All family transports share one layout so the RGBController zones stay valid; |
-| FIXME(hardware): if a model's transports differ, the RGBController must re-run     |
-| SetupZones() here instead of only re-deriving protocol params.                    |
-\*---------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Multilink transport swap (draft). Point dev at a          |
+| new HID node (a different transport of the same           |
+| physical device) and re-derive the protocol               |
+| profile for its PID. All family transports share          |
+| one layout so the RGBController zones stay valid;         |
+| FIXME(hardware): if a model's transports differ,          |
+| the RGBController must re-run SetupZones() here           |
+| instead of only re-deriving protocol params.              |
+\*---------------------------------------------------------*/
 bool RazerController::AttachTransport(hid_device* new_dev, hid_device* new_argb, const std::string& path, unsigned short new_pid)
 {
     std::lock_guard<std::mutex> lock(transport_mutex);
@@ -240,11 +244,13 @@ bool RazerController::AttachTransport(hid_device* new_dev, hid_device* new_argb,
     return(true);
 }
 
-/*---------------------------------------------------------------------------------*\
-| Multilink teardown (draft). A transport node left; close it. Return true if the   |
-| device is still reachable over another transport (promote it to active), false    |
-| when the last transport is gone so the DetectionManager unregisters this device.  |
-\*---------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Multilink teardown (draft). A transport node left;        |
+| close it. Return true if the device is still              |
+| reachable over another transport (promote it to           |
+| active), false when the last transport is gone so         |
+| the DetectionManager unregisters this device.             |
+\*---------------------------------------------------------*/
 bool RazerController::TransportLost(const std::string& path)
 {
     std::lock_guard<std::mutex> lock(transport_mutex);
@@ -286,10 +292,11 @@ RazerController::~RazerController()
         keepalive_thread->join();
     }
 
-    /*-----------------------------------------------------------------*\
-    | Close every transport handle. dev/dev_argb alias entries in the   |
-    | map, so close by the map to avoid a double close.                 |
-    \*-----------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Close every transport handle. dev/dev_argb            |
+    | alias entries in the map, so close by the             |
+    | map to avoid a double close.                          |
+    \*-----------------------------------------------------*/
     std::lock_guard<std::mutex> lock(transport_mutex);
     for(std::map<std::string, std::pair<hid_device*, unsigned short>>::iterator it = transports.begin(); it != transports.end(); ++it)
     {
@@ -1998,9 +2005,10 @@ int RazerController::razer_usb_send(razer_report* report)
 {
     report->crc = razer_calculate_crc(report);
 
-    /*-----------------------------------------------------------------*\
-    | Lock order: cross-process DeviceGuard first, then transport_mutex |
-    \*-----------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Lock order: cross-process DeviceGuard                 |
+    | first, then transport_mutex                           |
+    \*-----------------------------------------------------*/
     DeviceGuardLock _ = guard_manager_ptr->AwaitExclusiveAccess();
     std::lock_guard<std::mutex> lock(transport_mutex);
     if(dev == nullptr)
