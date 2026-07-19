@@ -470,18 +470,19 @@ int LogitechHIDPP20Controller::SendAcked
     uint8_t*                hidpp20_error_out
     )
 {
-    /*---------------------------------------------------------*\
-    | Send-and-ack with policy-driven retry: 7-attempt          |
-    | exponential backoff for reliable one-shot commands, tight |
-    | 2-attempt for streaming frames. Per attempt: sleep        |
-    | backoff_ms[i]; bail if offline; send (wire error retries);|
-    | read within read_window_ms:                               |
-    |  matching response                    -> success          |
-    |  our error: BUSY and retry_on_busy    -> resend           |
-    |             any other code            -> hard fail (-1)   |
-    |  foreign error / non-matching frame   -> discard          |
-    |  read timeout                         -> resend           |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Send-and-ack with policy-driven retry: 7-attempt      |
+    | exponential backoff for reliable one-shot             |
+    | commands, tight 2-attempt for streaming frames.       |
+    | Per attempt: sleep backoff_ms[i]; bail if             |
+    | offline; send (wire errors retry); read within        |
+    | read_window_ms:                                       |
+    |  matching response                  -> success        |
+    |  our error: BUSY and retry_on_busy  -> resend         |
+    |             any other code          -> fail (-1)      |
+    |  foreign error / non-matching frame -> discard        |
+    |  read timeout                       -> resend         |
+    \*-----------------------------------------------------*/
     /*-----------------------------------------------------*\
     | The flush below empties the shared response queue,    |
     | so this call must be the only transaction on the      |
