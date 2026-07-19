@@ -944,11 +944,11 @@ void RGBController_LogitechHIDPP20::SetupZones()
     {
         if(caps.device_type == LOGITECH_DEVICE_TYPE_KEYBOARD)
         {
-            /*--------------------------------------------------*\
-            | Keyboard: use KeyboardLayoutManager for matrix     |
-            | layout. Derive size from numpad presence, layout   |
-            | from 0x4540 KeyboardLayout feature.                |
-            \*--------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Keyboard: use KeyboardLayoutManager for       |
+            | matrix layout. Size from numpad presence,     |
+            | layout from the 0x4540 feature.               |
+            \*---------------------------------------------*/
             KEYBOARD_SIZE   kb_size;
             KEYBOARD_LAYOUT kb_layout;
             hidpp20_derive_keyboard_layout(caps, kb_size, kb_layout);
@@ -1094,9 +1094,9 @@ void RGBController_LogitechHIDPP20::SetupZones()
         }
         else
         {
-            /*-------------------------------------------------*\
-            | Other devices: linear zone with auto-named LEDs   |
-            \*-------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Other devices: linear zone, auto-named LEDs   |
+            \*---------------------------------------------*/
             std::vector<std::pair<std::string, uint16_t>> other_leds;
             for(size_t i = 0; i < caps.perkey_zone_ids.size(); i++)
             {
@@ -1245,10 +1245,11 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         return;
     }
 
-    /*----------------------------------------------------------*\
-    | Ensure SW control is claimed on first actual color push.   |
-    | Safe here because we have real colors in the buffer.       |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Ensure SW control is claimed on the first real        |
+    | color push, safe here because the buffer holds        |
+    | actual colors.                                        |
+    \*-----------------------------------------------------*/
     controller->ClaimSWControlIfNeeded();
 
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
@@ -1559,9 +1560,9 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
             uint8_t g = RGBGetGValue(color);
             uint8_t b = RGBGetBValue(color);
 
-            /*------------------------------------------------*\
-            | Sort zone IDs and extract contiguous runs for fn5|
-            \*------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Sort zone IDs into contiguous runs for fn5    |
+            \*---------------------------------------------*/
             std::sort(zone_ids.begin(), zone_ids.end());
 
             std::vector<std::pair<uint8_t, uint8_t>> ranges;
@@ -1623,10 +1624,10 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
                                            data, batch * 5, packet_zones);
             }
 
-            /*----------------------------------------------*\
-            | fn6 (SET_SINGLE_VALUE) for remaining scattered.|
-            | Track the listed zone IDs in each packet.      |
-            \*----------------------------------------------*/
+            /*---------------------------------------------*\
+            | fn6 (SET_SINGLE_VALUE) for the scattered      |
+            | remainder. Track listed zone IDs per packet.  |
+            \*---------------------------------------------*/
             for(size_t i = 0; i < scattered.size(); i += 13)
             {
                 uint8_t              data[16] = {};
@@ -1831,9 +1832,10 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
         return;
     }
 
-    /*----------------------------------------------------------*\
-    | Claim SW control on first mode set (deferred from init).   |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Claim SW control on the first mode set,               |
+    | deferred from init.                                   |
+    \*-----------------------------------------------------*/
     controller->ClaimSWControlIfNeeded();
 
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
@@ -1845,10 +1847,11 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
     const mode& current = modes[active_mode];
 
-    /*----------------------------------------------------------*\
-    | Direct mode: invalidate delta tracking so the next         |
-    | DeviceUpdateLEDs sends a full frame with actual colors.    |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Direct mode: invalidate delta tracking so the         |
+    | next DeviceUpdateLEDs sends a full frame with         |
+    | actual colors.                                        |
+    \*-----------------------------------------------------*/
     if(current.name == "Direct")
     {
         sent_colors.clear();
@@ -2087,29 +2090,31 @@ bool RGBController_LogitechHIDPP20::ReapplyActiveMode()
 {
     std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
 
-    /*-----------------------------------------------------------*\
-    | Re-establish the current active_mode on the device. Used    |
-    | by the wake path (after SetRgbPowerMode(1) cancels the      |
-    | firmware fade) and by the reconnect path (after a wireless  |
-    | or USB reconnect). Handles both per-key Direct and zone     |
-    | effect modes:                                               |
-    |                                                             |
-    |   1. Claim SW control (host mode + flags + power mode).     |
-    |      Retried internally; returns true iff the final claim   |
-    |      ACKed. ReconnectDevice's fast-backoff loop uses this   |
-    |      as the accept signal.                                  |
-    |   2. Clear sent_colors so the next frame is full-push.      |
-    |      Per the 0x8071 lifecycle, the device's LED buffer may  |
-    |      not survive mode 3->1 or a full reconnect, so we don't |
-    |      trust it to remember any prior state.                  |
-    |   3. Route through DeviceUpdateMode so both per-key Direct  |
-    |      (full per-key frame via DeviceUpdateLEDs) and zone     |
-    |      effects (SetEffect per cluster) re-establish           |
-    |      correctly. Covers the case where the active_mode was   |
-    |      changed in the GUI while the device was fading; that   |
-    |      mode change was dropped at the time and needs to land  |
-    |      here on wake.                                          |
-    \*-----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Re-establish the current active_mode on the device.   |
+    | Used by the wake path (after SetRgbPowerMode(1)       |
+    | cancels the firmware fade) and by the reconnect       |
+    | path (after a wireless or USB reconnect). Handles     |
+    | both per-key Direct and zone effect modes:            |
+    |                                                       |
+    | 1. Claim SW control (host mode + flags + power        |
+    |    mode). Retried internally; returns true iff        |
+    |    the final claim ACKed. ReconnectDevice's           |
+    |    fast-backoff loop uses this as the accept          |
+    |    signal.                                            |
+    | 2. Clear sent_colors so the next frame is a           |
+    |    full push. Per the 0x8071 lifecycle the            |
+    |    device's LED buffer may not survive mode           |
+    |    3->1 or a full reconnect, so we do not             |
+    |    trust it to remember prior state.                  |
+    | 3. Route through DeviceUpdateMode so both             |
+    |    per-key Direct (full per-key frame via             |
+    |    DeviceUpdateLEDs) and zone effects (SetEffect      |
+    |    per cluster) re-establish correctly. Covers        |
+    |    the case where active_mode changed in the GUI      |
+    |    while the device was fading; that change was       |
+    |    dropped then and lands here on wake.               |
+    \*-----------------------------------------------------*/
     bool claimed = controller->ClaimSWControlIfNeeded();
     sent_colors.clear();
     DeviceUpdateMode();

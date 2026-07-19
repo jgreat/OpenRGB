@@ -1429,9 +1429,10 @@ static bool HIDPP20Attach(RGBController* owner, hid_device_info* info, const std
     return(true);
 }
 
-/*------------------------------------------------------------------*\
-| Detach: one of the device's links went away. Is it still reachable?|
-\*------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Detach: one of the device's links went away.              |
+| Is it still reachable?                                    |
+\*---------------------------------------------------------*/
 static bool HIDPP20Detach(RGBController* owner, const std::string& path)
 {
     RGBController_LogitechHIDPP20* rgb_controller = dynamic_cast<RGBController_LogitechHIDPP20*>(owner);

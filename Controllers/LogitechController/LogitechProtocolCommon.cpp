@@ -165,10 +165,11 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
 
     hid_write(dev_use1, get_name.buffer, get_name.size());
 
-    /*------------------------------------------------------------*\
-    | Read until the matching response; skip unrelated             |
-    | frames (link notifications etc.) up to a small budget.       |
-    \*------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Read until the matching response, skipping            |
+    | unrelated frames (link notifications etc.) up to      |
+    | a small budget.                                       |
+    \*-----------------------------------------------------*/
     for(int reads = 0; reads < 8; reads++)
     {
         blankFAPmessage response;
@@ -207,10 +208,11 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
             name.pop_back();
         }
 
-        /*----------------------------------------------------------------*\
-        | Reject a garbled read: right length, junk bytes.                 |
-        | Callers treat an empty return as "no pairing name".              |
-        \*----------------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Reject a garbled read: right length, junk         |
+        | bytes. Callers read an empty return as            |
+        | "no pairing name".                                |
+        \*-------------------------------------------------*/
         for(unsigned char c : name)
         {
             if(c < 0x20 || c > 0x7E)

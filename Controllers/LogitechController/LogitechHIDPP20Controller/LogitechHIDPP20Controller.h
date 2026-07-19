@@ -570,12 +570,13 @@ public:
     void SubmitPerKeyFrame(const std::vector<RGBColor>& frame);
     bool HasPerKeyFrameSender() const;
 
-    /*---------------------------------------------------------*\
-    | True while RediscoverFeatures rebuilds the map. The       |
-    | effect engine must not paint/claim during it: has_perkey  |
-    | and zone/effect data flap false, so a claim here reaches  |
-    | flags=5 with an empty per-key layer.                      |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | True while RediscoverFeatures rebuilds the map.       |
+    | The effect engine must not paint or claim during      |
+    | it: has_perkey and zone/effect data flap false,       |
+    | so a claim here reaches flags=5 with an empty         |
+    | per-key layer.                                        |
+    \*-----------------------------------------------------*/
     bool DiscoveryInProgress() const;
 
     /*-----------------------------------------------------*\
@@ -714,20 +715,22 @@ public:
     \*-----------------------------------------------------*/
     std::recursive_mutex&   TransactionMutex()  { return transaction_mutex; }
 
-    /*---------------------------------------------------------*\
-    | Transports. A device can be reachable over its receiver   |
-    | and USB at once; only one link carries lighting (the      |
-    | firmware mutes the other), but the receiver slot is where |
-    | the device answers wirelessly, so it stays open for the   |
-    | controller's life and only the paint link moves. Link     |
-    | changes are heard by the per-node receiver watcher.       |
-    |  home link  = where we were detected (receiver slot when  |
-    |               there is one). Never closed.                |
-    |  paint link = where lighting goes; home unless a later    |
-    |               link took over.                             |
-    | AttachTransport takes on a new link; TransportLost answers|
-    | whether the device is still reachable over what is left.  |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Transports. A device can be reachable over its        |
+    | receiver and USB at once; only one link carries       |
+    | lighting (the firmware mutes the other), but the      |
+    | receiver slot is where the device answers             |
+    | wirelessly, so it stays open for the controller's     |
+    | life and only the paint link moves. Link changes      |
+    | are heard by the per-node receiver watcher.           |
+    |  home link  = where we were detected (receiver        |
+    |               slot when there is one). Never closed.  |
+    |  paint link = where lighting goes; home unless a      |
+    |               later link took over.                   |
+    | AttachTransport takes on a new link; TransportLost    |
+    | answers whether the device is still reachable over    |
+    | what is left.                                         |
+    \*-----------------------------------------------------*/
     bool            AttachTransport(hid_device* new_dev, const std::string& new_path, uint8_t new_device_index, uint16_t new_usage_page, bool from_receiver);
     bool            TransportLost(const std::string& path);
 
@@ -769,9 +772,10 @@ private:
     uint16_t                    home_usage_page;
     std::shared_ptr<std::mutex> home_mutex;
 
-    /*-----------------------------------------------------------*\
-    | Non-empty while a link other than the home link is painting.|
-    \*-----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Non-empty while some link other than the home         |
+    | link is painting.                                     |
+    \*-----------------------------------------------------*/
     std::string                 paint_path;
 
     /*-----------------------------------------------------*\
@@ -803,19 +807,21 @@ private:
     HIDPP20DeviceCapabilities     caps;
     HIDPP20Transport              transport;
 
-    /*---------------------------------------------------------*\
-    | Per-link feature cache (this controller is one device),   |
-    | keyed by command link. last_fap_error_ is the last        |
-    | HID++ error, for the restore self-heal (0x06/0x07).       |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-link feature cache (this controller is one        |
+    | device), keyed by command link. last_fap_error_       |
+    | is the last HID++ error, for the restore              |
+    | self-heal (0x06/0x07).                                |
+    \*-----------------------------------------------------*/
     std::map<std::string, HIDPP20LinkIndexMap> link_index_cache_;
     uint8_t                     last_fap_error_;
 
-    /*---------------------------------------------------------*\
-    | While pipelining_claim_ is set, SendAckedIntoFAP fires    |
-    | the write and records it here instead of blocking;        |
-    | VerifyClaimPipeline reconciles the batch afterward.       |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | While pipelining_claim_ is set, SendAckedIntoFAP      |
+    | fires the write and records it here instead of        |
+    | blocking. VerifyClaimPipeline reconciles the          |
+    | batch afterward.                                      |
+    \*-----------------------------------------------------*/
     bool                                pipelining_claim_;
     std::vector<HIDPP20PendingClaimCmd> claim_pipeline_;
 
@@ -863,11 +869,11 @@ private:
                                        uint8_t* data_out, size_t data_max,
                                        int timeout_ms);
 
-    /*--------------------------------------------------*\
-    | Centurion transport (0xFFA0)                       |
-    | Wraps messages in CPL framing, routes through      |
-    | CentPPBridge for sub-device access.                |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Centurion transport (0xFFA0)                          |
+    | Wraps messages in CPL framing, routes through         |
+    | CentPPBridge for sub-device access.                   |
+    \*-----------------------------------------------------*/
     int             SendCenturion(uint8_t feat_idx, uint8_t function,
                                   const uint8_t* data, size_t len);
     int             ReadCenturionDirect(uint8_t* feat_idx_out, uint8_t* function_out,
