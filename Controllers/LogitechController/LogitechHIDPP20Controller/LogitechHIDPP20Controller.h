@@ -97,8 +97,6 @@
 #define FN_8081_SET_SINGLE_VALUE            0x60
 #define FN_8081_FRAME_END                   0x70
 
-
-
 /*-----------------------------------------------------*\
 | Feature 0x0620 functions (headset RGB hostmode)       |
 \*-----------------------------------------------------*/
@@ -146,7 +144,6 @@ struct HIDPP20ZoneCluster
     uint8_t                     effect_count;
     std::vector<HIDPP20Effect>    effects;
 };
-
 
 /*---------------------------------------------------------*\
 | Per-model device quirks, behavioral differences that      |
@@ -591,7 +588,6 @@ public:
                                      const uint8_t* data, size_t len,
                                      const std::vector<uint8_t>& zone_ids);
     PerKeyFrameResult PerKeyFrameEnd();
-
 
     /*-------------------------------------------------*\
     | Zone effects (0x8071 / 0x8070)                    |

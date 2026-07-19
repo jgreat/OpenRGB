@@ -880,7 +880,6 @@ int LogitechHIDPP20Controller::SendStandard
     return result;
 }
 
-
 int LogitechHIDPP20Controller::ReadStandardDirect
     (
     uint8_t*    feat_idx_out,
@@ -2766,8 +2765,6 @@ void LogitechHIDPP20Controller::DiscoverPerKeyZones()
                 caps.has_numpad ? "yes" : "no");
 }
 
-
-
 void LogitechHIDPP20Controller::DiscoverKeyboardLayout()
 {
     uint8_t idx = GetFeatureIndex(HIDPP20_FEAT_KEYBOARD_LAYOUT);
@@ -3337,7 +3334,6 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
         LOG_DEBUG("%s 0x0620 host mode claimed", LOG_TAG);
         return true;
     }
-
 
     if(caps.idx_rgb_effects == 0 || !device_online.load())
     {
@@ -4798,8 +4794,6 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
 
     return result;
 }
-
-
 
 /*---------------------------------------------------------*\
 | Zone effects (0x8071 / 0x8070)                            |

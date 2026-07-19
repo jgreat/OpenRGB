@@ -1475,8 +1475,6 @@ REGISTER_HID_LINKED_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", HIDPP20LinkedCallbac
 REGISTER_HID_LINKED_DETECTOR_IPU_ONLY("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 2, 0xFF43, 514);
 REGISTER_HID_LINKED_DETECTOR_PU_ONLY ("Logitech HID++ 2.0", HIDPP20LinkedCallbacks(), 0xFFA0, 1);
 
-
-
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Keyboards                                                                                                                                         |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/

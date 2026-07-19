@@ -317,8 +317,6 @@ static const std::map<uint16_t, std::string> hidpp20_extras_zone_name =
     { 154, "Media Next"       },
 };
 
-
-
 /*---------------------------------------------------------*\
 | Mouse LED layout table                                    |
 | Each entry defines a matrix layout for a known mouse.     |
@@ -436,7 +434,6 @@ static const HeadsetLayout* FindHeadsetLayout(uint16_t pid_wireless, uint16_t pi
     return nullptr;
 }
 
-
 RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Controller* controller_ptr)
 {
     controller = controller_ptr;
@@ -486,7 +483,6 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         Direct.color_mode = MODE_COLORS_PER_LED;
         modes.push_back(Direct);
     }
-
 
     /*----------------------------------------------------------*\
     | Off mode: always available                                 |
@@ -955,7 +951,6 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
             KeyboardLayoutManager klm(kb_layout, kb_size);
 
-
             zone perkey_zone;
             perkey_zone.name       = ZONE_EN_KEYBOARD;
             perkey_zone.type       = ZONE_TYPE_MATRIX;
@@ -1203,7 +1198,6 @@ void RGBController_LogitechHIDPP20::SetupZones()
     SetupColors();
 }
 
-
 void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 {
     /*-----------------------------------------------------*\
@@ -1296,7 +1290,6 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         controller->SetHeadsetRGBHostmodeColors(colors);
         return;
     }
-
 
     if(caps.has_perkey && (unsigned int)active_mode < modes.size() &&
        modes[active_mode].color_mode == MODE_COLORS_PER_LED)
@@ -1439,7 +1432,6 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
             }
         }
     }
-
 
     /*-----------------------------------------------------*\
     | Apply dim brightness scaling if not at                |
@@ -1665,7 +1657,6 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
 
     PerKeyFrameResult commit = controller->PerKeyFrameEnd();
 
-
     /*-----------------------------------------------------*\
     | Size sent_colors to the snapshot before the           |
     | commit loop writes by index, empty on the             |
@@ -1794,7 +1785,6 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
         controller->CancelRetryPaint();
     }
 }
-
 
 void RGBController_LogitechHIDPP20::DeviceUpdateZoneLEDs(int /*zone*/)
 {
