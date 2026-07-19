@@ -85,11 +85,11 @@ void LogitechHIDPP20IdleSettings::load()
 {
     json settings = ResourceManager::get()->GetSettingsManager()->GetSettings(SETTINGS_KEY);
 
-    /*---------------------------------------------------------*\
-    | Empty / missing key means the plugin is not in use.       |
-    | Reset both profiles to defaults with configured=false so  |
-    | the controller defers to firmware.                        |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Empty / missing key means the plugin is not in use.   |
+    | Reset both profiles to defaults with configured=false |
+    | so the controller defers to firmware.                 |
+    \*-----------------------------------------------------*/
     if(!settings.is_object() || settings.empty())
     {
         configured      = false;

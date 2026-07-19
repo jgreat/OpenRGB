@@ -28,9 +28,9 @@
 #include "RGBController.h"
 #include "LogitechProtocolCommon.h"
 
-/*-----------------------------------------------------*\
-| HID++ 2.0 Feature Page IDs                            |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| HID++ 2.0 Feature Page IDs                                |
+\*---------------------------------------------------------*/
 #define HIDPP20_FEAT_IROOT                    0x0000
 #define HIDPP20_FEAT_FEATURE_SET              0x0001
 #define HIDPP20_FEAT_DEVICE_NAME_TYPE         0x0005
@@ -72,9 +72,9 @@
 \*---------------------------------------------------------*/
 #define HIDPP20_SW_ID                         0x07
 
-/*-----------------------------------------------------*\
-| Feature 0x8071 functions                              |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Feature 0x8071 functions                                  |
+\*---------------------------------------------------------*/
 #define FN_8071_GET_INFO                    0x00
 #define FN_8071_SET_EFFECT                  0x10
 #define FN_8071_SET_PATTERN                 0x20
@@ -85,9 +85,9 @@
 #define FN_8071_PWR_CONFIG                  0x70
 #define FN_8071_PWR_MODE                    0x80
 
-/*-----------------------------------------------------*\
-| Feature 0x8081 functions                              |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Feature 0x8081 functions                                  |
+\*---------------------------------------------------------*/
 #define FN_8081_GET_INFO                    0x00
 #define FN_8081_SET_INDIVIDUAL              0x10
 #define FN_8081_SET_CONSECUTIVE             0x20
@@ -118,9 +118,9 @@
 \*---------------------------------------------------------*/
 #define HIDPP20_8080_KEYS_PER_FRAME         14
 
-/*-----------------------------------------------------*\
-| Feature 0x0620 functions (headset RGB hostmode)       |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Feature 0x0620 functions (headset RGB hostmode)           |
+\*---------------------------------------------------------*/
 #define FN_0620_GET_INFO                    0x00
 #define FN_0620_GET_RGB_ZONE_INFO           0x10
 #define FN_0620_SET_INDIVIDUAL_RGB_ZONES    0x20
@@ -131,22 +131,22 @@
 #define FN_0620_GET_HOST_MODE_STATE         0x70
 #define FN_0620_SET_HOST_MODE_STATE         0x80
 
-/*-----------------------------------------------------*\
-| Feature 0x8100 functions                              |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Feature 0x8100 functions                                  |
+\*---------------------------------------------------------*/
 #define FN_8100_SET_ONBOARD_MODE            0x10
 #define FN_8100_GET_ONBOARD_MODE            0x20
 
-/*-----------------------------------------------------*\
-| Feature 0x8101 functions                              |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Feature 0x8101 functions                                  |
+\*---------------------------------------------------------*/
 #define FN_8101_GET_SET_MODE                0x60
 #define FN_8101_LOAD                        0x80    // load(partition, sector, size)
 #define FN_8101_READBUFFER                  0xC0    // readBuffer(offset)
 
-/*-----------------------------------------------------*\
-| Zone cluster effect entry                             |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Zone cluster effect entry                                 |
+\*---------------------------------------------------------*/
 struct HIDPP20Effect
 {
     uint8_t     index;
@@ -155,9 +155,9 @@ struct HIDPP20Effect
     uint16_t    default_period;
 };
 
-/*-----------------------------------------------------*\
-| Zone cluster info from 0x8071 GetRgbClusterInfo       |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Zone cluster info from 0x8071 GetRgbClusterInfo           |
+\*---------------------------------------------------------*/
 struct HIDPP20ZoneCluster
 {
     uint8_t                     index;
@@ -227,9 +227,9 @@ struct HIDPP20PendingClaimCmd
     size_t      len;
 };
 
-/*-----------------------------------------------------*\
-| Device capabilities discovered via feature probing    |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Device capabilities discovered via feature probing        |
+\*---------------------------------------------------------*/
 struct HIDPP20DeviceCapabilities
 {
     std::string     device_name;
@@ -265,10 +265,10 @@ struct HIDPP20DeviceCapabilities
     uint8_t         idx_disable_keys_by_usage;  /* 0x4522: keyboard-family handshake */
     uint16_t        rgb_feature_page;
 
-    /*--------------------------------------------------*\
-    | Resolved function IDs for the RGB effects feature  |
-    | Varies between 0x8070, 0x8071, 0x0600              |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Resolved function IDs for the RGB effects feature     |
+    | Varies between 0x8070, 0x8071, 0x0600                 |
+    \*-----------------------------------------------------*/
     uint8_t         fn_set_effect;
     uint8_t         fn_sw_control;
     uint8_t         fn_pwr_config;
@@ -276,12 +276,12 @@ struct HIDPP20DeviceCapabilities
     bool            has_power_mgmt;
     bool            sw_control_simple;
 
-    /*--------------------------------------------------*\
-    | Persistent NV settings read from RGBEffects fn3    |
-    | (FN_8071_NV_CONFIG). Capability 0x0020 is the      |
-    | sleep ramp / off-ramp transition (enabled +        |
-    | ramp_seconds).                                     |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Persistent NV settings read from RGBEffects fn3       |
+    | (FN_8071_NV_CONFIG). Capability 0x0020 is the         |
+    | sleep ramp / off-ramp transition (enabled +           |
+    | ramp_seconds).                                        |
+    \*-----------------------------------------------------*/
     bool            nv_sleep_ramp_known;
     bool            nv_sleep_ramp_enabled;
     uint8_t         nv_sleep_ramp_seconds;
@@ -307,9 +307,9 @@ struct HIDPP20DeviceCapabilities
     bool            has_effect_cards;
     uint8_t         effect_card_template[2];
 
-    /*-------------------------------------------------*\
-    | Discovered zone and LED data                      |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Discovered zone and LED data                          |
+    \*-----------------------------------------------------*/
     std::vector<HIDPP20ZoneCluster>   zone_clusters;
     std::vector<uint16_t>           perkey_zone_ids;
     std::vector<uint8_t>            headset_rgb_hostmode_zone_ids;  /* 0x0620 fn1 result */
@@ -376,10 +376,10 @@ struct HIDPP20Transport
                                             //   >0 = sub-device present, payload size in bytes
 };
 
-/*-----------------------------------------------------*\
-| Power management state machine                        |
-| Matches Solaar's RGBPowerManager states               |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Power management state machine                            |
+| Matches Solaar's RGBPowerManager states                   |
+\*---------------------------------------------------------*/
 enum HIDPP20PowerState
 {
     HIDPP20_POWER_ACTIVE   = 0,
@@ -388,9 +388,9 @@ enum HIDPP20PowerState
     HIDPP20_POWER_SLEEPING = 3,
 };
 
-/*-----------------------------------------------------*\
-| Parsed HID++ message for the response queue           |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Parsed HID++ message for the response queue               |
+\*---------------------------------------------------------*/
 struct HIDPP20RawMessage
 {
     uint8_t feat;
@@ -447,23 +447,23 @@ struct HIDPP20RetryPolicy
     const char*     name;           // for logging ("reliable", etc.)
 };
 
-/*------------------------------------------------------*\
-| Canned backoff schedules.                              |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Canned backoff schedules.                                 |
+\*---------------------------------------------------------*/
 static constexpr uint16_t HIDPP20_BACKOFF_RELIABLE[] =
     { 0, 63, 125, 250, 500, 1000, 2000 };
 static constexpr uint16_t HIDPP20_BACKOFF_PROBE[] =
     { 0, 100 };
 
-/*------------------------------------------------------*\
-| SW-control reclaim backoff. Used by ReconnectDevice    |
-| to retry the claim+push sequence after a wireless      |
-| reconnect, racing the firmware boot animation. The     |
-| vendor app typically lands control in ~50ms; this      |
-| schedule fits                                          |
-| 6 attempts inside ~620ms so the animation never gets   |
-| a chance to become visible.                            |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| SW-control reclaim backoff. Used by ReconnectDevice       |
+| to retry the claim+push sequence after a wireless         |
+| reconnect, racing the firmware boot animation. The        |
+| vendor app typically lands control in ~50ms; this         |
+| schedule fits                                             |
+| 6 attempts inside ~620ms so the animation never gets      |
+| a chance to become visible.                               |
+\*---------------------------------------------------------*/
 static constexpr uint16_t HIDPP20_RECLAIM_BACKOFF_MS[] =
     { 0, 20, 40, 80, 160, 320 };
 
@@ -501,14 +501,14 @@ static constexpr uint16_t HIDPP20_PERKEY_ACK_WAIT_MS = 60;
 static constexpr uint16_t HIDPP20_PERKEY_ACK_TAIL_MS = 25;
 static constexpr uint8_t  HIDPP20_PERKEY_WINDOW_GROW_AFTER = 16;
 
-/*-----------------------------------------------------*\
-| Deep-sleep detection threshold. After StartSleep()    |
-| commands the firmware fade, the device eventually     |
-| enters deep sleep and returns BUSY to every FrameEnd. |
-| Once this many consecutive FrameEnd attempts exhaust  |
-| all BUSY retries while power_state == SLEEPING, we    |
-| suppress further frame sends until Wake() fires.      |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Deep-sleep detection threshold. After StartSleep()        |
+| commands the firmware fade, the device eventually         |
+| enters deep sleep and returns BUSY to every FrameEnd.     |
+| Once this many consecutive FrameEnd attempts exhaust      |
+| all BUSY retries while power_state == SLEEPING, we        |
+| suppress further frame sends until Wake() fires.          |
+\*---------------------------------------------------------*/
 static constexpr int HIDPP20_DEEP_SLEEP_FAILURE_THRESHOLD = 5;
 
 /*---------------------------------------------------------*\
@@ -539,14 +539,14 @@ static constexpr HIDPP20RetryPolicy HIDPP20_POLICY_RELIABLE = {
     "reliable"
 };
 
-/*------------------------------------------------------*\
-| Probe policy: tight budget for is-this-HID++ checks    |
-| during initial discovery. ~500ms worst case for dead   |
-| devices, vs ~6s for reliable. One retry handles a      |
-| transient hiccup on the first IRoot call (e.g. on a    |
-| busy mouse), but we bail fast on truly non-responsive  |
-| or non-HID++ hidraws so probe latency stays bounded.   |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Probe policy: tight budget for is-this-HID++ checks       |
+| during initial discovery. ~500ms worst case for dead      |
+| devices, vs ~6s for reliable. One retry handles a         |
+| transient hiccup on the first IRoot call (e.g. on a       |
+| busy mouse), but we bail fast on truly non-responsive     |
+| or non-HID++ hidraws so probe latency stays bounded.      |
+\*---------------------------------------------------------*/
 /*---------------------------------------------------------*\
 | Rolling resync.  The per-key stream is a delta and takes  |
 | an ACK as proof of paint, so a write the device answers   |
@@ -582,9 +582,9 @@ public:
                             hid_device* perkey_vl_dev = nullptr);
     ~LogitechHIDPP20Controller();
 
-    /*-------------------------------------------------*\
-    | Lifecycle                                         |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Lifecycle                                             |
+    \*-----------------------------------------------------*/
     bool            Probe();
 
     /*-----------------------------------------------------*\
@@ -616,9 +616,9 @@ public:
     void            Initialize();
     void            Shutdown();
 
-    /*-------------------------------------------------*\
-    | Accessors                                         |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Accessors                                             |
+    \*-----------------------------------------------------*/
     const HIDPP20DeviceCapabilities&  GetCapabilities() const;
     const HIDPP20Transport&           GetTransport() const   { return transport; }
     std::string     GetDeviceLocation();
@@ -658,47 +658,47 @@ public:
     PerKeyFrameResult PerKeyFrameEnd();
 
     /*-----------------------------------------------------*\
-    | Per-key lighting (0x8080). Addresses (keyType, keyId);|
-    | fn3 rides the 0x12 report on dev_perkey_vl, fn5       |
-    | FlushLEDS commits on dev. The key set comes from      |
-    | DiscoverPerKey8080: never hardcoded.                  |
+    | Per-key lighting (0x8080). Addresses (keyType,        |
+    | keyId); fn3 rides the 0x12 report on dev_perkey_vl,   |
+    | fn5 FlushLEDS commits on dev. The key set comes       |
+    | from DiscoverPerKey8080: never hardcoded.             |
     \*-----------------------------------------------------*/
     void              SetPerKey8080(const std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>>& by_type);
     void              PerKeyCommit8080();
 
-    /*-------------------------------------------------*\
-    | Zone effects (0x8071 / 0x8070)                    |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Zone effects (0x8071 / 0x8070)                        |
+    \*-----------------------------------------------------*/
     void            SetZoneEffect(uint8_t cluster_idx, uint8_t effect_idx,
                                   uint16_t effect_id,
                                   unsigned char r, unsigned char g, unsigned char b,
                                   uint16_t period, unsigned char brightness,
                                   unsigned char direction, bool persist);
 
-    /*---------------------------------------------------*\
-    | Headset RGB hostmode (0x0620).                      |
-    | Sticky-claim model: SetHostMode() claims once via   |
-    | fn8, then each write is fn5 (single-value) or fn2   |
-    | (individual) + fn6 FrameEnd[0x01]. 0x02 persist was |
-    | tested and does not work on G522 firmware.          |
-    \*---------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Headset RGB hostmode (0x0620).                        |
+    | Sticky-claim model: SetHostMode() claims once via     |
+    | fn8, then each write is fn5 (single-value) or fn2     |
+    | (individual) + fn6 FrameEnd[0x01]. 0x02 persist was   |
+    | tested and does not work on G522 firmware.            |
+    \*-----------------------------------------------------*/
     void            SetHeadsetRGBHostmodeColors(const std::vector<RGBColor>& zone_colors);
 
-    /*-------------------------------------------------*\
-    | SW control management                             |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | SW control management                                 |
+    \*-----------------------------------------------------*/
     int             SetSWControl(uint8_t mode, uint8_t flags);
     void            SetRGBPowerMode(uint8_t mode);
     void            SetHostMode();
     bool            ClaimSWControlIfNeeded();
     void            UpgradeSwControlAfterFirstPaint();
 
-    /*-------------------------------------------------*\
-    | Keyboard-family handshake (0x4522 fn3 + fn1).     |
-    | G815 / G915 / G Pro send this before any mode     |
-    | write. Feature-gated no-op on devices (G502 /     |
-    | G515) that don't enumerate 0x4522.                |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Keyboard-family handshake (0x4522 fn3 + fn1).         |
+    | G815 / G915 / G Pro send this before any mode         |
+    | write. Feature-gated no-op on devices (G502 /         |
+    | G515) that don't enumerate 0x4522.                    |
+    \*-----------------------------------------------------*/
     void            DoDisableKeysByUsageHandshake();
 
     /*--------------------------------------------------*\
@@ -710,12 +710,12 @@ public:
     \*--------------------------------------------------*/
     void            DoKeyboardFamilyPerKeyPrep();
 
-    /*--------------------------------------------------*\
-    | Wake-repaint flag. Set by Wake() before calling    |
-    | request_repaint_fn so the repaint callback knows   |
-    | to invalidate sent_colors (force a full per-key    |
-    | push) without triggering the claim/prep sequence.  |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Wake-repaint flag. Set by Wake() before calling       |
+    | request_repaint_fn so the repaint callback knows      |
+    | to invalidate sent_colors (force a full per-key       |
+    | push) without triggering the claim/prep sequence.     |
+    \*-----------------------------------------------------*/
     bool            ConsumeWakeFullRepaint();
     /*-----------------------------------------------------*\
     | The prep is a claim-time operation, not a per-frame   |
@@ -736,12 +736,12 @@ public:
     \*-----------------------------------------------------*/
     bool            AwaitingSWControlUpgrade() const { return sw_control_needs_upgrade_to_5; }
 
-    /*--------------------------------------------------*\
-    | Per-key retry scheduling. Called by the RGB        |
-    | controller's DeviceUpdateLEDs on partial-commit    |
-    | frames; the power thread polls and fires           |
-    | request_repaint_fn when a retry deadline expires.  |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key retry scheduling. Called by the RGB           |
+    | controller's DeviceUpdateLEDs on partial-commit       |
+    | frames; the power thread polls and fires              |
+    | request_repaint_fn when a retry deadline expires.     |
+    \*-----------------------------------------------------*/
     void            ScheduleRetryPaint();
     void            CancelRetryPaint();
     void            TickRetryPaintIfPending();
@@ -756,9 +756,9 @@ public:
     \*-----------------------------------------------------*/
     void            DoObservedPerKeyPrep();
 
-    /*--------------------------------------------------*\
-    | Power management (idle/dim/sleep/wake)             |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Power management (idle/dim/sleep/wake)                |
+    \*-----------------------------------------------------*/
     void            StartPowerManager();
     void            StopPowerManager();
     void            StartEventWatcher();
@@ -934,9 +934,9 @@ private:
                                 uint8_t* data_out, size_t data_max,
                                 int timeout_ms = LOGITECH_PROTOCOL_TIMEOUT);
 
-    /*--------------------------------------------------*\
-    | Standard HID++ transport (0xFF00/0xFF43)           |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Standard HID++ transport (0xFF00/0xFF43)              |
+    \*-----------------------------------------------------*/
     int             SendStandard(uint8_t feat_idx, uint8_t function,
                                  const uint8_t* data, size_t len);
     int             ReadStandardDirect(uint8_t* feat_idx_out, uint8_t* function_out,
@@ -964,13 +964,13 @@ private:
     int             SendVeryLongFrame(uint8_t feat_idx, uint8_t function,
                                       const uint8_t* data, size_t len);
 
-    /*--------------------------------------------------*\
-    | Reader thread dispatch layer                       |
-    | ReadHIDDirect: raw HID read (used by reader thread |
-    |   and during Probe before reader starts).          |
-    | ReadFromQueue: waits on response queue filled by   |
-    |   the reader thread.                               |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Reader thread dispatch layer                          |
+    | ReadHIDDirect: raw HID read (used by reader thread    |
+    | and during Probe before reader starts).               |
+    | ReadFromQueue: waits on response queue filled by      |
+    | the reader thread.                                    |
+    \*-----------------------------------------------------*/
     int             ReadHIDDirect(uint8_t* feat_idx_out, uint8_t* function_out,
                                   uint8_t* data_out, size_t data_max,
                                   int timeout_ms);
@@ -978,46 +978,46 @@ private:
                                   uint8_t* data_out, size_t data_max,
                                   int timeout_ms);
 
-    /*---------------------------------------------------*\
-    | High-level helpers                                  |
-    | SendAndReceive is retained as a thin wrapper        |
-    | around SendAcked with the reliable policy, for      |
-    | call-site stability.                                |
-    \*---------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | High-level helpers                                    |
+    | SendAndReceive is retained as a thin wrapper          |
+    | around SendAcked with the reliable policy, for        |
+    | call-site stability.                                  |
+    \*-----------------------------------------------------*/
     int             SendAndReceive(uint8_t feat_idx, uint8_t function,
                                    const uint8_t* send_data, size_t send_len,
                                    uint8_t* recv_data, size_t recv_max);
 
-    /*---------------------------------------------------*\
-    | Unified send-and-ack primitive with retry policy.   |
-    | All command paths converge here. Returns:           |
-    |   >0 : bytes copied into recv_data                  |
-    |    0 : timeout / BUSY exhaustion                    |
-    |   -1 : non-BUSY HID++ error                         |
-    |   -2 : wire error (SendMessage failed)              |
-    | If hidpp20_error_out is non-null and return is -1,  |
-    | the HID++ error code is stored there.               |
-    \*---------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Unified send-and-ack primitive with retry policy.     |
+    | All command paths converge here. Returns:             |
+    | >0 : bytes copied into recv_data                      |
+    | 0 : timeout / BUSY exhaustion                         |
+    | -1 : non-BUSY HID++ error                             |
+    | -2 : wire error (SendMessage failed)                  |
+    | If hidpp20_error_out is non-null and return is -1,    |
+    | the HID++ error code is stored there.                 |
+    \*-----------------------------------------------------*/
     int             SendAcked(uint8_t feat_idx, uint8_t function,
                               const uint8_t* send_data, size_t send_len,
                               uint8_t* recv_data, size_t recv_max,
                               const HIDPP20RetryPolicy& policy = HIDPP20_POLICY_RELIABLE,
                               uint8_t* hidpp20_error_out = nullptr);
 
-    /*--------------------------------------------------*\
-    | Compatibility shim: same as SendAcked but writes   |
-    | the response into a blankFAPmessage. Used by       |
-    | callers that inherited the SendLong+ReadResponse   |
-    | interface and inspect response.data[] downstream.  |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Compatibility shim: same as SendAcked but writes      |
+    | the response into a blankFAPmessage. Used by          |
+    | callers that inherited the SendLong+ReadResponse      |
+    | interface and inspect response.data[] downstream.     |
+    \*-----------------------------------------------------*/
     int             SendAckedIntoFAP(uint8_t feat_idx, uint8_t function,
                                      const uint8_t* send_data, size_t send_len,
                                      blankFAPmessage& response,
                                      const HIDPP20RetryPolicy& policy = HIDPP20_POLICY_RELIABLE);
 
-    /*-------------------------------------------------*\
-    | Feature discovery                                 |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Feature discovery                                     |
+    \*-----------------------------------------------------*/
     uint8_t         GetFeatureIndex(uint16_t feature_page,
                                     const HIDPP20RetryPolicy& policy = HIDPP20_POLICY_RELIABLE);
     uint8_t         GetFeatureVersion(uint16_t feature_page) const;
@@ -1039,9 +1039,9 @@ private:
                                          bool log_colors);
     void            DiscoverKeyboardLayout();
 
-    /*-------------------------------------------------*\
-    | Power management internals                        |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Power management internals                            |
+    \*-----------------------------------------------------*/
     void            ReaderThreadFunc();
     void            PowerThreadFunc();
     void            DispatchEvent(uint8_t feat, uint8_t func, const uint8_t* data);
@@ -1076,12 +1076,12 @@ private:
     void               HealStaleMapIfNeeded(const char* reclaim_reason); /* rediscover if a reclaim hit 0x06/0x07 */
     void               VerifyClaimPipeline(); /* reconcile a pipelined claim's ACKs, blocking-retry any miss */
 
-    /*----------------------------------------------------*\
-    | Platform-specific. Returns the friendly name for a   |
-    | Centurion sub-device at the given hidapi path, or "" |
-    | if no name is available. Linux reads HID_NAME from   |
-    | sysfs; Windows uses hid_device_info::product_string. |
-    \*----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Platform-specific. Returns the friendly name for a    |
+    | Centurion sub-device at the given hidapi path, or ""  |
+    | if no name is available. Linux reads HID_NAME from    |
+    | sysfs; Windows uses hid_device_info::product_string.  |
+    \*-----------------------------------------------------*/
     std::string     GetCenturionSubDeviceName(const std::string& path);
 
     /*-----------------------------------------------------*\
@@ -1094,18 +1094,18 @@ private:
                                  uint8_t new_device_index, uint16_t new_usage_page,
                                  std::shared_ptr<std::mutex> new_mutex);
 
-    /*-------------------------------------------------*\
-    | Reader thread + response queue                    |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Reader thread + response queue                        |
+    \*-----------------------------------------------------*/
     std::thread*            reader_thread;
     std::atomic<bool>       reader_running;
     std::mutex              response_mutex;
     std::condition_variable response_cv;
     std::deque<HIDPP20RawMessage> response_queue;
 
-    /*-------------------------------------------------*\
-    | Power thread (state machine + command sender)     |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Power thread (state machine + command sender)         |
+    \*-----------------------------------------------------*/
     std::thread*            power_thread;
     std::atomic<bool>       power_thread_running;
     std::atomic<int>        pending_activity;       // -1=none, 0=idle, 1+=active
@@ -1113,21 +1113,21 @@ private:
     std::atomic<bool>       device_online;          // false when device is unreachable
     std::atomic<int>        consecutive_timeouts;   // reset on successful response
 
-    /*-------------------------------------------------*\
-    | Power management state                            |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Power management state                                |
+    \*-----------------------------------------------------*/
     HIDPP20PowerState         power_state;
     std::mutex              power_mutex;
     std::atomic<bool>       deep_sleep;             // true once device stops responding after StartSleep()
     std::atomic<int>        consecutive_frame_end_failures; // FrameEnd BUSY exhaustions while SLEEPING
 
-    /*-------------------------------------------------*\
-    | Dim ramp state                                    |
-    | dim_brightness_pct is applied by DeviceUpdateLEDs |
-    | to scale colors before pushing to device.         |
-    | This is our own host-side animation, independent  |
-    | of any firmware dim/sleep timers.                 |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Dim ramp state                                        |
+    | dim_brightness_pct is applied by DeviceUpdateLEDs     |
+    | to scale colors before pushing to device.             |
+    | This is our own host-side animation, independent      |
+    | of any firmware dim/sleep timers.                     |
+    \*-----------------------------------------------------*/
     #define DIM_STEPS                           25
     #define DIM_INTERVAL_MS                     200
     #define DIM_TARGET_PCT                      50
@@ -1135,47 +1135,47 @@ private:
     int              dim_step;
     std::chrono::steady_clock::time_point next_dim_time;
 
-    /*-------------------------------------------------*\
-    | Sleep timer                                       |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Sleep timer                                           |
+    \*-----------------------------------------------------*/
     std::chrono::steady_clock::time_point sleep_deadline;
 
-    /*--------------------------------------------------*\
-    | Last idle-settings re-read timestamp. Drives the   |
-    | 500ms poll in PowerThreadFunc that re-reads the    |
-    | LogitechHIDPP20IdleSettings JSON key so updates    |
-    | from the plugin (or manual edits) apply within     |
-    | about half a second without any callback plumbing. |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Last idle-settings re-read timestamp. Drives the      |
+    | 500ms poll in PowerThreadFunc that re-reads the       |
+    | LogitechHIDPP20IdleSettings JSON key so updates       |
+    | from the plugin (or manual edits) apply within        |
+    | about half a second without any callback plumbing.    |
+    \*-----------------------------------------------------*/
     std::chrono::steady_clock::time_point last_idle_poll;
 
-    /*-------------------------------------------------*\
-    | Effective idle/sleep timers used by the state     |
-    | machine. Populated from the firmware snapshot by  |
-    | default, then possibly overridden by profile      |
-    | values in ApplyPowerSavingProfile.                |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Effective idle/sleep timers used by the state         |
+    | machine. Populated from the firmware snapshot by      |
+    | default, then possibly overridden by profile          |
+    | values in ApplyPowerSavingProfile.                    |
+    \*-----------------------------------------------------*/
     uint16_t        idle_timeout_s;
     uint16_t        sleep_timeout_s;
 
-    /*--------------------------------------------------*\
-    | Firmware-configured timer snapshot. Read at init   |
-    | (and on reconnect) by ReadFirmwareTimers and       |
-    | never overwritten by profile application, so       |
-    | that the unconfigured fallback path and transition |
-    | back from a user profile both have a clean set     |
-    | of defaults to return to.                          |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Firmware-configured timer snapshot. Read at init      |
+    | (and on reconnect) by ReadFirmwareTimers and          |
+    | never overwritten by profile application, so          |
+    | that the unconfigured fallback path and transition    |
+    | back from a user profile both have a clean set        |
+    | of defaults to return to.                             |
+    \*-----------------------------------------------------*/
     uint16_t        fw_idle_timeout_s   = 60;
     uint16_t        fw_sleep_timeout_s  = 300;
     uint16_t        written_idle_s      = 0;    // last value written to device RAM (0 = not written yet)
     uint16_t        written_sleep_s     = 0;
 
-    /*--------------------------------------------------*\
-    | Host-side idle/dim/sleep state.                    |
-    | Populated from LogitechHIDPP20IdleSettings on each |
-    | ApplyPowerSavingProfile() invocation.              |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Host-side idle/dim/sleep state.                       |
+    | Populated from LogitechHIDPP20IdleSettings on each    |
+    | ApplyPowerSavingProfile() invocation.                 |
+    \*-----------------------------------------------------*/
     bool            ps_dim_enabled          = false;
     int             ps_dim_target_pct       = DIM_TARGET_PCT;
     bool            ps_sleep_enabled        = false;
@@ -1294,9 +1294,9 @@ private:
     bool                    pending_frame_valid    = false;
     uint32_t                pending_frames_skipped = 0;
 
-    /*-------------------------------------------------*\
-    | Callbacks                                         |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Callbacks                                             |
+    \*-----------------------------------------------------*/
     std::function<void()> request_repaint_fn;
     std::function<bool()> reapply_active_mode_fn;
     std::string                 pairing_name;   /* receiver-stored codename, "" if unknown */
