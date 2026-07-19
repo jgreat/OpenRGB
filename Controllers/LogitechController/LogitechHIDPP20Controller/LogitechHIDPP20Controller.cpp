@@ -2738,11 +2738,11 @@ void LogitechHIDPP20Controller::DiscoverHeadsetRGBHostmode()
                  response.data[12], response.data[13], response.data[14],
                  response.data[15]);
 
-        /*------------------------------------------------------*\
-        | First-pass decode: byte 0 = zone count, bytes 1..N =   |
-        | zone IDs. Bounds-check against the 16-byte data        |
-        | window. Refine once we see real G522 output.           |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | First-pass decode: byte 0 = zone count, bytes     |
+        | 1..N = zone IDs. Bounds-check against the 16-byte |
+        | data window. Refine once we see real G522 output. |
+        \*-------------------------------------------------*/
         uint8_t zone_count = response.data[0];
 
         if(zone_count > 0 && zone_count <= 15)
@@ -3019,18 +3019,19 @@ size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
 }
 
 /*---------------------------------------------------------*\
-| Feature 0x8080 (Per Key Lighting) discovery. Separate from|
-| 0x8081: keys are (keyType u16 BE, keyId u8 = USB HID      |
-| usage); SetKeyColors rides the 0x12 very-long report.     |
-| Nothing lists the keyTypes, fn0 GetInfo returns only a    |
-| count and a typeFlags word, so sweep candidates (low byte |
-| 0x00..0xFF plus the u16 high-bit values) and confirm each |
-| the way the official app does: fn2 GetKeyColors returning |
-| >= 1 real keyId. fn1 GetKeyTypeInfo is advisory, never a  |
-| gate, V1 firmware (G810) errors on fn1 yet drives per-key |
-| fine. typeFlags is a completeness oracle only and must not|
-| restrict the sweep (the C32B mask would drop the G910's   |
-| media keyType). Read-only: fn0/fn1/fn2, all on dev.       |
+| Feature 0x8080 (Per Key Lighting) discovery. Separate     |
+| from 0x8081: keys are (keyType u16 BE, keyId u8 = USB     |
+| HID usage); SetKeyColors rides the 0x12 very-long         |
+| report. Nothing lists the keyTypes, fn0 GetInfo returns   |
+| only a count and a typeFlags word, so sweep candidates    |
+| (low byte 0x00..0xFF plus the u16 high-bit values) and    |
+| confirm each the way the official app does: fn2           |
+| GetKeyColors returning >= 1 real keyId. fn1               |
+| GetKeyTypeInfo is advisory, never a gate, V1 firmware     |
+| (G810) errors on fn1 yet drives per-key fine. typeFlags   |
+| is a completeness oracle only and must not restrict the   |
+| sweep (the C32B mask would drop the G910's media          |
+| keyType). Read-only: fn0/fn1/fn2, all on dev.             |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20Controller::DiscoverPerKey8080()
 {
@@ -3850,25 +3851,29 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
         return true;
     }
 
-    /*---------------------------------------------------------*\
-    | Two-phase claim to avoid the visible onboard->host flash. |
-    |                                                           |
-    | SW Control flags bits (from a wire capture, the doc's     |
-    | overview mislabels them): bit 0 = effect control, bit 1 = |
-    | power management, bit 2 = NV config. Setting the effect   |
-    | bit suspends the firmware effect engine, and anything not |
-    | painted since renders as a firmware default (the 0xFFFFFF |
-    | per-key buffer, or the saved effect card on bad input).   |
-    |                                                           |
-    | So claim with flags=6: the firmware engine keeps rendering|
-    | until we replace its output. We cannot stay there, the    |
-    | idle/wake machine needs flags=5/3 as its active/idle      |
-    | signals, so after the first complete per-key frame, when  |
-    | per-key masks zone output anyway, upgrade 6->5 invisibly. |
-    |                                                           |
-    | No power-timer writes at claim: our StartSleep trigger    |
-    | fires SetRgbPowerMode(3) explicitly when a fade is wanted.|
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Two-phase claim to avoid the visible                  |
+    | onboard->host flash.                                  |
+    |                                                       |
+    | SW Control flags bits (from a wire capture, the       |
+    | doc's overview mislabels them): bit 0 = effect        |
+    | control, bit 1 = power management, bit 2 = NV         |
+    | config. Setting the effect bit suspends the firmware  |
+    | effect engine, and anything not painted since         |
+    | renders as a firmware default (the 0xFFFFFF per-key   |
+    | buffer, or the saved effect card on bad input).       |
+    |                                                       |
+    | So claim with flags=6: the firmware engine keeps      |
+    | rendering until we replace its output. We cannot      |
+    | stay there, the idle/wake machine needs flags=5/3     |
+    | as its active/idle signals, so after the first        |
+    | complete per-key frame, when per-key masks zone       |
+    | output anyway, upgrade 6->5 invisibly.                |
+    |                                                       |
+    | No power-timer writes at claim: our                   |
+    | StartSleep trigger fires SetRgbPowerMode(3)           |
+    | explicitly when a fade is wanted.                     |
+    \*-----------------------------------------------------*/
     /*-----------------------------------------------------*\
     | Fire the whole claim back-to-back, no per-command ACK |
     | wait; VerifyClaimPipeline reconciles it.              |
@@ -4373,11 +4378,12 @@ void LogitechHIDPP20Controller::SetPerKeyColors
         return;
     }
 
-    /*---------------------------------------------------------*\
-    | Batch into SetIndividualRgbZones (fn1): 4 entries/packet  |
-    | Each entry = [zone_id, R, G, B]. Track the zones in each  |
-    | batch so PerKeyFrameEnd can report which committed.       |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Batch into SetIndividualRgbZones (fn1): 4             |
+    | entries/packet Each entry = [zone_id, R,              |
+    | G, B]. Track the zones in each batch so               |
+    | PerKeyFrameEnd can report which committed.            |
+    \*-----------------------------------------------------*/
     uint8_t              data[16];
     std::vector<uint8_t> batch_zones;
     int                  count = 0;
@@ -7025,33 +7031,29 @@ bool LogitechHIDPP20Controller::IsCurrentlyWireless() const
 
 bool LogitechHIDPP20Controller::QueryExternalPower()
 {
-    /*----------------------------------------------------------*\
-    | Query HID++ 2.0 feature 0x1004 (UnifiedBattery) fn1        |
-    | GetStatus and determine whether the device is drawing      |
-    | external power.                                            |
-    |                                                            |
-    | Response layout:                                           |
-    |   byte 2: Charging Status                                  |
-    |     0 = Discharging                                        |
-    |     1 = Charging (wired)                                   |
-    |     2 = Charging (slow)                                    |
-    |     3 = Complete                                           |
-    |     4 = Error                                              |
-    |     5 = Wireless Charging                                  |
-    |   byte 3: External Power Status                            |
-    |     0 = no external power                                  |
-    |     non-zero = external power present                      |
-    |                                                            |
-    | We consider the device externally powered if EITHER byte   |
-    | is non-zero: some devices leave byte 3 at 0 whenever they  |
-    | are actively charging and rely on byte 2 alone to signal   |
-    | the wired state. The pre-refactor QueryOnBattery used the  |
-    | same OR semantic (expressed from the on-battery side) and  |
-    | was known to work across the Logitech lineup.              |
-    |                                                            |
-    | Updates ps_on_external_power and returns the new value.    |
-    | On failure returns the cached value without touching it.   |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Query HID++ 2.0 feature 0x1004                        |
+    | (UnifiedBattery) fn1 GetStatus and determine          |
+    | whether the device is drawing external power.         |
+    |                                                       |
+    | Response layout: byte 2: Charging Status 0 =          |
+    | Discharging 1 = Charging (wired) 2 = Charging         |
+    | (slow) 3 = Complete 4 = Error 5 = Wireless            |
+    | Charging byte 3: External Power Status 0 = no         |
+    | external power non-zero = external power present      |
+    |                                                       |
+    | We consider the device externally powered if          |
+    | EITHER byte is non-zero: some devices leave byte 3    |
+    | at 0 whenever they are actively charging and rely     |
+    | on byte 2 alone to signal the wired state. The        |
+    | pre-refactor QueryOnBattery used the same OR          |
+    | semantic (expressed from the on-battery side) and     |
+    | was known to work across the Logitech lineup.         |
+    |                                                       |
+    | Updates ps_on_external_power and returns              |
+    | the new value. On failure returns the                 |
+    | cached value without touching it.                     |
+    \*-----------------------------------------------------*/
     if(caps.idx_rgb_effects == 0 || !caps.has_power_mgmt)
     {
         return ps_on_external_power;
@@ -7285,12 +7287,12 @@ void LogitechHIDPP20Controller::DispatchEvent
         return;
     }
 
-    /*------------------------------------------------------------*\
-    | onUserActivity = event 1 on RGB Effects (0x8071)             |
-    | Event function byte: (1 << 4) | fw_swid                      |
-    | Our commands use HIDPP20_SW_ID (0x0A); firmware events use   |
-    | a different sw_id (typically 0).                             |
-    \*------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | onUserActivity = event 1 on RGB Effects (0x8071)      |
+    | Event function byte: (1 << 4) | fw_swid Our           |
+    | commands use HIDPP20_SW_ID (0x0A); firmware           |
+    | events use a different sw_id (typically 0).           |
+    \*-----------------------------------------------------*/
     if(feat == caps.idx_rgb_effects &&
        (func & 0xF0) == 0x10 &&
        (func & 0x0F) != HIDPP20_SW_ID)

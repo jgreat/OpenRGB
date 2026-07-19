@@ -244,13 +244,13 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
     { KEY_EN_RIGHT_FUNCTION, 111  },
     { KEY_EN_MENU,            98  },
 
-    /*--------------------------------------------------------*\
-    | Positions 99-103, decoded from the enumeration's         |
-    | correspondence with USB HID usages (zone = usage - 3; the|
-    | legacy G915 table carries the raw usages, Solaar names 99|
-    | POWER). No current board stuffs them, so they classify as|
-    | known-but-unstuffed, not unknown.                        |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Positions 99-103, decoded from the enumeration's      |
+    | correspondence with USB HID usages (zone = usage - 3; |
+    | the legacy G915 table carries the raw usages, Solaar  |
+    | names 99 POWER). No current board stuffs them, so     |
+    | they classify as known-but-unstuffed, not unknown.    |
+    \*-----------------------------------------------------*/
     { KEY_EN_POWER,           99  },
     { KEY_EN_NUMPAD_EQUAL,    100 },
     { KEY_EN_F13,             101 },
@@ -1431,11 +1431,12 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
 
                 case 0x0015:    // Cycle (saturation variant)
                 {
-                    /*-----------------------------------------------*\
-                    | Saturation-bearing variant of 0x0003. Same UI   |
-                    | (speed = period, brightness = intensity); the   |
-                    | saturation byte is hardcoded full on the wire.  |
-                    \*-----------------------------------------------*/
+                    /*-------------------------------------*\
+                    | Saturation-bearing variant of 0x0003. |
+                    | Same UI (speed = period, brightness = |
+                    | intensity); the saturation byte is    |
+                    | hardcoded full on the wire.           |
+                    \*-------------------------------------*/
                     mode Cycle;
                     Cycle.name           = "Spectrum Cycle";
                     Cycle.value          = fx.index;
