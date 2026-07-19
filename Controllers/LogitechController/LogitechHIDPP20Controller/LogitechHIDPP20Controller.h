@@ -58,10 +58,10 @@
 #define HIDPP20_NAME_PLACEHOLDER_STD          "Logitech HID++ Device"
 #define HIDPP20_NAME_PLACEHOLDER_CENTURION    "Logitech Centurion Device"
 
-/*-----------------------------------------------------*\
-| HID++ 2.0 Function IDs (byte 3 high nibble)           |
-| Function ID is shifted left 4 bits, low nibble = swID |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| HID++ 2.0 Function IDs (byte 3 high nibble)               |
+| Function ID is shifted left 4 bits, low nibble = swID     |
+\*---------------------------------------------------------*/
 /*---------------------------------------------------------*\
 | HID++ Software ID: identifies our responses.              |
 | Must avoid: 0x00 (firmware), 0x01 (vendor app),           |
@@ -251,9 +251,9 @@ struct HIDPP20DeviceCapabilities
     std::map<uint16_t, uint8_t> feature_versions;  /* feature_id -> version byte */
     bool        feature_map_complete;   // true after bulk enumeration
 
-    /*-------------------------------------------------*\
-    | Feature indices (0 = not supported)               |
-    \*-------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Feature indices (0 = not supported)                   |
+    \*-----------------------------------------------------*/
     uint8_t         idx_onboard_profiles;
     uint8_t         idx_profile_management;
     uint8_t         idx_rgb_effects;
@@ -701,13 +701,13 @@ public:
     \*-----------------------------------------------------*/
     void            DoDisableKeysByUsageHandshake();
 
-    /*--------------------------------------------------*\
-    | Keyboard-family per-key takeover prep.             |
-    | Per-cluster SetEffectByIndex(effectIdx=0=Off,      |
-    | persist=1) + primer key via SetIndividualRgbZones  |
-    | + FrameEnd. Matches G815 / G915 InitializeDirect.  |
-    | Gated on 0x4522 + per-key V2 presence.             |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Keyboard-family per-key takeover prep.                |
+    | Per-cluster SetEffectByIndex(effectIdx=0=Off,         |
+    | persist=1) + primer key via SetIndividualRgbZones     |
+    | + FrameEnd. Matches G815 / G915 InitializeDirect.     |
+    | Gated on 0x4522 + per-key V2 presence.                |
+    \*-----------------------------------------------------*/
     void            DoKeyboardFamilyPerKeyPrep();
 
     /*-----------------------------------------------------*\
@@ -905,15 +905,15 @@ private:
     bool                        prep_applied;       /* prep has run for the current claim */
     uint32_t                    frame_counter;
 
-    /*--------------------------------------------------*\
-    | Retry-paint state (partial-commit recovery).       |
-    | retry_paint_deadline_ zero = no retry pending.     |
-    | retry_paint_attempt_ indexes into                  |
-    | HIDPP20_REPAINT_RETRY_BACKOFF_MS; once it reaches  |
-    | the array length, we give up for this sequence.    |
-    | Atomic so both the paint thread (RGB controller)   |
-    | and the power thread can access without locks.     |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Retry-paint state (partial-commit recovery).          |
+    | retry_paint_deadline_ zero = no retry pending.        |
+    | retry_paint_attempt_ indexes into                     |
+    | HIDPP20_REPAINT_RETRY_BACKOFF_MS; once it reaches     |
+    | the array length, we give up for this sequence.       |
+    | Atomic so both the paint thread (RGB controller)      |
+    | and the power thread can access without locks.        |
+    \*-----------------------------------------------------*/
     std::atomic<std::chrono::steady_clock::time_point>  retry_paint_deadline_;
     std::atomic<uint8_t>                                retry_paint_attempt_;
     std::atomic<bool>                                   wake_full_repaint_pending_;

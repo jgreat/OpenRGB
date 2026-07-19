@@ -1899,11 +1899,11 @@ void LogitechHIDPP20Controller::DiscoverDeviceType()
 
 void LogitechHIDPP20Controller::DiscoverTransport()
 {
-    /*---------------------------------------------------------*\
-    | Detect transport type from usage page.                    |
-    | 0xFF00/0xFF43: Standard HID++ (0x10/0x11 reports)         |
-    | 0xFFA0+:       Centurion (64-byte CPL framing)            |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Detect transport type from usage page.                |
+    | 0xFF00/0xFF43: Standard HID++ (0x10/0x11 reports)     |
+    | 0xFFA0+:       Centurion (64-byte CPL framing)        |
+    \*-----------------------------------------------------*/
     if(transport.usage_page == 0xFF00 || transport.usage_page == 0xFF43)
     {
         transport.type = HIDPP20_TRANSPORT_STANDARD;
@@ -2400,11 +2400,11 @@ void LogitechHIDPP20Controller::DiscoverRGBEffects()
         caps.sw_control_simple  = false;
     }
 
-    /*---------------------------------------------------------*\
-    | GetInfo: discover cluster count                           |
-    | 0x8071: data = [0xFF, 0xFF, 0x00]                         |
-    | 0x8070: data = [] (empty)                                 |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | GetInfo: discover cluster count                       |
+    | 0x8071: data = [0xFF, 0xFF, 0x00]                     |
+    | 0x8070: data = [] (empty)                             |
+    \*-----------------------------------------------------*/
     uint8_t data[3] = { 0xFF, 0xFF, 0x00 };
     size_t data_len = (caps.rgb_feature_page == HIDPP20_FEAT_RGB_EFFECTS) ? 3 : 0;
 
@@ -6895,9 +6895,9 @@ void LogitechHIDPP20Controller::PowerThreadFunc()
             ApplyPendingTransport();
         }
 
-        /*------------------------------------------------------*\
-        | 1. Check for pending firmware events                   |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | 1. Check for pending firmware events              |
+        \*-------------------------------------------------*/
         int activity = pending_activity.exchange(-1);
 
         if(activity >= 0)
@@ -6928,9 +6928,9 @@ void LogitechHIDPP20Controller::PowerThreadFunc()
             device_online.store(false);
         }
 
-        /*------------------------------------------------------*\
-        | 2. Power management timing                             |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | 2. Power management timing                        |
+        \*-------------------------------------------------*/
         {
             std::lock_guard<std::mutex> lock(power_mutex);
 
