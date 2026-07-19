@@ -247,10 +247,10 @@ LogitechHIDPP20Controller::~LogitechHIDPP20Controller()
     StopSenderThread();
     StopPowerManager();
 
-    /*-------------------------------------------------------*\
-    | dev is the home link unless another link is painting,   |
-    | in which case both are open and both are ours to close. |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | dev is the home link unless another link is           |
+    | painting; then both are open and ours to close.       |
+    \*-----------------------------------------------------*/
     if(dev)
     {
         hid_close(dev);
@@ -903,10 +903,10 @@ int LogitechHIDPP20Controller::SendStandard
         LOG_TRACE("%s TX %s(result=%d)", LOG_TAG, hex_frame(buf, msg_len).c_str(), result);
     }
 
-    /*-----------------------------------------------------------*\
-    | A collection with no short report rejects the 0x10 write    |
-    | outright (G560, G933). Resend as long and stay long.        |
-    \*-----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | A collection with no short report rejects the 0x10    |
+    | write (G560, G933). Resend as long and stay long.     |
+    \*-----------------------------------------------------*/
     if(result < 0 && msg_len == LOGITECH_SHORT_MESSAGE_LEN)
     {
         memset(buf, 0, LOGITECH_LONG_MESSAGE_LEN);
@@ -1841,10 +1841,10 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
         return;
     }
 
-    /*--------------------------------------------------------*\
-    | Prefer the receiver-stored pairing codename over the     |
-    | generic placeholder when the FAP name read keeps failing.|
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Use the receiver-stored pairing codename, not the     |
+    | generic placeholder, when the FAP name read fails.    |
+    \*-----------------------------------------------------*/
     caps.device_name = LogitechHIDPP20Controller::NameLooksReal(pairing_name) ? pairing_name
                                                           : HIDPP20_NAME_PLACEHOLDER_STD;
     LOG_WARNING("%s Device name discovery failed after retries, using '%s'",
@@ -5888,12 +5888,12 @@ void LogitechHIDPP20Controller::ReprobeSubDevice()
     LOG_INFO("%s Sub-device probed: zones=%zu perkey=%zu",
              LOG_TAG, caps.zone_clusters.size(), caps.perkey_zone_ids.size());
 
-    /*-------------------------------------------------------*\
-    | Bring the sub-device back up on the existing            |
-    | controller. A dongle that had no sub-device at          |
-    | detection never got a controller at all,                |
-    | DetectionManager re-probes that node until one answers. |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Bring the sub-device back up on the existing          |
+    | controller. A dongle with no sub-device at            |
+    | detection never got a controller, so                  |
+    | DetectionManager re-probes until one answers.         |
+    \*-----------------------------------------------------*/
     Initialize();
 }
 
