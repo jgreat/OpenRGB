@@ -62,14 +62,14 @@
 | HID++ 2.0 Function IDs (byte 3 high nibble)           |
 | Function ID is shifted left 4 bits, low nibble = swID |
 \*-----------------------------------------------------*/
-/*-----------------------------------------------------*\
-| HID++ Software ID: identifies our responses.          |
-| Must avoid: 0x00 (firmware), 0x01 (vendor app),       |
-| 0x02-0x0F (Solaar cycles these).                      |
-| There are only 16 values (4-bit field), and all are   |
-| claimed. We pick a fixed value and will coordinate    |
-| with Solaar to exclude it from its cycle.             |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| HID++ Software ID: identifies our responses.              |
+| Must avoid: 0x00 (firmware), 0x01 (vendor app),           |
+| 0x02-0x0F (Solaar cycles these).                          |
+| There are only 16 values (4-bit field), and all are       |
+| claimed. We pick a fixed value and will coordinate        |
+| with Solaar to exclude it from its cycle.                 |
+\*---------------------------------------------------------*/
 #define HIDPP20_SW_ID                         0x07
 
 /*-----------------------------------------------------*\
@@ -148,10 +148,10 @@ struct HIDPP20ZoneCluster
 };
 
 
-/*-----------------------------------------------------*\
-| Per-model device quirks, behavioral differences that  |
-| can't be detected via feature probing.                |
-\*-----------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Per-model device quirks, behavioral differences that      |
+| can't be detected via feature probing.                    |
+\*---------------------------------------------------------*/
 enum HIDPP20DeviceQuirks : uint32_t
 {
     HIDPP20_QUIRK_NONE                = 0,
@@ -205,11 +205,11 @@ struct HIDPP20DeviceCapabilities
     uint16_t        pid_wired;          // wired USB PID (from FirmwareInfo fn0)
     uint32_t        quirks;             // resolved from HIDPP20_DEVICE_QUIRK_TABLE after PID discovery
 
-    /*--------------------------------------------------*\
-    | Complete feature map (feature_id -> runtime index) |
-    | Built once by EnumerateFeatures, used by all       |
-    | subsequent GetFeatureIndex lookups (no wire).      |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Complete feature map (feature_id -> runtime index)    |
+    | Built once by EnumerateFeatures, used by all          |
+    | subsequent GetFeatureIndex lookups (no wire).         |
+    \*-----------------------------------------------------*/
     std::map<uint16_t, uint8_t> feature_map;
     std::map<uint16_t, uint8_t> feature_versions;  /* feature_id -> version byte */
     bool        feature_map_complete;   // true after bulk enumeration
@@ -248,24 +248,24 @@ struct HIDPP20DeviceCapabilities
     bool            nv_sleep_ramp_enabled;
     uint8_t         nv_sleep_ramp_seconds;
 
-    /*---------------------------------------------------*\
-    | Device-firmware effect cards (0x8071 fn0            |
-    | GetEffectSpecificInfo). Populated by                |
-    | DiscoverEffectCards at feature-discovery time.      |
-    |                                                     |
-    | has_effect_cards, probe returned a valid response   |
-    |   for firmware card 0 page 1 (no InvalidArgument).  |
-    | effect_card_template[0..1], device-wide constant    |
-    |   bytes read from that response at data[10..11].    |
-    |   Echoed back into prep1 of DoObservedPerKeyPrep    |
-    |   at SetEffectByIndex params[6..7].                 |
-    |                                                     |
-    | Gate for the observed per-key prep is now           |
-    | has_effect_cards, replaces the earlier              |
-    | "effects.size() < 5" heuristic, which was a proxy   |
-    | that correlated with "has cards" on the devices we  |
-    | happened to know but had no principled meaning.     |
-    \*---------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Device-firmware effect cards (0x8071 fn0              |
+    | GetEffectSpecificInfo). Populated by                  |
+    | DiscoverEffectCards at feature-discovery time.        |
+    |                                                       |
+    | has_effect_cards, probe returned a valid response     |
+    | for firmware card 0 page 1 (no InvalidArgument).      |
+    | effect_card_template[0..1], device-wide constant      |
+    | bytes read from that response at data[10..11].        |
+    | Echoed back into prep1 of DoObservedPerKeyPrep        |
+    | at SetEffectByIndex params[6..7].                     |
+    |                                                       |
+    | Gate for the observed per-key prep is now             |
+    | has_effect_cards, replaces the earlier                |
+    | "effects.size() < 5" heuristic, which was a proxy     |
+    | that correlated with "has cards" on the devices we    |
+    | happened to know but had no principled meaning.       |
+    \*-----------------------------------------------------*/
     bool            has_effect_cards;
     uint8_t         effect_card_template[2];
 
@@ -296,9 +296,9 @@ struct HIDPP20LinkIndexMap
     bool                        valid               = false;
 };
 
-/*------------------------------------------------------*\
-| Transport type, determines wire framing                |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Transport type, determines wire framing                   |
+\*---------------------------------------------------------*/
 enum HIDPP20TransportType
 {
     HIDPP20_TRANSPORT_STANDARD,       // 0xFF00/0xFF43: report IDs 0x10/0x11, 7/20 bytes
@@ -306,14 +306,14 @@ enum HIDPP20TransportType
                                     // with CPL framing and CentPPBridge sub-device routing
 };
 
-/*------------------------------------------------------*\
-| Transport layer, abstracts wire format differences     |
-|                                                        |
-| Standard HID++ and Centurion both carry the same       |
-| feature/function/data payload, but with different      |
-| report framing. This struct holds transport state      |
-| so SendMessage/ReadMessage can adapt.                  |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Transport layer, abstracts wire format differences        |
+|                                                           |
+| Standard HID++ and Centurion both carry the same          |
+| feature/function/data payload, but with different         |
+| report framing. This struct holds transport state         |
+| so SendMessage/ReadMessage can adapt.                     |
+\*---------------------------------------------------------*/
 struct HIDPP20Transport
 {
     HIDPP20TransportType  type;
@@ -463,22 +463,22 @@ static constexpr uint8_t  HIDPP20_PERKEY_WINDOW_GROW_AFTER = 16;
 \*-----------------------------------------------------*/
 static constexpr int HIDPP20_DEEP_SLEEP_FAILURE_THRESHOLD = 5;
 
-/*------------------------------------------------------*\
-| Per-key frame retry backoff. Used when a full          |
-| DeviceUpdateLEDs pass completes with some zones        |
-| unacked (partial commit). The retry re-runs a whole    |
-| frame from the power thread, so the backoff is         |
-| between full frames, not individual packets.           |
-|                                                        |
-| First value aligned to the power thread's 50ms poll    |
-| cadence; anything shorter rounds up anyway, and        |
-| matching the tick makes latency predictable.           |
-|                                                        |
-| Worst case: 5 retries, cumulative ~1550ms. This        |
-| covers the reconnect-transient window where the G502   |
-| firmware silently drops per-key writes for several     |
-| hundred ms after the wireless link re-establishes.     |
-\*------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Per-key frame retry backoff. Used when a full             |
+| DeviceUpdateLEDs pass completes with some zones           |
+| unacked (partial commit). The retry re-runs a whole       |
+| frame from the power thread, so the backoff is            |
+| between full frames, not individual packets.              |
+|                                                           |
+| First value aligned to the power thread's 50ms poll       |
+| cadence; anything shorter rounds up anyway, and           |
+| matching the tick makes latency predictable.              |
+|                                                           |
+| Worst case: 5 retries, cumulative ~1550ms. This           |
+| covers the reconnect-transient window where the G502      |
+| firmware silently drops per-key writes for several        |
+| hundred ms after the wireless link re-establishes.        |
+\*---------------------------------------------------------*/
 static constexpr uint16_t HIDPP20_REPAINT_RETRY_BACKOFF_MS[] =
     { 50, 100, 200, 400, 800 };
 
@@ -539,12 +539,13 @@ public:
     \*-------------------------------------------------*/
     bool            Probe();
 
-    /*------------------------------------------------------*\
-    | Who is this? Transport framing, an IRoot ping, the unit|
-    | id; nothing else. Changes nothing on the device, so it |
-    | is safe against hardware another controller is driving.|
-    | Empty = not HID++ 2.0, or no unit id to identify it by.|
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Who is this? Transport framing, an IRoot ping,        |
+    | the unit id; nothing else. Changes nothing on         |
+    | the device, so it is safe against hardware            |
+    | another controller is driving. Empty = not            |
+    | HID++ 2.0, or no unit id to identify it by.           |
+    \*-----------------------------------------------------*/
     std::string     ProbeIdentity();
 
     void            Initialize();
@@ -642,21 +643,23 @@ public:
     | push) without triggering the claim/prep sequence.  |
     \*--------------------------------------------------*/
     bool            ConsumeWakeFullRepaint();
-    /*-------------------------------------------------------------*\
-    | The prep is a claim-time operation, not a per-frame one: it   |
-    | wipes the device's per-key buffer so the per-key layer can be |
-    | laid down fresh. Running it again on a later frame throws away|
-    | everything painted since. Once per claim, and no more.        |
-    \*-------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | The prep is a claim-time operation, not a per-frame   |
+    | one: it wipes the device's per-key buffer so the      |
+    | per-key layer can be laid down fresh. Running it      |
+    | again on a later frame throws away everything         |
+    | painted since. Once per claim, and no more.           |
+    \*-----------------------------------------------------*/
     bool            NeedsPrepSequence() const  { return sw_control_needs_upgrade_to_5 && !prep_applied; }
     void            MarkPrepApplied()          { prep_applied = true; }
 
-    /*------------------------------------------------------------*\
-    | True from the claim until the per-key layer takes the screen.|
-    | This is the first-paint window: the animation is not yet     |
-    | guaranteed to drive another frame, so a partial commit has to|
-    | be retried rather than left for the next tick.               |
-    \*------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | True from the claim until the per-key layer           |
+    | takes the screen. This is the first-paint             |
+    | window: the animation is not yet guaranteed to        |
+    | drive another frame, so a partial commit has to       |
+    | be retried rather than left for the next tick.        |
+    \*-----------------------------------------------------*/
     bool            AwaitingSWControlUpgrade() const { return sw_control_needs_upgrade_to_5; }
 
     /*--------------------------------------------------*\
@@ -669,14 +672,14 @@ public:
     void            CancelRetryPaint();
     void            TickRetryPaintIfPending();
 
-    /*--------------------------------------------------*\
-    | Observed per-key prep sequence. Two                |
-    | SetEffectByIndex calls cloned byte-for-byte from a |
-    | wire capture on a G502 X PLUS.                     |
-    | Used in place of the Static-pass-through prep when |
-    | the device's RGBEffects enumeration matches the    |
-    | G502 shape, see DeviceUpdateLEDs for gating.       |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Observed per-key prep sequence. Two                   |
+    | SetEffectByIndex calls cloned byte-for-byte from a    |
+    | wire capture on a G502 X PLUS.                        |
+    | Used in place of the Static-pass-through prep when    |
+    | the device's RGBEffects enumeration matches the       |
+    | G502 shape, see DeviceUpdateLEDs for gating.          |
+    \*-----------------------------------------------------*/
     void            DoObservedPerKeyPrep();
 
     /*--------------------------------------------------*\
@@ -687,28 +690,28 @@ public:
     void            StartEventWatcher();
     bool            HasBridge() const;
 
-    /*--------------------------------------------------*\
-    | The receiver watcher's connection nudge, the same  |
-    | flag the reader raises, so the power thread's      |
-    | handling and guards apply. Safe from any thread.   |
-    \*--------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | The receiver watcher's connection nudge, the same     |
+    | flag the reader raises, so the power thread's         |
+    | handling and guards apply. Safe from any thread.      |
+    \*-----------------------------------------------------*/
     void            NudgeConnection(int direction)      { pending_connection.store(direction); }
     void            SetRepaintCallback(std::function<void()> repaint);
     void            SetReapplyActiveModeCallback(std::function<bool()> cb);
     void            SetPairingName(const std::string& name);   /* receiver-stored codename; watcher label + name-read fallback */
 
-    /*---------------------------------------------------------*\
-    | One wire transaction at a time. Responses land in one     |
-    | queue and SendAcked drains it, discarding unrecognized    |
-    | frames, only safe while nothing else has a transaction in |
-    | flight. A per-key frame is a long transaction (prep,      |
-    | writes, FrameEnd matching the ACKs back); the power thread|
-    | sends on its own schedule and would otherwise eat the     |
-    | frame's ACKs mid-flight, reading landed writes as         |
-    | uncommitted. Held across SendAcked, and by the RGB        |
-    | controller across a whole frame; recursive because a      |
-    | frame sends.                                              |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | One wire transaction at a time. Responses land in one |
+    | queue and SendAcked drains it, discarding             |
+    | unrecognized frames, only safe while nothing else has |
+    | a transaction in flight. A per-key frame is a long    |
+    | transaction (prep, writes, FrameEnd matching the ACKs |
+    | back); the power thread sends on its own schedule and |
+    | would otherwise eat the frame's ACKs mid-flight,      |
+    | reading landed writes as uncommitted. Held across     |
+    | SendAcked, and by the RGB controller across a whole   |
+    | frame; recursive because a frame sends.               |
+    \*-----------------------------------------------------*/
     std::recursive_mutex&   TransactionMutex()  { return transaction_mutex; }
 
     /*---------------------------------------------------------*\
@@ -728,12 +731,12 @@ public:
     bool            AttachTransport(hid_device* new_dev, const std::string& new_path, uint8_t new_device_index, uint16_t new_usage_page, bool from_receiver);
     bool            TransportLost(const std::string& path);
 
-    /*---------------------------------------------------------*\
-    | Both are called from whatever thread noticed the node and |
-    | must not touch the command path, the power thread owns it |
-    | and is sending. They record the change; the power thread  |
-    | applies it.                                               |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Both are called from whatever thread noticed          |
+    | the node and must not touch the command path,         |
+    | the power thread owns it and is sending. They         |
+    | record the change; the power thread applies it.       |
+    \*-----------------------------------------------------*/
     void            ApplyPendingTransport();
     bool            HasTransport(const std::string& path) const;
     std::string     GetHomePath() const;
@@ -746,19 +749,20 @@ public:
     void            FlushResponseQueue();
 
 private:
-    /*---------------------------------------------------------*\
-    | The command path. Points at the paint link, the home link |
-    | unless another has attached and taken over.               |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | The command path. Points at the paint link, the home  |
+    | link unless another has attached and taken over.      |
+    \*-----------------------------------------------------*/
     hid_device*                 dev;
     hid_device*                 dev_perkey_vl;  /* 0x8080: very-long (0x12) write handle (usage 0x0604); nullptr if absent */
     std::string                 location;
     uint8_t                     device_index;
 
-    /*-----------------------------------------------------------*\
-    | The home link: what we were detected on, held for life. When|
-    | paint_path is empty the command path above IS this link.    |
-    \*-----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | The home link: what we were detected on,              |
+    | held for life. When paint_path is empty               |
+    | the command path above IS this link.                  |
+    \*-----------------------------------------------------*/
     hid_device*                 home_dev;
     std::string                 home_path;
     uint8_t                     home_device_index;
@@ -770,10 +774,10 @@ private:
     \*-----------------------------------------------------------*/
     std::string                 paint_path;
 
-    /*-------------------------------------------------------------*\
-    | A link change noticed by another thread, waiting for the power|
-    | thread to carry it out.                                       |
-    \*-------------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | A link change noticed by another thread,              |
+    | waiting for the power thread to carry it out.         |
+    \*-----------------------------------------------------*/
     enum HIDPP20TransportChange
     {
         HIDPP20_TRANSPORT_NONE,
@@ -836,14 +840,14 @@ private:
     uint32_t                    init_generation;
     std::string                 log_tag;
 
-    /*---------------------------------------------------*\
-    | Transport-layer I/O                                 |
-    |                                                     |
-    | SendMessage/ReadMessage handle wire framing based   |
-    | on transport.type. Upper layers pass feature index, |
-    | function ID, and payload, the transport layer       |
-    | wraps them in the correct report format.            |
-    \*---------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Transport-layer I/O                                   |
+    |                                                       |
+    | SendMessage/ReadMessage handle wire framing based     |
+    | on transport.type. Upper layers pass feature index,   |
+    | function ID, and payload, the transport layer         |
+    | wraps them in the correct report format.              |
+    \*-----------------------------------------------------*/
     int             SendMessage(uint8_t feat_idx, uint8_t function,
                                 const uint8_t* data, size_t len);
     int             ReadMessage(uint8_t* feat_idx_out, uint8_t* function_out,
@@ -970,9 +974,9 @@ private:
     bool            ReclaimSWControl(const char* reason, bool force);
     void            RediscoverFeatures();
 
-    /*----------------------------------------------------*\
-    | Per-link feature-index cache helpers                 |
-    \*----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-link feature-index cache helpers                  |
+    \*-----------------------------------------------------*/
     std::string        CurrentLinkKey() const;          /* usb#idx or rx#slot for the current command link */
     HIDPP20LinkIndexMap SnapshotLinkIndexMap() const;   /* pull the link-dependent indices out of caps */
     void               RestoreLinkIndexMap(const HIDPP20LinkIndexMap& m); /* push them back */

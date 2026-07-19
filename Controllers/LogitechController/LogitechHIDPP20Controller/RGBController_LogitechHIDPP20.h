@@ -35,13 +35,14 @@ public:
 private:
     LogitechHIDPP20Controller*    controller;
 
-    /*---------------------------------------------------------*\
-    | A frame is one wire transaction, prep through FrameEnd;   |
-    | the lock lives on the controller so the power thread waits|
-    | for the frame rather than cutting into it (see            |
-    | TransactionMutex). Recursive: the mode and zone entry     |
-    | points call the LED one, and the frame itself sends.      |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | A frame is one wire transaction, prep through         |
+    | FrameEnd; the lock lives on the controller so         |
+    | the power thread waits for the frame rather           |
+    | than cutting into it (see TransactionMutex).          |
+    | Recursive: the mode and zone entry points             |
+    | call the LED one, and the frame itself sends.         |
+    \*-----------------------------------------------------*/
 
     /*---------------------------------------------------------*\
     | Repaint callback handler. Registered with the controller  |
@@ -50,22 +51,24 @@ private:
     \*---------------------------------------------------------*/
     void                        OnRepaintRequest();
 
-    /*--------------------------------------------------------*\
-    | Per-key frame body. Registered with the controller as the|
-    | frame sender callback and invoked from its sender thread |
-    | with the newest submitted snapshot: diffs it against     |
-    | sent_colors and puts the differences on the wire.        |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key frame body. Registered with the               |
+    | controller as the frame sender callback and           |
+    | invoked from its sender thread with the newest        |
+    | submitted snapshot: diffs it against sent_colors      |
+    | and puts the differences on the wire.                 |
+    \*-----------------------------------------------------*/
     void                        SendPerKeyFrame(std::vector<RGBColor>& snapshot);
 
-    /*---------------------------------------------------------*\
-    | Build one matrix (map != nullptr) or linear zone from a   |
-    | name + geometry + (led name, wire value) list. Shared by  |
-    | the static-table layout paths (mouse, headset).           |
-    | TODO: fold the per-type layout tables into one generic    |
-    | DeviceLayout table + resolver once the G522 and the ported|
-    | keyboards are hardware-confirmed as-is.                   |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Build one matrix (map != nullptr) or linear           |
+    | zone from a name + geometry + (led name, wire         |
+    | value) list. Shared by the static-table layout        |
+    | paths (mouse, headset). TODO: fold the per-type       |
+    | layout tables into one generic DeviceLayout           |
+    | table + resolver once the G522 and the ported         |
+    | keyboards are hardware-confirmed as-is.               |
+    \*-----------------------------------------------------*/
     void                        AddLayoutZone(const std::string&                                   zone_name,
                                               zone_type                                            type,
                                               unsigned int                                         rows,

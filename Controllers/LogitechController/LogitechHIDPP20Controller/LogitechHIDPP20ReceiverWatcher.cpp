@@ -227,11 +227,12 @@ void LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc()
 
         if(bridge_feat_idx != 0)
         {
-            /*-------------------------------------------------*\
-            | CentPPBridge event 0: ConnectionStateChangedEvent |
-            | data[1] = number of connected sub-devices for the |
-            | whole bridge, so every slot gets the direction.   |
-            \*-------------------------------------------------*/
+            /*---------------------------------------------*\
+            | CentPPBridge event 0:                         |
+            | ConnectionStateChangedEvent data[1] = number  |
+            | of connected sub-devices for the whole        |
+            | bridge, so every slot gets the direction.     |
+            \*---------------------------------------------*/
             if(buf[0] != bridge_report_id)
             {
                 continue;
@@ -266,13 +267,14 @@ void LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc()
             continue;
         }
 
-        /*-----------------------------------------------------*\
-        | HID++ 1.0 connection notifications from the receiver: |
-        | 0x41 device connection (flags bit 0x40 = paired but   |
-        | not linked), 0x40 device disconnection. Disconnects   |
-        | are logged only, built controllers find out on their  |
-        | own and booked slots have nothing to tear down.       |
-        \*-----------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | HID++ 1.0 connection notifications from the       |
+        | receiver: 0x41 device connection (flags bit       |
+        | 0x40 = paired but not linked), 0x40 device        |
+        | disconnection. Disconnects are logged only,       |
+        | built controllers find out on their own and       |
+        | booked slots have nothing to tear down.           |
+        \*-------------------------------------------------*/
         if(buf[0] != LOGITECH_SHORT_MESSAGE && buf[0] != LOGITECH_LONG_MESSAGE)
         {
             continue;
