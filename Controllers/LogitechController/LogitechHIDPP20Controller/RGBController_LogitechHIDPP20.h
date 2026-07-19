@@ -9,7 +9,6 @@
 
 #pragma once
 
-#include <mutex>
 #include "RGBController.h"
 #include "LogitechHIDPP20Controller.h"
 
