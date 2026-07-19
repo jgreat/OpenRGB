@@ -1197,9 +1197,10 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         modes.push_back(Direct);
     }
 
-    /*---------------------------------------------------------*\
-    | Direct mode: per-key control via 0x8080 (separate feature)|
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Direct mode: per-key control via 0x8080, a            |
+    | separate feature.                                     |
+    \*-----------------------------------------------------*/
     if(PerKey8080Capable())
     {
         mode Direct;
@@ -1210,10 +1211,11 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         modes.push_back(Direct);
     }
 
-    /*----------------------------------------------------------*\
-    | Direct mode: zone-only devices (G560, G810 family). One    |
-    | LED per cluster; colors ride per-zone Static writes.       |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Direct mode: zone-only devices (G560, G810            |
+    | family). One LED per cluster, colors ride             |
+    | per-zone Static writes.                               |
+    \*-----------------------------------------------------*/
     if(caps.has_zone_effects && !caps.has_perkey && !PerKey8080Capable()
        && !caps.is_headset_rgb_hostmode)
     {
@@ -1795,21 +1797,23 @@ void RGBController_LogitechHIDPP20::SetupZones()
                 led_to_zone_id.push_back((uint16_t)zone_id);
             }
 
-            /*---------------------------------------------------------*\
-            | Classify every reported zone the matrix did not claim.    |
-            | Zone ids are positions in the firmware's fixed enumeration|
-            | (superset reported, subset stuffed); an unclaimed zone is:|
-            |  - a reserved protocol id (>= 0xFE)                       |
-            |  - a phantom this board misreports (per-PID policy)       |
-            |  - a named extra no KLM layout places (media, G-keys,     |
-            |    logo)                                                  |
-            |  - a defined position this board does not stuff (ISO on   |
-            |    ANSI, numpad on TKL, F13-F15)                          |
-            |  - unknown: surfaced in an Unmapped zone and logged, so   |
-            |    an unstudied board stays controllable and a tester can |
-            |    report which key lights, a report becomes a name or a  |
-            |    layout edit.                                           |
-            \*---------------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Classify every reported zone the matrix did   |
+            | not claim. Zone ids index the firmware's      |
+            | fixed enumeration (superset reported, subset  |
+            | stuffed). An unclaimed zone is one of:        |
+            | - a reserved protocol id (>= 0xFE)            |
+            | - a phantom this board misreports (per-PID)   |
+            | - a named extra no KLM layout places          |
+            |   (media, G-keys, logo)                       |
+            | - a defined position this board does not      |
+            |   stuff (ISO on ANSI, numpad on TKL, F13-F15) |
+            | - unknown: surfaced in an Unmapped zone and   |
+            |   logged, so an unstudied board stays         |
+            |   controllable and a tester can report which  |
+            |   key lights; a report becomes a name or a    |
+            |   layout edit.                                |
+            \*---------------------------------------------*/
             std::set<uint16_t> klm_claimed_zones;
             for(uint16_t zid : led_to_zone_id)
             {
