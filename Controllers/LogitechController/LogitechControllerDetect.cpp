@@ -1501,18 +1501,6 @@ REGISTER_HID_DETECTOR_IPU("Logitech G915TKL Wireless RGB Mechanical Gaming Keybo
 | and LOGITECH_G915_RECEIVER_2_PID is already used above.                                                                                         |
 \*-----------------------------------------------------------------------------------------------------------------------------------------------*/
 REGISTER_HID_LINKED_DETECTOR_IPU("Logitech HID++ 2.0 (C547 receiver)", HIDPP20LinkedCallbacks(), LOGITECH_VID, 0xC547, 2, 0xFF00, 2);
-/*---------------------------------------------------------*\
-| C547 carve-out: the legacy G915 Receiver 2 registration   |
-| above makes C547 a VID/PID-specific match, which          |
-| suppresses the generic HID++ 2.0 detector for every C547  |
-| node, including receivers with non-G915 devices paired.   |
-| This specific entry runs after the G915 detector          |
-| (registration order); when that returns nothing, the      |
-| unified pairing-table enumeration takes the receiver.     |
-| Literal PID: the macro token-pastes the object name and   |
-| LOGITECH_G915_RECEIVER_2_PID is already used above.       |
-\*---------------------------------------------------------*/
-REGISTER_HID_LINKED_DETECTOR_IPU("Logitech HID++ 2.0 (C547 receiver)", HIDPP20LinkedCallbacks(), LOGITECH_VID, 0xC547, 2, 0xFF00, 2);
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Mice                                                                                                                                              |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
