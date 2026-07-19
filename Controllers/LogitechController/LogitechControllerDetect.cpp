@@ -1493,9 +1493,9 @@ REGISTER_HID_DETECTOR_IPU("Logitech G915TKL Wireless RGB Mechanical Gaming Keybo
 | and LOGITECH_G915_RECEIVER_2_PID is already used above.                                                                                         |
 \*-----------------------------------------------------------------------------------------------------------------------------------------------*/
 REGISTER_HID_LINKED_DETECTOR_IPU("Logitech HID++ 2.0 (C547 receiver)", HIDPP20LinkedCallbacks(), LOGITECH_VID, 0xC547, 2, 0xFF00, 2);
-/*---------------------------------------------------------*\
-| Mice                                                      |
-\*---------------------------------------------------------*/
+/*-------------------------------------------------------------------------------------------------------------------------------------------------*\
+| Mice                                                                                                                                              |
+\*-------------------------------------------------------------------------------------------------------------------------------------------------*/
 REGISTER_HID_DETECTOR_IP ("Logitech G203 Prodigy",                          DetectLogitechMouseG203,    LOGITECH_VID, LOGITECH_G203_PID,                    1, 0xFF00);
 REGISTER_HID_DETECTOR_IPU("Logitech G203 Lightsync",                        DetectLogitechMouseG203L,   LOGITECH_VID, LOGITECH_G203_LIGHTSYNC_PID,          1, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech G203 Lightsync",                        DetectLogitechMouseG203L,   LOGITECH_VID, LOGITECH_G203_LIGHTSYNC_PID_2,        1, 0xFF00, 2);
