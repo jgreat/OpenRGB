@@ -10,7 +10,6 @@
 #pragma once
 
 #include <map>
-#include <mutex>
 #include <set>
 #include "RGBController.h"
 #include "LogitechHIDPP20Controller.h"
