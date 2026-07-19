@@ -17,15 +17,15 @@
 #include "LogitechHIDPP20IdleSettings.h"
 #include "LogManager.h"
 
-/*----------------------------------------------------------*\
-| Sentinel for "this LED's last write didn't ACK".           |
-| Stored in sent_colors[i] to force the next frame to        |
-| re-push the LED regardless of color delta. The high byte   |
-| 0xFF is unreachable from any ToRGBColor(r,g,b) value       |
-| (those have high byte 0), so the sentinel never collides   |
-| with a real color including black (0x00000000) or          |
-| white (0x00FFFFFF).                                        |
-\*----------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Sentinel for "this LED's last write didn't ACK".          |
+| Stored in sent_colors[i] to force the next frame to       |
+| re-push the LED regardless of color delta. The high byte  |
+| 0xFF is unreachable from any ToRGBColor(r,g,b) value      |
+| (those have high byte 0), so the sentinel never collides  |
+| with a real color including black (0x00000000) or         |
+| white (0x00FFFFFF).                                       |
+\*---------------------------------------------------------*/
 static constexpr RGBColor HIDPP20_UNCOMMITTED = 0xFF000000;
 
 /*---------------------------------------------------------*\
@@ -257,10 +257,10 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
     { KEY_EN_F14,             102 },
     { KEY_EN_F15,             103 },
 
-    /*------------------------------------------------------*\
-    | Numpad zones (Solaar KEYCODES 80-96).                  |
-    | Required for any full-size HID++ keyboard.             |
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Numpad zones (Solaar KEYCODES 80-96).                 |
+    | Required for any full-size HID++ keyboard.            |
+    \*-----------------------------------------------------*/
     { KEY_EN_NUMPAD_LOCK,     80  },
     { KEY_EN_NUMPAD_DIVIDE,   81  },
     { KEY_EN_NUMPAD_TIMES,    82  },
@@ -288,12 +288,12 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
     { KEY_EN_RIGHT_ALT,      110  },
     { KEY_EN_RIGHT_WINDOWS,  111  },
 
-    /*------------------------------------------------------*\
-    | G915 (and similar) out-of-KLM LEDs.                    |
-    | Zone IDs from Solaar KEYCODES. Names match the legacy  |
-    | G915 controller so existing users don't see their LED  |
-    | labels change when they move onto the unified driver.  |
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | G915 (and similar) out-of-KLM LEDs.                   |
+    | Zone IDs from Solaar KEYCODES. Names match the legacy |
+    | G915 controller so existing users don't see their LED |
+    | labels change when they move onto the unified driver. |
+    \*-----------------------------------------------------*/
     { "Key: Brightness",            153 },
     { KEY_EN_MEDIA_PLAY_PAUSE,      155 },
     { KEY_EN_MEDIA_MUTE,            156 },
@@ -309,8 +309,8 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_zone =
 
 /*---------------------------------------------------------*\
 | Named extras: real positions on G-boards that no KLM      |
-| layout places (media strip, G-keys, logo). Zone-keyed, but|
-| the numbering is board-specific, the PRO X RAPID          |
+| layout places (media strip, G-keys, logo). Zone-keyed,    |
+| but the numbering is board-specific, the PRO X RAPID      |
 | renumbered brightness/play/next to 150/152/154, so the    |
 | same label may sit at a different id on another board.    |
 \*---------------------------------------------------------*/
@@ -332,13 +332,13 @@ static const std::map<uint16_t, std::string> hidpp20_extras_names =
     { 210, "Logo"              },
 };
 
-/*----------------------------------------------------------*\
-| What key does the enumeration define at this position? The |
-| firmware reports a superset and the board stuffs a subset; |
-| a defined-but-unclaimed position is unstuffed (ISO keys on |
-| ANSI, numpad on TKL, F13-F15/Power), not unknown. "" =     |
-| not defined at all.                                        |
-\*----------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| What key does the enumeration define at this position?    |
+| The firmware reports a superset and the board stuffs a    |
+| subset; a defined-but-unclaimed position is unstuffed     |
+| (ISO keys on ANSI, numpad on TKL, F13-F15/Power), not     |
+| unknown. "" = not defined at all.                         |
+\*---------------------------------------------------------*/
 static std::string HIDPP20ZonePositionName(uint16_t zid)
 {
     for(const std::pair<const std::string, unsigned int>& kv : hidpp20_key_name_to_zone)
@@ -393,12 +393,12 @@ static const KbZonePolicy* FindKbZonePolicy(uint16_t pid_wired, uint16_t pid_wir
 
 /*---------------------------------------------------------*\
 | Keyboard layout edits: KLM key_set overlays for boards    |
-| that differ from stock (e.g. a media row above the F-row).|
-| keyboard_led.value carries the HID++ zone id, read back   |
-| via GetKeyValueAt, so renumbered boards address the right |
-| LED with no special case in the commit path. Keyed by PID |
-| (wired or wireless). F-row columns: ESC=0, F1..F12=2..13, |
-| PrtSc group 14-16.                                        |
+| that differ from stock (e.g. a media row above the        |
+| F-row). keyboard_led.value carries the HID++ zone id,     |
+| read back via GetKeyValueAt, so renumbered boards         |
+| address the right LED with no special case in the         |
+| commit path. Keyed by PID (wired or wireless). F-row      |
+| columns: ESC=0, F1..F12=2..13, PrtSc group 14-16.         |
 \*---------------------------------------------------------*/
 struct KbLayoutEdit
 {
@@ -408,11 +408,11 @@ struct KbLayoutEdit
 };
 
 /*---------------------------------------------------------*\
-| PRO X RAPID top strip: INSERT_ROW adds row 0 above the    |
-| F-row, the rest INSERT_SHIFT_RIGHT into it. Zone ids      |
-| hardware-probed on this board. Game Mode (F3) is a non-RGB|
-| toggle; this model has no separately addressable logo LED,|
-| so none is listed.                                        |
+| PRO X RAPID top strip: INSERT_ROW adds row 0 above        |
+| the F-row, the rest INSERT_SHIFT_RIGHT into it.           |
+| Zone ids hardware-probed on this board. Game Mode         |
+| (F3) is a non-RGB toggle; this model has no               |
+| separately addressable logo LED, so none is listed.       |
 \*---------------------------------------------------------*/
 static const keyboard_led proxrapid_top_strip[] =
 {
@@ -616,10 +616,10 @@ static const char* g502x_led_names[] =
 static const MouseLayout known_mouse_layouts[] =
 {
     { "G502 X",  3, 7, 8, g502x_map, g502x_led_names },
-    /*-------------------------------------------------------*\
-    | Add new mice here:                                      |
-    | { "G PRO X", rows, cols, count, map_ptr, names_ptr },   |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Add new mice here:                                    |
+    | { "G PRO X", rows, cols, count, map_ptr, names_ptr }, |
+    \*-----------------------------------------------------*/
     { nullptr, 0, 0, 0, nullptr, nullptr }
 };
 
@@ -696,11 +696,11 @@ static const HeadsetLayout* FindHeadsetLayout(uint16_t pid_wireless, uint16_t pi
 }
 
 /*---------------------------------------------------------*\
-| Keyboard per-key layout table (0x8080), matched by device |
-| name substring like the mouse table: each entry supplies  |
-| the physical matrix (the device cannot report it) plus the|
-| per-LED wire (keyType, keyId). Ported from the legacy     |
-| G810/G910/G Pro controllers.                              |
+| Keyboard per-key layout table (0x8080), matched by        |
+| device name substring like the mouse table: each          |
+| entry supplies the physical matrix (the device cannot     |
+| report it) plus the per-LED wire (keyType, keyId).        |
+| Ported from the legacy G810/G910/G Pro controllers.       |
 \*---------------------------------------------------------*/
 #define KB_NA 0xFFFFFFFF
 
@@ -1180,13 +1180,13 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
             break;
     }
 
-    /*----------------------------------------------------------*\
-    | Build mode list from discovered capabilities               |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Build mode list from discovered capabilities          |
+    \*-----------------------------------------------------*/
 
-    /*----------------------------------------------------------*\
-    | Direct mode: per-key control via 0x8081                    |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Direct mode: per-key control via 0x8081               |
+    \*-----------------------------------------------------*/
     if(caps.has_perkey)
     {
         mode Direct;
@@ -1225,9 +1225,9 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         modes.push_back(Direct);
     }
 
-    /*----------------------------------------------------------*\
-    | Off mode: always available                                 |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Off mode: always available                            |
+    \*-----------------------------------------------------*/
     {
         mode Off;
         Off.name       = "Off";
@@ -1237,12 +1237,12 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         modes.push_back(Off);
     }
 
-    /*----------------------------------------------------------*\
-    | 0x0620 Headset RGB Hostmode has no effect cards. Provide   |
-    | a single Direct mode that maps every LED to the frame      |
-    | buffer; SetHeadsetRGBHostmodeColors writes them straight   |
-    | to the earcup zones.                                       |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | 0x0620 Headset RGB Hostmode has no effect cards.      |
+    | Provide a single Direct mode that maps every LED to   |
+    | the frame buffer; SetHeadsetRGBHostmodeColors         |
+    | writes them straight to the earcup zones.             |
+    \*-----------------------------------------------------*/
     if(caps.is_headset_rgb_hostmode)
     {
         mode Direct;
@@ -1253,11 +1253,11 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         modes.push_back(Direct);
     }
 
-    /*----------------------------------------------------------*\
-    | Effect modes from zone cluster discovery                   |
-    | Scan effects from the first cluster (effects are usually   |
-    | the same across clusters)                                  |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Effect modes from zone cluster discovery              |
+    | Scan effects from the first cluster (effects          |
+    | are usually the same across clusters)                 |
+    \*-----------------------------------------------------*/
     if(caps.has_zone_effects && !caps.zone_clusters.empty() && !caps.is_headset_rgb_hostmode)
     {
         const HIDPP20ZoneCluster& cluster = caps.zone_clusters[0];
@@ -1274,13 +1274,15 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
                     Static.name       = "Static";
                     Static.value      = fx.index;
 
-                    /*-----------------------------------------------------*\
-                    | Multi-cluster devices (mice with logo/scroll/DPI)     |
-                    | get per-LED colors so each zone can be painted        |
-                    | independently in Static. Single-cluster devices       |
-                    | (keyboards, single-zone mice) keep the single-color   |
-                    | MODE_COLORS_MODE_SPECIFIC UX.                         |
-                    \*-----------------------------------------------------*/
+                    /*-------------------------------------*\
+                    | Multi-cluster devices (mice with      |
+                    | logo/scroll/DPI) get per-LED colors   |
+                    | so each zone can be painted           |
+                    | independently in Static. Single-      |
+                    | cluster devices (keyboards, single-   |
+                    | zone mice) keep the single-color      |
+                    | MODE_COLORS_MODE_SPECIFIC UX.         |
+                    \*-------------------------------------*/
                     if(caps.zone_clusters.size() > 1)
                     {
                         Static.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
@@ -1355,11 +1357,12 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
 
                 case 0x0007:    // Audio visualizer (G560 factory default)
                 {
-                    /*-----------------------------------------------------*\
-                    | Pulses brightness with audio. A painted zone pulses   |
-                    | its own color; a black zone self-cycles like the      |
-                    | factory default.                                      |
-                    \*-----------------------------------------------------*/
+                    /*-------------------------------------*\
+                    | Pulses brightness with audio. A       |
+                    | painted zone pulses its own           |
+                    | color; a black zone self-cycles       |
+                    | like the factory default.             |
+                    \*-------------------------------------*/
                     mode Visualizer;
                     Visualizer.name       = "Audio Visualizer";
                     Visualizer.value      = fx.index;
@@ -1451,13 +1454,14 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
 
                 case 0x0016:    // Wave (saturation variant)
                 {
-                    /*-----------------------------------------------*\
-                    | Saturation-bearing variant of 0x0004. Period    |
-                    | is a BE16 ms value on the standard 1..20s range |
-                    | (Solaar's LEDEffects table has no period range  |
-                    | override for Wave); saturation is hardcoded on  |
-                    | the wire.                                       |
-                    \*-----------------------------------------------*/
+                    /*-------------------------------------*\
+                    | Saturation-bearing variant of 0x0004. |
+                    | Period is a BE16 ms value on the      |
+                    | standard 1..20s range (Solaar's       |
+                    | LEDEffects table has no period range  |
+                    | override for Wave); saturation is     |
+                    | hardcoded on the wire.                |
+                    \*-------------------------------------*/
                     mode Wave;
                     Wave.name           = "Color Wave";
                     Wave.value          = fx.index;
@@ -1537,16 +1541,17 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
         }
     }
 
-    /*---------------------------------------------------------*\
-    | On 0x8070 devices every effect write is ephemeral by      |
-    | default (see DeviceUpdateMode persist branch below). Add  |
-    | a Save button on firmware-effect modes so users can       |
-    | explicitly commit the active mode to NVM. Direct is       |
-    | excluded because per-key framebuffer writes don't map to  |
-    | a savable firmware effect on 0x8070. 0x8071/0x0600        |
-    | already persist on every write, so no Save button is      |
-    | exposed there pending further research.                   |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | On 0x8070 devices every effect write is ephemeral     |
+    | by default (see DeviceUpdateMode persist branch       |
+    | below). Add a Save button on firmware-effect          |
+    | modes so users can explicitly commit the active       |
+    | mode to NVM. Direct is excluded because per-key       |
+    | framebuffer writes don't map to a savable             |
+    | firmware effect on 0x8070. 0x8071/0x0600 already      |
+    | persist on every write, so no Save button is          |
+    | exposed there pending further research.               |
+    \*-----------------------------------------------------*/
     if(caps.rgb_feature_page == HIDPP20_FEAT_COLOR_LED_EFFECTS)
     {
         for(size_t i = 0; i < modes.size(); i++)
@@ -1560,11 +1565,12 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
 
     SetupZones();
 
-    /*----------------------------------------------------------*\
-    | Register repaint callback and start power manager.         |
-    | The callback triggers DeviceUpdateLEDs from the power      |
-    | thread for dim/wake when no animation is driving updates.  |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Register repaint callback and start power             |
+    | manager. The callback triggers                        |
+    | DeviceUpdateLEDs from the power thread for            |
+    | dim/wake when no animation is driving updates.        |
+    \*-----------------------------------------------------*/
     controller->SetRepaintCallback(
         std::bind(&RGBController_LogitechHIDPP20::OnRepaintRequest, this));
 
@@ -1582,10 +1588,11 @@ RGBController_LogitechHIDPP20::RGBController_LogitechHIDPP20(LogitechHIDPP20Cont
     }
 }
 
-/*---------------------------------------------------------------*\
-| Repaint callback handler (request_repaint_fn). Invoked from the |
-| power thread for dim/wake when no animation is driving updates. |
-\*---------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Repaint callback handler (request_repaint_fn).            |
+| Invoked from the power thread for dim/wake                |
+| when no animation is driving updates.                     |
+\*---------------------------------------------------------*/
 void RGBController_LogitechHIDPP20::OnRepaintRequest()
 {
     std::lock_guard<std::recursive_mutex> frame_guard(controller->TransactionMutex());
@@ -1740,12 +1747,13 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
             KeyboardLayoutManager klm(kb_layout, kb_size);
 
-            /*------------------------------------------------*\
-            | Apply any per-board layout edit (e.g. a top strip|
-            | of media/logo keys above the F-row). KLM inserts |
-            | the keys and re-derives dimensions, so the matrix|
-            | build below needs no change.                     |
-            \*------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Apply any per-board layout edit (e.g.         |
+            | a top strip of media/logo keys above          |
+            | the F-row). KLM inserts the keys and          |
+            | re-derives dimensions, so the matrix          |
+            | build below needs no change.                  |
+            \*---------------------------------------------*/
             key_set kb_layout_edit = FindKbLayoutEdit(caps.pid_wired, caps.pid_wireless);
             if(!kb_layout_edit.empty())
             {
@@ -1812,12 +1820,14 @@ void RGBController_LogitechHIDPP20::SetupZones()
 
             const KbZonePolicy* zone_policy = FindKbZonePolicy(caps.pid_wired, caps.pid_wireless);
 
-            /*-------------------------------------------------------*\
-            | Plugin override: surface every suppressed zone, for     |
-            | boards that stuff a position no layout places (F13,     |
-            | Keypad =) and for auditing policy entries. Reserved ids |
-            | stay hidden: 0xFF is the all-keys broadcast, not an LED.|
-            \*-------------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Plugin override: surface every                |
+            | suppressed zone, for boards that stuff a      |
+            | position no layout places (F13, Keypad        |
+            | =) and for auditing policy entries.           |
+            | Reserved ids stay hidden: 0xFF is the         |
+            | all-keys broadcast, not an LED.               |
+            \*---------------------------------------------*/
             LogitechHIDPP20IdleSettings::instance()->load();
             bool show_unmapped = LogitechHIDPP20IdleSettings::instance()->showUnmapped();
 
@@ -1932,9 +1942,9 @@ void RGBController_LogitechHIDPP20::SetupZones()
         }
         else if(const MouseLayout* ml = FindMouseLayout(caps.device_name))
         {
-            /*--------------------------------------------------*\
-            | Known mouse: use table-defined matrix layout       |
-            \*--------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Known mouse: use table-defined matrix layout  |
+            \*---------------------------------------------*/
             std::vector<std::pair<std::string, uint16_t>> mouse_leds;
             for(unsigned int i = 0; i < ml->led_count && i < caps.perkey_zone_ids.size(); i++)
             {
@@ -2010,9 +2020,9 @@ void RGBController_LogitechHIDPP20::SetupZones()
     }
     else if(caps.has_zone_effects)
     {
-        /*------------------------------------------------------*\
-        | No per-key: create one zone per cluster                |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | No per-key: create one zone per cluster           |
+        \*-------------------------------------------------*/
         for(size_t i = 0; i < caps.zone_clusters.size(); i++)
         {
             const HIDPP20ZoneCluster& cluster = caps.zone_clusters[i];
@@ -2036,12 +2046,13 @@ void RGBController_LogitechHIDPP20::SetupZones()
         }
     }
 
-    /*---------------------------------------------------------*\
-    | Build the zone_id -> LED index reverse map. Indexed       |
-    | 0..255 (zone IDs are bytes); -1 marks "no LED for this    |
-    | zone". Used by the FrameEnd commit step to translate the  |
-    | acked_zones list back into LED indices for sent_colors.   |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Build the zone_id -> LED index reverse map.           |
+    | Indexed 0..255 (zone IDs are bytes); -1 marks         |
+    | "no LED for this zone". Used by the FrameEnd          |
+    | commit step to translate the acked_zones list         |
+    | back into LED indices for sent_colors.                |
+    \*-----------------------------------------------------*/
     zone_id_to_led_idx.assign(256, -1);
 
     for(size_t i = 0; i < led_to_zone_id.size(); i++)
@@ -2063,18 +2074,19 @@ void RGBController_LogitechHIDPP20::SetupZones()
 | resolved to (keyType, keyId) by its HID usage; the        |
 | keyboard keyType is the enumerated one whose keyIds best  |
 | match the HID keyboard page, not a hardcoded value.       |
-| Enumerated pairs the matrix does not claim go in an Extras|
-| zone, named by HID usage where standard.                  |
+| Enumerated pairs the matrix does not claim go in an       |
+| Extras zone, named by HID usage where standard.           |
 \*---------------------------------------------------------*/
 bool RGBController_LogitechHIDPP20::PerKey8080Capable() const
 {
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
 
     /*-----------------------------------------------------*\
-    | 0x8080 per-key is usable if fn2 enumeration confirmed |
-    | keyTypes, OR the device is a known keyboard model with|
-    | a ported layout that supplies keyType/keyId itself    |
-    | (so it works even when fn2 reads are unavailable).    |
+    | 0x8080 per-key is usable if fn2 enumeration           |
+    | confirmed keyTypes, OR the device is a                |
+    | known keyboard model with a ported layout             |
+    | that supplies keyType/keyId itself (so it             |
+    | works even when fn2 reads are unavailable).           |
     \*-----------------------------------------------------*/
     return caps.has_perkey_8080
         || (caps.device_type == LOGITECH_DEVICE_TYPE_KEYBOARD
@@ -2086,13 +2098,14 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
 {
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
 
-    /*--------------------------------------------------------*\
-    | Known model: use the ported per-model layout (legacy     |
-    | matrix + names + keyType/keyId), supplies geometry the   |
-    | device cannot report plus the wire addressing, so per-key|
-    | works even without fn2 reads. Unknown 0x8080 devices fall|
-    | through to the enumeration-driven build below.           |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Known model: use the ported per-model layout          |
+    | (legacy matrix + names + keyType/keyId),              |
+    | supplies geometry the device cannot report plus       |
+    | the wire addressing, so per-key works even            |
+    | without fn2 reads. Unknown 0x8080 devices fall        |
+    | through to the enumeration-driven build below.        |
+    \*-----------------------------------------------------*/
     const KeyboardLayout* kbl = FindKeyboardLayout(caps.pid_wired, caps.pid_wireless);
 
     if(kbl != nullptr)
@@ -2224,8 +2237,8 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
 
     /*-----------------------------------------------------*\
     | Extras: every enumerated (keyType, keyId) the matrix  |
-    | did not claim. Named by HID usage where the keyId is a|
-    | standard keyboard code, generically otherwise.        |
+    | did not claim. Named by HID usage where the keyId is  |
+    | a standard keyboard code, generically otherwise.      |
     \*-----------------------------------------------------*/
     std::vector<std::pair<uint16_t, uint8_t>> extras;
 
@@ -2284,11 +2297,11 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
     }
 
     /*-----------------------------------------------------*\
-    | One-shot summary of how the enumeration mapped onto   |
-    | the UI. If the structure dump looked right but nothing|
-    | lights, this line localises the break: no keyboard    |
-    | keyType, zero matrix keys mapped, or everything in    |
-    | Extras all point at distinct faults.                  |
+    | One-shot summary of how the enumeration mapped        |
+    | onto the UI. If the structure dump looked right       |
+    | but nothing lights, this line localises the break:    |
+    | no keyboard keyType, zero matrix keys mapped, or      |
+    | everything in Extras all point at distinct faults.    |
     \*-----------------------------------------------------*/
     if(kb_type_index >= 0)
     {
@@ -2398,12 +2411,12 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         return;
     }
 
-    /*--------------------------------------------------------*\
-    | Feature 0x8080 (Per Key Lighting). Full repaint grouped  |
-    | by keyType, then one FlushLEDS. led_to_keytype_keyid_8080|
-    | (built in SetupZones8080) maps each LED to its wire      |
-    | (keyType, keyId).                                        |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Feature 0x8080 (Per Key Lighting). Full repaint       |
+    | grouped by keyType, then one FlushLEDS.               |
+    | led_to_keytype_keyid_8080 (built in SetupZones8080)   |
+    | maps each LED to its wire (keyType, keyId).           |
+    \*-----------------------------------------------------*/
     if(PerKey8080Capable() && (unsigned int)active_mode < modes.size() &&
        modes[active_mode].color_mode == MODE_COLORS_PER_LED)
     {
@@ -2411,12 +2424,12 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
 
         int brightness = controller->GetDimBrightness();
 
-        /*---------------------------------------------------*\
-        | Group painted LEDs by keyType, preserving keyType   |
-        | order of first appearance. Skip unaddressable LEDs  |
-        | (keyType 0 + keyId 0, present in the matrix but not |
-        | enumerated on the device).                          |
-        \*---------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Group painted LEDs by keyType, preserving         |
+        | keyType order of first appearance. Skip           |
+        | unaddressable LEDs (keyType 0 + keyId 0, present  |
+        | in the matrix but not enumerated on the device).  |
+        \*-------------------------------------------------*/
         std::vector<std::pair<uint16_t, std::vector<std::pair<uint8_t, RGBColor>>>> by_type;
         std::map<uint16_t, size_t> type_slot;
 
@@ -2472,11 +2485,12 @@ void RGBController_LogitechHIDPP20::DeviceUpdateLEDs()
         return;
     }
 
-    /*--------------------------------------------------------*\
-    | Zone-effect devices without per-key (G560, G810 family): |
-    | one LED per cluster. Re-issue the active effect on each  |
-    | changed zone with that LED's color; Direct rides Static. |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Zone-effect devices without per-key (G560,            |
+    | G810 family): one LED per cluster. Re-issue           |
+    | the active effect on each changed zone with           |
+    | that LED's color; Direct rides Static.                |
+    \*-----------------------------------------------------*/
     if(caps.has_zone_effects && !caps.has_perkey && !PerKey8080Capable() &&
        (unsigned int)active_mode < modes.size() &&
        modes[active_mode].color_mode == MODE_COLORS_PER_LED)
@@ -2822,11 +2836,12 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
                 run_start = i;
             }
 
-            /*----------------------------------------------*\
-            | fn5 (SET_RANGE): 3 range entries per packet.   |
-            | Track every zone in each packet's ranges so the|
-            | FrameEnd ACK matcher can mark them committed.  |
-            \*----------------------------------------------*/
+            /*---------------------------------------------*\
+            | fn5 (SET_RANGE): 3 range entries per          |
+            | packet. Track every zone in each              |
+            | packet's ranges so the FrameEnd ACK           |
+            | matcher can mark them committed.              |
+            \*---------------------------------------------*/
             for(size_t i = 0; i < ranges.size(); i += 3)
             {
                 uint8_t              data[16] = {};
@@ -2940,13 +2955,14 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
             {
                 sent_colors[led_idx] = HIDPP20_UNCOMMITTED;
 
-                /*------------------------------------------*\
-                | The frame committed but this zone did not; |
-                | refused or ignored. Too many in a row means|
-                | the device cannot light it: mute it, or it |
-                | re-sends every frame and holds the         |
-                | buffer-complete gate open forever.         |
-                \*------------------------------------------*/
+                /*-----------------------------------------*\
+                | The frame committed but this zone         |
+                | did not; refused or ignored. Too          |
+                | many in a row means the device            |
+                | cannot light it: mute it, or it re-       |
+                | sends every frame and holds the           |
+                | buffer-complete gate open forever.        |
+                \*-----------------------------------------*/
                 if(++zone_miss_counts[zid] >= 5 && dead_zones.insert(zid).second)
                 {
                     LOG_INFO("[LogitechHID++2.0 %s] zone %u never acknowledges, muted "
@@ -3105,10 +3121,10 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
         sent_colors.clear();
         DeviceUpdateLEDs();
 
-        /*------------------------------------------------------*\
-        | Start power manager (reader + power threads) if not    |
-        | already running.                                       |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Start power manager (reader + power               |
+        | threads) if not already running.                  |
+        \*-------------------------------------------------*/
         controller->StartPowerManager();
 
         if(caps.idx_wireless_status != 0 && !caps.has_power_mgmt)
@@ -3121,19 +3137,20 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
     sent_colors.clear();
 
-    /*---------------------------------------------------------*\
-    | Per-key devices: single-color non-animated modes (Off,    |
-    | Static) go through the per-key path so LEDs track the mode|
-    | color; animated modes (HAS_SPEED) fall through to zone    |
-    | effects, which render fine alongside per-key on the       |
-    | devices we have data for.                                 |
-    \*---------------------------------------------------------*/
-    /*--------------------------------------------------------*\
-    | 0x8080: Direct is handled above and Off blacks every     |
-    | enumerated key via per-key. Any other mode is a          |
-    | 0x8070/0x8071 zone effect and falls through; those modes |
-    | only exist when a zone-effect feature is advertised.     |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Per-key devices: single-color non-animated modes      |
+    | (Off, Static) go through the per-key path so LEDs     |
+    | track the mode color; animated modes (HAS_SPEED)      |
+    | fall through to zone effects, which render fine       |
+    | alongside per-key on the devices we have data for.    |
+    \*-----------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | 0x8080: Direct is handled above and Off               |
+    | blacks every enumerated key via per-key. Any          |
+    | other mode is a 0x8070/0x8071 zone effect             |
+    | and falls through; those modes only exist             |
+    | when a zone-effect feature is advertised.             |
+    \*-----------------------------------------------------*/
     if(PerKey8080Capable())
     {
         if(current.value == 0xFF)
@@ -3161,17 +3178,17 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
             return;
         }
 
-        /*----------------------------------------------------*\
-        | Any other mode is a zone effect, fall through to the |
-        | SetZoneEffect path below.                            |
-        \*----------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Any other mode is a zone effect, fall             |
+        | through to the SetZoneEffect path below.          |
+        \*-------------------------------------------------*/
     }
 
     if(caps.has_perkey)
     {
-        /*------------------------------------------------------*\
-        | Off mode via per-key: set all LEDs to black            |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Off mode via per-key: set all LEDs to black       |
+        \*-------------------------------------------------*/
         if(current.value == 0xFF)
         {
             controller->SetAllPerKeyColor(ToRGBColor(0, 0, 0));
@@ -3179,17 +3196,18 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
             return;
         }
 
-        /*------------------------------------------------------*\
-        | Static mode via per-key: only used as a fallback when  |
-        | the device exposes per-key but no zone effects. When   |
-        | both are available we prefer the zone-effect path      |
-        | because per-key writes alone don't fully claim against |
-        | the firmware effect engine on some devices (G502),     |
-        | leaving the firmware fade fighting our per-key colors  |
-        | until something else (e.g. Cycle) force-claims.        |
-        | Gated on !HAS_SPEED so animated colored effects like   |
-        | Breathing don't get clipped to a static color.         |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Static mode via per-key: only used as a fallback  |
+        | when the device exposes per-key but no zone       |
+        | effects. When both are available we prefer the    |
+        | zone-effect path because per-key writes alone     |
+        | don't fully claim against the firmware effect     |
+        | engine on some devices (G502), leaving the        |
+        | firmware fade fighting our per-key colors until   |
+        | something else (e.g. Cycle) force-claims. Gated   |
+        | on !HAS_SPEED so animated colored effects like    |
+        | Breathing don't get clipped to a static color.    |
+        \*-------------------------------------------------*/
         if(!caps.has_zone_effects
            && current.color_mode == MODE_COLORS_MODE_SPECIFIC
            && current.colors.size() > 0
@@ -3200,28 +3218,28 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
             return;
         }
 
-        /*------------------------------------------------------*\
-        | Animated effects (Breathing, Cycle, Wave, Ripple) on   |
-        | per-key devices fall through to the zone effect path.  |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Animated effects (Breathing, Cycle,               |
+        | Wave, Ripple) on per-key devices fall             |
+        | through to the zone effect path.                  |
+        \*-------------------------------------------------*/
     }
 
-    /*----------------------------------------------------------*\
-    | Zone effect modes (devices without per-key, or animated    |
-    | effects that can't be done via per-key)                    |
-    |                                                            |
-    | persist branching:                                         |
-    |   0x8070: ephemeral by default; becomes persist=true       |
-    |           only when DeviceSaveMode has set save_pending.   |
-    |   0x8071/0x0600: keeps the pre-existing per-branch         |
-    |           hardcoded values (Off=false, Effect=true)        |
-    |           pending 0x8071 save research.                    |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Zone effect modes (devices without per-key, or        |
+    | animated effects that can't be done via per-key)      |
+    |                                                       |
+    | persist branching: 0x8070: ephemeral by default;      |
+    | becomes persist=true only when DeviceSaveMode has     |
+    | set save_pending. 0x8071/0x0600: keeps the pre-       |
+    | existing per-branch hardcoded values (Off=false,      |
+    | Effect=true) pending 0x8071 save research.            |
+    \*-----------------------------------------------------*/
     const bool is_8070 = (caps.rgb_feature_page == HIDPP20_FEAT_COLOR_LED_EFFECTS);
 
-    /*----------------------------------------------------------*\
-    | Off mode: set static black on all clusters                 |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Off mode: set static black on all clusters            |
+    \*-----------------------------------------------------*/
     if(current.value == 0xFF)
     {
         const bool off_persist = is_8070 ? save_pending : false;
@@ -3284,10 +3302,11 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
 
         unsigned char r = 0, g = 0, b = 0;
 
-        /*------------------------------------------------------*\
-        | Per-LED modes carry their colors in the LED buffer,    |
-        | not the mode color list, the UI paints leds/colors.    |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Per-LED modes carry their colors in               |
+        | the LED buffer, not the mode color                |
+        | list, the UI paints leds/colors.                  |
+        \*-------------------------------------------------*/
         if(current.color_mode == MODE_COLORS_PER_LED && i < colors.size())
         {
             r = RGBGetRValue(colors[i]);
@@ -3316,20 +3335,21 @@ void RGBController_LogitechHIDPP20::DeviceUpdateMode()
                                 ? RippleSpeedSliderToPeriodMs(current.speed)
                                 : period;
 
-        /*-----------------------------------------------------*\
-        | 0x8071/0x0600: persist=true matches what the observed |
-        | vendor-app wire capture does for every mode-set on    |
-        | these                                                 |
-        | devices. With persist=false the firmware appears to   |
-        | accept the command without actually committing the    |
-        | new effect, which is consistent with Static (which    |
-        | gets prepped with persist=true at startup) being the  |
-        | only effect that visibly works.                       |
-        |                                                       |
-        | 0x8070: ephemeral (persist=false) on live writes;     |
-        | DeviceSaveMode flips save_pending true to replay the  |
-        | active mode with persist=true and commit to NVM.      |
-        \*-----------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | 0x8071/0x0600: persist=true matches what the      |
+        | observed vendor-app wire capture does for every   |
+        | mode-set on these devices. With persist=false     |
+        | the firmware appears to accept the command        |
+        | without actually committing the new effect,       |
+        | which is consistent with Static (which gets       |
+        | prepped with persist=true at startup) being the   |
+        | only effect that visibly works.                   |
+        |                                                   |
+        | 0x8070: ephemeral (persist=false) on live         |
+        | writes; DeviceSaveMode flips save_pending         |
+        | true to replay the active mode with               |
+        | persist=true and commit to NVM.                   |
+        \*-------------------------------------------------*/
         const bool effect_persist = is_8070 ? save_pending : true;
 
         controller->SetZoneEffect(
