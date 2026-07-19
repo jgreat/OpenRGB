@@ -165,11 +165,10 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
 
     hid_write(dev_use1, get_name.buffer, get_name.size());
 
-    /*-----------------------------------------------------*\
-    | Read until the matching response, skipping            |
-    | unrelated frames (link notifications etc.) up to      |
-    | a small budget.                                       |
-    \*-----------------------------------------------------*/
+    /*------------------------------------------------------------*\
+    | Read until the matching response; skip unrelated             |
+    | frames (link notifications etc.) up to a small budget.       |
+    \*------------------------------------------------------------*/
     for(int reads = 0; reads < 8; reads++)
     {
         blankFAPmessage response;
@@ -208,11 +207,10 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
             name.pop_back();
         }
 
-        /*-------------------------------------------------*\
-        | Reject a garbled read: right length, junk         |
-        | bytes. Callers read an empty return as            |
-        | "no pairing name".                                |
-        \*-------------------------------------------------*/
+        /*----------------------------------------------------------------*\
+        | Reject a garbled read: right length, junk bytes.                 |
+        | Callers treat an empty return as "no pairing name".              |
+        \*----------------------------------------------------------------*/
         for(unsigned char c : name)
         {
             if(c < 0x20 || c > 0x7E)
@@ -228,14 +226,15 @@ std::string getWirelessDeviceName(usages device_usages, uint8_t device_index)
     return "";
 }
 
-/*----------------------------------------------------------*\
-| Receiver-stored serial for a paired slot: GET_LONG_REGISTER|
-| 0xB5 sub 0x30+N-1 (extended pairing info), bytes 1..4, the |
-| same value the device reports as its HID++ 2.0 unit id.    |
-| Answered from the receiver's own registers, so it works    |
-| while the device is asleep, off, or away on its cable: a   |
-| device identity that needs no reachable device.            |
-\*----------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Receiver-stored serial for a paired slot:                 |
+| GET_LONG_REGISTER 0xB5 sub 0x30+N-1 (extended             |
+| pairing info), bytes 1..4, the same value the device      |
+| reports as its HID++ 2.0 unit id. Answered from the       |
+| receiver's own registers, so it works while the           |
+| device is asleep, off, or away on its cable: a            |
+| device identity that needs no reachable device.           |
+\*---------------------------------------------------------*/
 std::string getWirelessDeviceSerial(usages device_usages, uint8_t device_index)
 {
     usages::iterator find_usage = device_usages.find(1);
@@ -282,10 +281,11 @@ std::string getWirelessDeviceSerial(usages device_usages, uint8_t device_index)
 
         LOG_DEBUG("Pairing serial reply idx=%u serial=%s", device_index, serial_str.c_str());
 
-        /*----------------------------------------------------------------*\
-        | An all-zero serial is the receiver saying it has none. Useless as|
-        | an identity, callers must not treat it as one.                   |
-        \*----------------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | An all-zero serial is the receiver saying         |
+        | it has none. Useless as an identity,              |
+        | callers must not treat it as one.                 |
+        \*-------------------------------------------------*/
         if(serial_str == "00000000")
         {
             return "";
