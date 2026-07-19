@@ -160,11 +160,11 @@ LogitechHIDPP20Controller::LogitechHIDPP20Controller
     this->wireless      = wireless;
     this->mutex         = mutex_ptr;
 
-    /*------------------------------------------------------*\
-    | The link we were detected on is the home link. It stays|
-    | open for as long as the controller lives, painting can |
-    | move to another link, listening never does.            |
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | The link we were detected on is the home link, open   |
+    | as long as the controller lives. Painting can move    |
+    | to another link; listening never does.                |
+    \*-----------------------------------------------------*/
     this->home_dev          = dev;
     this->home_path         = path;
     this->home_device_index = device_index;
@@ -245,10 +245,10 @@ LogitechHIDPP20Controller::~LogitechHIDPP20Controller()
     StopSenderThread();
     StopPowerManager();
 
-    /*-------------------------------------------------------*\
-    | dev is the home link unless another link is painting,   |
-    | in which case both are open and both are ours to close. |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | dev is the home link unless another link is           |
+    | painting; then both are open and ours to close.       |
+    \*-----------------------------------------------------*/
     if(dev)
     {
         hid_close(dev);
@@ -369,9 +369,10 @@ int LogitechHIDPP20Controller::ReadFromQueue
         }
 
         /*-------------------------------------------------*\
-        | A pending link change notifies this cv so blocked |
-        | readers unwind immediately instead of riding out  |
-        | their windows against a link about to be replaced.|
+        | A pending link change notifies this cv so         |
+        | blocked readers unwind immediately instead of     |
+        | riding out their windows against a link about     |
+        | to be replaced.                                   |
         \*-------------------------------------------------*/
         if(transport_change_pending.load())
         {
@@ -466,18 +467,19 @@ int LogitechHIDPP20Controller::SendAcked
     uint8_t*                hidpp20_error_out
     )
 {
-    /*---------------------------------------------------------*\
-    | Send-and-ack with policy-driven retry: 7-attempt          |
-    | exponential backoff for reliable one-shot commands, tight |
-    | 2-attempt for streaming frames. Per attempt: sleep        |
-    | backoff_ms[i]; bail if offline; send (wire error retries);|
-    | read within read_window_ms:                               |
-    |  matching response                    -> success          |
-    |  our error: BUSY and retry_on_busy    -> resend           |
-    |             any other code            -> hard fail (-1)   |
-    |  foreign error / non-matching frame   -> discard          |
-    |  read timeout                         -> resend           |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Send-and-ack with policy-driven retry: 7-attempt      |
+    | exponential backoff for reliable one-shot             |
+    | commands, tight 2-attempt for streaming frames.       |
+    | Per attempt: sleep backoff_ms[i]; bail if             |
+    | offline; send (wire errors retry); read within        |
+    | read_window_ms:                                       |
+    |  matching response                  -> success        |
+    |  our error: BUSY and retry_on_busy  -> resend         |
+    |             any other code          -> fail (-1)      |
+    |  foreign error / non-matching frame -> discard        |
+    |  read timeout                       -> resend         |
+    \*-----------------------------------------------------*/
     /*-----------------------------------------------------*\
     | The flush below empties the shared response queue,    |
     | so this call must be the only transaction on the      |
@@ -1209,19 +1211,20 @@ int LogitechHIDPP20Controller::ReadCenturionDirect
 
     if(transport.bridge_feat_idx != 0 && resp_feat == transport.bridge_feat_idx)
     {
-        /*--------------------------------------------------------*\
-        | CentPPBridge: distinguish events from command responses  |
-        |                                                          |
-        | Bridge events (e.g. ConnectionStateChangedEvent) have    |
-        | func high nibble = 0x00 (event index 0) and swid = 0.    |
-        | These are NOT wrapped sub-device responses; they are     |
-        | bridge-level notifications. Return as-is so the reader   |
-        | thread can detect them.                                  |
-        |                                                          |
-        | Command responses follow a two-response pattern:         |
-        | 1. ACK: bridge echoes feat+func with our swid            |
-        | 2. MessageEvent: func=1x, swid=0, wrapped sub-device     |
-        \*--------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | CentPPBridge: distinguish events from responses   |
+        |                                                   |
+        | Bridge events (e.g. ConnectionStateChangedEvent)  |
+        | have func high nibble = 0x00 (event index 0) and  |
+        | swid = 0. These are NOT wrapped sub-device        |
+        | responses; they are bridge-level notifications.   |
+        | Return as-is so the reader thread detects them.   |
+        |                                                   |
+        | Command responses use a two-response pattern:     |
+        | 1. ACK: bridge echoes feat+func with our swid     |
+        | 2. MessageEvent: func=1x, swid=0, wrapped         |
+        |    sub-device response                            |
+        \*-------------------------------------------------*/
         if((resp_func & 0xF0) == 0x00 && (resp_func & 0x0F) != HIDPP20_SW_ID)
         {
             /*---------------------------------------------*\
@@ -1372,18 +1375,19 @@ uint8_t LogitechHIDPP20Controller::GetFeatureIndex(uint16_t feature_page,
         return it->second;
     }
 
-    /*---------------------------------------------------------*\
-    | Centurion bulk enumeration is complete, if a feature      |
-    | isn't in the map, it doesn't exist. No wire query needed. |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Centurion bulk enumeration is complete, so a          |
+    | feature not in the map does not exist. No wire        |
+    | query is needed.                                      |
+    \*-----------------------------------------------------*/
     if(caps.feature_map_complete)
     {
         return 0;
     }
 
-    /*---------------------------------------------------------*\
-    | Standard HID++: on-demand IRoot query, cache the result.  |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Standard HID++: on-demand IRoot query, result cached. |
+    \*-----------------------------------------------------*/
     uint8_t send_data[2];
     send_data[0] = (feature_page >> 8) & 0xFF;
     send_data[1] = feature_page & 0xFF;
@@ -1424,9 +1428,9 @@ uint8_t LogitechHIDPP20Controller::GetFeatureIndex(uint16_t feature_page,
         return index;
     }
 
-    /*---------------------------------------------------------*\
-    | Cache the miss too so we don't re-query failed lookups    |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Cache misses too so failed lookups are not re-queried |
+    \*-----------------------------------------------------*/
     caps.feature_map[feature_page] = 0;
 
     LOG_DEBUG("%s Feature 0x%04X not found", LOG_TAG, feature_page);
@@ -1714,10 +1718,10 @@ void LogitechHIDPP20Controller::DiscoverDeviceName()
         return;
     }
 
-    /*--------------------------------------------------------*\
-    | Prefer the receiver-stored pairing codename over the     |
-    | generic placeholder when the FAP name read keeps failing.|
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Use the receiver-stored pairing codename, not the     |
+    | generic placeholder, when the FAP name read fails.    |
+    \*-----------------------------------------------------*/
     caps.device_name = HIDPP20NameLooksReal(pairing_name) ? pairing_name
                                                           : HIDPP20_NAME_PLACEHOLDER_STD;
     LOG_WARNING("%s Device name discovery failed after retries, using '%s'",
@@ -1794,10 +1798,11 @@ void LogitechHIDPP20Controller::DiscoverTransport()
     \*-----------------------------------------------------*/
     transport.type = HIDPP20_TRANSPORT_CENTURION;
 
-    /*---------------------------------------------------------*\
-    | Probe 0x51 (direct). If the device answers a 0x51 frame   |
-    | it speaks the direct variant, no device address needed.   |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Probe 0x51 (direct). If the device answers a 0x51     |
+    | frame it speaks the direct variant, no device         |
+    | address needed.                                       |
+    \*-----------------------------------------------------*/
     transport.report_id = 0x51;
     transport.addressed = false;
 
@@ -1910,11 +1915,11 @@ void LogitechHIDPP20Controller::EnumerateFeatures(uint8_t feature_set_idx)
 
     if(transport.type == HIDPP20_TRANSPORT_CENTURION)
     {
-        /*-----------------------------------------------------*\
-        | Centurion sub-device: CenturionFeatureSet fn1 returns |
-        | ALL features in a single bulk response.               |
-        | [count, (feat_hi, feat_lo, type, version) x count]    |
-        \*-----------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Centurion sub-device: CenturionFeatureSet fn1     |
+        | returns ALL features in one bulk response.        |
+        | [count, (feat_hi, feat_lo, type, version) x N]    |
+        \*-------------------------------------------------*/
         uint8_t send_data[1] = { 0x00 };
         uint8_t recv_data[60] = {};
 
@@ -2068,10 +2073,10 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
         {
             entity_count = recv_data[0];
 
-            /*-------------------------------------------------*\
-            | Extract unitId, stable hardware identity across   |
-            | all connection paths (USB, wireless, dongle).     |
-            \*-------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Extract unitId, the stable hardware identity  |
+            | across all paths (USB, wireless, dongle).     |
+            \*---------------------------------------------*/
             char uid[16];
             snprintf(uid, sizeof(uid), "%02X%02X%02X%02X",
                      recv_data[1], recv_data[2], recv_data[3], recv_data[4]);
@@ -2080,9 +2085,9 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
             caps.pid_wireless = ((uint16_t)recv_data[7] << 8) | recv_data[8];
             caps.pid_wired    = ((uint16_t)recv_data[9] << 8) | recv_data[10];
 
-            /*-------------------------------------------------*\
-            | Use unitId as serial if device doesn't report one |
-            \*-------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Use unitId as serial if none is reported      |
+            \*---------------------------------------------*/
             if(caps.serial_number.empty() && caps.unit_id != "00000000")
             {
                 caps.serial_number = caps.unit_id;
@@ -2170,9 +2175,9 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
         LOG_DEBUG("%s No main firmware entity found", LOG_TAG);
     }
 
-    /*---------------------------------------------------------*\
-    | fn2 GetDeviceSerialNumber: ASCII serial up to 16 bytes    |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | fn2 GetDeviceSerialNumber: ASCII, up to 16 bytes      |
+    \*-----------------------------------------------------*/
     {
         uint8_t recv_data[16] = {};
 
@@ -2212,9 +2217,9 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
 
 void LogitechHIDPP20Controller::DiscoverRGBEffects()
 {
-    /*---------------------------------------------------------*\
-    | Try 0x8071 first, then 0x0600 (Centurion), then 0x8070    |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Try 0x8071, then 0x0600 (Centurion), then 0x8070      |
+    \*-----------------------------------------------------*/
     caps.idx_rgb_effects = GetFeatureIndex(HIDPP20_FEAT_RGB_EFFECTS);
     caps.rgb_feature_page = HIDPP20_FEAT_RGB_EFFECTS;
 
@@ -2543,10 +2548,10 @@ void LogitechHIDPP20Controller::DiscoverHeadsetRGBHostmode()
         }
     }
 
-    /*-------------------------------------------------------*\
-    | fn1 GetRGBZoneInfo: empty request, returns a zone list. |
-    | Exact packing not fully pinned; log the raw response.   |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | fn1 GetRGBZoneInfo: empty request, returns a zone     |
+    | list. Packing not pinned, log the raw response.       |
+    \*-----------------------------------------------------*/
     blankFAPmessage response;
     int result = SendAckedIntoFAP(caps.idx_headset_rgb_hostmode,
                                   FN_0620_GET_RGB_ZONE_INFO,
@@ -3059,10 +3064,11 @@ bool LogitechHIDPP20Controller::Probe()
     {
         LOG_DEBUG("%s %s: no RGB features found", LOG_TAG, caps.device_name.c_str());
 
-        /*------------------------------------------------------*\
-        | Centurion dongles with bridge stay alive to watch for  |
-        | sub-device connection events, even without RGB.        |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Centurion dongles with a bridge stay alive        |
+        | to watch for sub-device connection events,        |
+        | even without RGB.                                 |
+        \*-------------------------------------------------*/
         if(transport.bridge_feat_idx != 0)
         {
             return true;
@@ -3086,9 +3092,9 @@ std::string LogitechHIDPP20Controller::ProbeIdentity()
 
     FlushResponseQueue();
 
-    /*--------------------------------------------------------*\
-    | IRoot has to answer before anything else is worth asking.|
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Nothing else is worth asking until IRoot answers.     |
+    \*-----------------------------------------------------*/
     if(GetFeatureIndex(HIDPP20_FEAT_FEATURE_SET, HIDPP20_POLICY_PROBE) == 0)
     {
         return "";
@@ -3413,10 +3419,11 @@ bool LogitechHIDPP20Controller::ClaimSWControlIfNeeded()
     SetRGBPowerMode(1);
     WritePowerConfig(idle_timeout_s, sleep_timeout_s);
 
-    /*-------------------------------------------------------*\
-    | KEEP_ONBOARD_MODE (G915 TKL): host mode breaks the F-row|
-    | (onboard-profile-mapped G-keys); per-key works onboard. |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | KEEP_ONBOARD_MODE (G915 TKL): host mode breaks the    |
+    | F-row (onboard-profile-mapped G-keys); per-key        |
+    | works onboard.                                        |
+    \*-----------------------------------------------------*/
     if(caps.quirks & HIDPP20_QUIRK_KEEP_ONBOARD_MODE)
     {
         LOG_INFO("%s KEEP_ONBOARD_MODE quirk: skipping onboard->host switch",
@@ -3701,31 +3708,33 @@ void LogitechHIDPP20Controller::DoObservedPerKeyPrep()
 
 void LogitechHIDPP20Controller::DoKeyboardFamilyPerKeyPrep()
 {
-    /*---------------------------------------------------------*\
-    | G815 / G915 / G Pro per-key takeover prep, cloned from    |
-    | the InitializeDirect sequence in their legacy OpenRGB     |
-    | controllers. Three steps after the claim-time 0x4522      |
-    | handshake (which fires from ClaimSWControlIfNeeded):      |
-    |                                                           |
-    |   1. For each enumerated cluster, SetEffectByIndex with   |
-    |      effectIdx=0 (Off) and persist=1. This deactivates    |
-    |      the firmware effect engine per-cluster, different    |
-    |      from the G515 static-black fallback, which leaves    |
-    |      the effect engine running with a black static color. |
-    |                                                           |
-    |   2. Send a primer SetIndividualRgbZones write covering   |
-    |      one zone (the first enumerated) at black. G915 uses  |
-    |      Escape specifically; we use the first enumerated     |
-    |      zone for portability.                                |
-    |                                                           |
-    |   3. FrameEnd, so the primer write commits and the        |
-    |      per-key layer becomes the visible output.            |
-    |                                                           |
-    | Gate (caller's responsibility): feature 0x4522 present    |
-    | AND per-key V2 feature present. G502 / G515 fail the      |
-    | 0x4522 side; older keyboards without 0x8081 fail the      |
-    | per-key side.                                             |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | G815 / G915 / G Pro per-key takeover prep, cloned     |
+    | from the InitializeDirect sequence in their legacy    |
+    | OpenRGB controllers. Three steps after the            |
+    | claim-time 0x4522 handshake (which fires from         |
+    | ClaimSWControlIfNeeded):                              |
+    |                                                       |
+    | 1. For each enumerated cluster, SetEffectByIndex      |
+    |    with effectIdx=0 (Off) and persist=1. This         |
+    |    deactivates the firmware effect engine per         |
+    |    cluster, unlike the G515 static-black fallback     |
+    |    which leaves the engine running with a black       |
+    |    static color.                                      |
+    |                                                       |
+    | 2. Send a primer SetIndividualRgbZones write          |
+    |    covering one zone (the first enumerated) at        |
+    |    black. G915 uses Escape specifically; we use       |
+    |    the first enumerated zone for portability.         |
+    |                                                       |
+    | 3. FrameEnd, so the primer write commits and the      |
+    |    per-key layer becomes the visible output.          |
+    |                                                       |
+    | Gate (caller's responsibility): feature 0x4522        |
+    | present AND per-key V2 present. G502 / G515 fail      |
+    | the 0x4522 side; older keyboards without 0x8081       |
+    | fail the per-key side.                                |
+    \*-----------------------------------------------------*/
     if(caps.idx_rgb_effects == 0 || caps.idx_perkey_v2 == 0 || !device_online.load())
     {
         return;
@@ -4254,9 +4263,10 @@ void LogitechHIDPP20Controller::StopSenderThread()
 |  fn5 SetRangeRgbZones:       resp[k] = start zone of      |
 |      range entry k                                        |
 |  fn6 SetRgbZonesSingleValue: resp = [R, G, B, zone]       |
-| Anything else falls back to per-function count matching in|
-| the caller. Returns the matched packet index or -1,       |
-| appending zones the echo proves to acked_zones_out.       |
+| Anything else falls back to per-function count            |
+| matching in the caller. Returns the matched               |
+| packet index or -1, appending zones the echo              |
+| proves to acked_zones_out.                                |
 \*---------------------------------------------------------*/
 int LogitechHIDPP20Controller::MatchPerKeyAck
     (
@@ -4372,9 +4382,9 @@ int LogitechHIDPP20Controller::MatchPerKeyAck
             return (int)p;
         }
 
-        /*---------------------------------------------------*\
-        | Unknown function, try verbatim echo of the request. |
-        \*---------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Unknown function, echo the request verbatim.      |
+        \*-------------------------------------------------*/
         if(memcmp(resp_data, packet.payload, packet.len) == 0)
         {
             acked_zones_out.insert(acked_zones_out.end(),
@@ -4593,14 +4603,14 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
         }
     }
 
-    /*-------------------------------------------------------*\
-    | Learn the busy window from what happened: last write ACK|
-    | to accepted FrameEnd.                                   |
-    |  probe frame, clean accept -> adopt the shorter window  |
-    |  probe frame, BUSY         -> deliberate miss, no update|
-    |  normal frame, BUSY        -> prediction ran short; pull|
-    |                               toward the measurement    |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Learn the busy window from what happened, last        |
+    | write ACK to accepted FrameEnd.                       |
+    |  probe frame, clean accept -> adopt shorter window    |
+    |  probe frame, BUSY         -> deliberate miss         |
+    |  normal frame, BUSY        -> ran short, pull         |
+    |                               toward measurement      |
+    \*-----------------------------------------------------*/
     if(result.frame_end_acked)
     {
         /*-------------------------------------------------*\
@@ -4721,10 +4731,11 @@ PerKeyFrameResult LogitechHIDPP20Controller::PerKeyFrameEnd()
 
     if(!complete)
     {
-        /*------------------------------------------------------*\
-        | Late ACKs from this frame may still be in flight.      |
-        | Consume them so the next frame's matching starts clean.|
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Late ACKs from this frame may still be in         |
+        | flight. Consume them so the next frame's          |
+        | matching starts clean.                            |
+        \*-------------------------------------------------*/
         DrainStaleResponses();
     }
 
@@ -4879,15 +4890,19 @@ void LogitechHIDPP20Controller::SetZoneEffect
             break;
 
         case 0x0004:    // Color Wave
-            /*----------------------------------------------------*\
-            | Plain (non-saturation) wave: the period is split     |
-            | NON-contiguously and there is no saturation byte:    |
-            |  data[8]  period low        data[9]  direction (1..8)|
-            |  data[10] brightness 1..100 data[11] period high     |
-            | Distinct from the 0x0016 saturation-wave layout below|
-            | (saturation@3, period BE@8..9, direction@11), mixing |
-            | them gets InvalidArgument.                           |
-            \*----------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Plain (non-saturation) wave: the period is    |
+            | split NON-contiguously and there is no        |
+            | saturation byte:                              |
+            |  data[8]  period low                          |
+            |  data[9]  direction (1..8)                    |
+            |  data[10] brightness 1..100                   |
+            |  data[11] period high                         |
+            | Distinct from the 0x0016 saturation-wave      |
+            | layout below (saturation@3, period BE@8..9,   |
+            | direction@11); mixing them gets               |
+            | InvalidArgument.                              |
+            \*---------------------------------------------*/
             data[8]  = period & 0xFF;
             data[9]  = direction;
             data[10] = brightness ? brightness : 1;
@@ -5052,9 +5067,10 @@ void LogitechHIDPP20Controller::SetHeadsetRGBHostmodeColors
         RGBColor                    color = group.first;
         const std::vector<uint8_t>& ids   = group.second;
 
-        /*------------------------------------------------------*\
-        | fn5 SetRgbZonesSingleValue: [R, G, B, count, zones...] |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | fn5 SetRgbZonesSingleValue:                       |
+        | [R, G, B, count, zones...]                        |
+        \*-------------------------------------------------*/
         uint8_t payload[16];
         payload[0] = RGBGetRValue(color);
         payload[1] = RGBGetGValue(color);
@@ -5117,10 +5133,11 @@ void LogitechHIDPP20Controller::SetPairingName(const std::string& name)
 
     pairing_name = name;
 
-    /*--------------------------------------------------------*\
-    | Label the controller while the device is asleep; the real|
-    | 0x0005 name read replaces this once the device answers.  |
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Label the controller while the device is asleep.      |
+    | The real 0x0005 name read replaces this once the      |
+    | device answers.                                       |
+    \*-----------------------------------------------------*/
     if(caps.device_name.empty())
     {
         caps.device_name = name;
@@ -5155,20 +5172,22 @@ bool LogitechHIDPP20Controller::IsDeepSleep() const
 
 void LogitechHIDPP20Controller::ReprobeSubDevice()
 {
-    /*----------------------------------------------------------*\
-    | Called by power thread when a sub-device connects through  |
-    | the Centurion bridge. The reader thread is running, so all |
-    | commands go through SendAndRead -> ReadFromQueue.          |
-    |                                                            |
-    | We clear the sub-device feature cache and re-discover      |
-    | everything. The bridge_feat_idx and dongle name are kept.  |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Called by the power thread when a sub-device          |
+    | connects through the Centurion bridge. The reader     |
+    | thread is running, so all commands go through         |
+    | SendAndRead -> ReadFromQueue.                         |
+    |                                                       |
+    | We clear the sub-device feature cache and             |
+    | re-discover everything. The bridge_feat_idx and       |
+    | dongle name are kept.                                 |
+    \*-----------------------------------------------------*/
     LOG_DEBUG("%s Re-probing sub-device through bridge", LOG_TAG);
 
-    /*----------------------------------------------------------*\
-    | Give the sub-device a moment to settle after connection    |
-    | before sending commands through the bridge.                |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Let the sub-device settle after connection before     |
+    | sending commands through the bridge.                  |
+    \*-----------------------------------------------------*/
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
     FlushResponseQueue();
@@ -5261,12 +5280,12 @@ void LogitechHIDPP20Controller::ReprobeSubDevice()
     LOG_INFO("%s Sub-device probed: zones=%zu perkey=%zu",
              LOG_TAG, caps.zone_clusters.size(), caps.perkey_zone_ids.size());
 
-    /*-------------------------------------------------------*\
-    | Bring the sub-device back up on the existing            |
-    | controller. A dongle that had no sub-device at          |
-    | detection never got a controller at all,                |
-    | DetectionManager re-probes that node until one answers. |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Bring the sub-device back up on the existing          |
+    | controller. A dongle with no sub-device at            |
+    | detection never got a controller, so                  |
+    | DetectionManager re-probes until one answers.         |
+    \*-----------------------------------------------------*/
     Initialize();
 }
 
@@ -5485,10 +5504,11 @@ void LogitechHIDPP20Controller::RediscoverFeatures()
     DiscoverPerKeyZones();
     DiscoverKeyboardLayout();
 
-    /*---------------------------------------------------------*\
-    | Discovery done: the map is whole, so let the effect       |
-    | engine paint again and cache this link for a switch-back. |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Discovery done and the map is whole, so let the       |
+    | effect engine paint again and cache this link         |
+    | for a switch-back.                                    |
+    \*-----------------------------------------------------*/
     discovery_in_progress_.store(false);
     CacheCurrentLinkIndexMap();
 }
@@ -5610,9 +5630,9 @@ void LogitechHIDPP20Controller::UseTransport
     std::shared_ptr<std::mutex> new_mutex
     )
 {
-    /*--------------------------------------------------------*\
-    | Stop the reader before the handle moves out from under it|
-    \*--------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Stop the reader before the handle moves away.         |
+    \*-----------------------------------------------------*/
     reader_running = false;
 
     if(reader_thread && reader_thread->joinable())
@@ -5738,11 +5758,12 @@ void LogitechHIDPP20Controller::UseTransport
         ApplyPowerSavingProfile();
     }
 
-    /*---------------------------------------------------------*\
-    | If the reclaim took, drop a coincident reconnect nudge    |
-    | so it doesn't re-enter flags=6. If it didn't take         |
-    | (radio down), keep it so ReconnectDevice reclaims.        |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | If the reclaim took, drop a coincident reconnect      |
+    | nudge so it does not re-enter flags=6. If it did      |
+    | not take (radio down), keep it and let                |
+    | ReconnectDevice reclaim.                              |
+    \*-----------------------------------------------------*/
     if(sw_control_claimed)
     {
         pending_connection.store(0);
@@ -5752,8 +5773,9 @@ void LogitechHIDPP20Controller::UseTransport
 /*---------------------------------------------------------*\
 | A further link to this device turned up.                  |
 |                                                           |
-| Called from whatever thread noticed the node. It records  |
-| what changed and returns; the power thread carries it out.|
+| Called from whatever thread noticed the node. It          |
+| records what changed and returns; the power thread        |
+| carries it out.                                           |
 \*---------------------------------------------------------*/
 bool LogitechHIDPP20Controller::AttachTransport
     (
@@ -6099,9 +6121,10 @@ void LogitechHIDPP20Controller::StopPowerManager()
         return;
     }
 
-    /*----------------------------------------------------------*\
-    | Stop power thread first (it may be waiting on the queue)   |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Stop the power thread first (it may be waiting        |
+    | on the queue).                                        |
+    \*-----------------------------------------------------*/
     power_thread_running = false;
     response_cv.notify_all();
 
@@ -6253,11 +6276,11 @@ void LogitechHIDPP20Controller::PowerThreadFunc()
     \*----------------------------------------------------------*/
     while(power_thread_running.load())
     {
-        /*---------------------------------------------------*\
-        | 0. Carry out any link change another thread noticed.|
-        |    This thread owns the command path, so this is the|
-        |    only place it may be swapped.                    |
-        \*---------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | 0. Carry out any link change another thread       |
+        |    noticed. This thread owns the command path,    |
+        |    so this is the only place it may be swapped.   |
+        \*-------------------------------------------------*/
         if(transport_change_pending.load())
         {
             ApplyPendingTransport();
@@ -6513,10 +6536,10 @@ void LogitechHIDPP20Controller::ApplyPowerSavingProfile()
         ps_dim_target_pct = DIM_TARGET_PCT;
         ps_sleep_enabled  = true;
 
-        /*------------------------------------------------------*\
-        | Restore firmware defaults on the device if we          |
-        | previously wrote custom values from a plugin profile.  |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Restore firmware defaults if we previously wrote  |
+        | custom values from a plugin profile.              |
+        \*-------------------------------------------------*/
         if(written_idle_s != fw_idle_timeout_s || written_sleep_s != fw_sleep_timeout_s)
         {
             WritePowerConfig(fw_idle_timeout_s, fw_sleep_timeout_s);
@@ -6862,30 +6885,32 @@ void LogitechHIDPP20Controller::StartSleep()
 
 void LogitechHIDPP20Controller::Wake()
 {
-    /*----------------------------------------------------------*\
-    | Called from OnUserActivity(1) when the firmware tells us   |
-    | the device has seen user input. Works for DIMMING, IDLE,   |
-    | and SLEEPING states uniformly: the only wrinkle is that    |
-    | SLEEPING means we previously sent SetRgbPowerMode(3) to    |
-    | initiate the fade, so we have to explicitly cancel it      |
-    | with SetRgbPowerMode(1) first.                             |
-    |                                                            |
-    | Per the 0x8071 protocol lifecycle, a proper wake is: power |
-    | mode 1 (if we were sleeping), then SetSWControl(3,5) to    |
-    | re-claim                                                   |
-    | rendering from the firmware's idle-monitor mode, then      |
-    | re-push the current lighting state at full brightness.     |
-    |                                                            |
-    | The re-push uses request_repaint_fn (DeviceUpdateLEDs)     |
-    | NOT reapply_active_mode_fn (which re-runs the full claim   |
-    | + per-key prep sequence). Wake is NOT a reconnect, the     |
-    | device handle, feature map, SW control claim, and per-key  |
-    | prep are all still intact. Re-running the claim would      |
-    | briefly reset the zone effect layer and flash the firmware |
-    | default colors for ~50ms before per-key takes back over.   |
-    |                                                            |
-    | power_mutex must already be held by the caller.            |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Called from OnUserActivity(1) when the firmware       |
+    | reports user input. Works for DIMMING, IDLE and       |
+    | SLEEPING uniformly; the only wrinkle is that          |
+    | SLEEPING means we previously sent                     |
+    | SetRgbPowerMode(3) to start the fade, so we must      |
+    | cancel it with SetRgbPowerMode(1) first.              |
+    |                                                       |
+    | Per the 0x8071 lifecycle a proper wake is power       |
+    | mode 1 (if we were sleeping), then                    |
+    | SetSWControl(3,5) to re-claim rendering from the      |
+    | firmware's idle-monitor mode, then re-push the        |
+    | current lighting state at full brightness.            |
+    |                                                       |
+    | The re-push uses request_repaint_fn                   |
+    | (DeviceUpdateLEDs) NOT reapply_active_mode_fn,        |
+    | which re-runs the full claim and per-key prep.        |
+    | Wake is NOT a reconnect: the device handle,           |
+    | feature map, SW control claim and per-key prep        |
+    | are all still intact. Re-running the claim would      |
+    | briefly reset the zone effect layer and flash the     |
+    | firmware default colors for ~50ms before per-key      |
+    | takes back over.                                      |
+    |                                                       |
+    | power_mutex must already be held by the caller.       |
+    \*-----------------------------------------------------*/
     HIDPP20PowerState prev = power_state;
 
     FlushResponseQueue();
@@ -6954,10 +6979,10 @@ void LogitechHIDPP20Controller::ReadFirmwareTimers()
         return;
     }
 
-    /*----------------------------------------------------------*\
-    | GetRgbPowerModeConfig (fn7, sub-function 0x00 = get)       |
-    | Response: [echo], idle_hi, idle_lo, sleep_hi, sleep_lo     |
-    \*----------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | GetRgbPowerModeConfig (fn7, sub-function 0x00 = get)  |
+    | Response: [echo], idle_hi/lo, sleep_hi/lo             |
+    \*-----------------------------------------------------*/
     uint8_t send_data[1] = { 0x00 };
     uint8_t recv_data[16] = {};
 
