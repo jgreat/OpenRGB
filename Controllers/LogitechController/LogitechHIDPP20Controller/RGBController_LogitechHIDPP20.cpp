@@ -2914,7 +2914,6 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
 
     PerKeyFrameResult commit = controller->PerKeyFrameEnd();
 
-
     /*-----------------------------------------------------*\
     | Size sent_colors to the snapshot before the           |
     | commit loop writes by index, empty on the             |
