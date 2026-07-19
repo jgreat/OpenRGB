@@ -8,6 +8,7 @@
 \*---------------------------------------------------------*/
 
 #include <set>
+#include <map>
 #include <thread>
 #include <hidapi.h>
 #include "DetectionManager.h"
