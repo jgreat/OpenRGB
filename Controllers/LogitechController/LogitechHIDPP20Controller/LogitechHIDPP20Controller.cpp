@@ -245,10 +245,10 @@ LogitechHIDPP20Controller::~LogitechHIDPP20Controller()
     StopSenderThread();
     StopPowerManager();
 
-    /*-------------------------------------------------------*\
-    | dev is the home link unless another link is painting,   |
-    | in which case both are open and both are ours to close. |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | dev is the home link unless another link is           |
+    | painting; then both are open and ours to close.       |
+    \*-----------------------------------------------------*/
     if(dev)
     {
         hid_close(dev);
@@ -467,18 +467,19 @@ int LogitechHIDPP20Controller::SendAcked
     uint8_t*                hidpp20_error_out
     )
 {
-    /*---------------------------------------------------------*\
-    | Send-and-ack with policy-driven retry: 7-attempt          |
-    | exponential backoff for reliable one-shot commands, tight |
-    | 2-attempt for streaming frames. Per attempt: sleep        |
-    | backoff_ms[i]; bail if offline; send (wire error retries);|
-    | read within read_window_ms:                               |
-    |  matching response                    -> success          |
-    |  our error: BUSY and retry_on_busy    -> resend           |
-    |             any other code            -> hard fail (-1)   |
-    |  foreign error / non-matching frame   -> discard          |
-    |  read timeout                         -> resend           |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Send-and-ack with policy-driven retry: 7-attempt      |
+    | exponential backoff for reliable one-shot             |
+    | commands, tight 2-attempt for streaming frames.       |
+    | Per attempt: sleep backoff_ms[i]; bail if             |
+    | offline; send (wire errors retry); read within        |
+    | read_window_ms:                                       |
+    |  matching response                  -> success        |
+    |  our error: BUSY and retry_on_busy  -> resend         |
+    |             any other code          -> fail (-1)      |
+    |  foreign error / non-matching frame -> discard        |
+    |  read timeout                       -> resend         |
+    \*-----------------------------------------------------*/
     /*-----------------------------------------------------*\
     | The flush below empties the shared response queue,    |
     | so this call must be the only transaction on the      |
@@ -1796,10 +1797,11 @@ void LogitechHIDPP20Controller::DiscoverTransport()
     \*-----------------------------------------------------*/
     transport.type = HIDPP20_TRANSPORT_CENTURION;
 
-    /*---------------------------------------------------------*\
-    | Probe 0x51 (direct). If the device answers a 0x51 frame   |
-    | it speaks the direct variant, no device address needed.   |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Probe 0x51 (direct). If the device answers a 0x51     |
+    | frame it speaks the direct variant, no device         |
+    | address needed.                                       |
+    \*-----------------------------------------------------*/
     transport.report_id = 0x51;
     transport.addressed = false;
 
@@ -2070,10 +2072,10 @@ void LogitechHIDPP20Controller::DiscoverFirmwareInfo()
         {
             entity_count = recv_data[0];
 
-            /*-------------------------------------------------*\
-            | Extract unitId, stable hardware identity across   |
-            | all connection paths (USB, wireless, dongle).     |
-            \*-------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Extract unitId, the stable hardware identity  |
+            | across all paths (USB, wireless, dongle).     |
+            \*---------------------------------------------*/
             char uid[16];
             snprintf(uid, sizeof(uid), "%02X%02X%02X%02X",
                      recv_data[1], recv_data[2], recv_data[3], recv_data[4]);
@@ -3702,31 +3704,33 @@ void LogitechHIDPP20Controller::DoObservedPerKeyPrep()
 
 void LogitechHIDPP20Controller::DoKeyboardFamilyPerKeyPrep()
 {
-    /*---------------------------------------------------------*\
-    | G815 / G915 / G Pro per-key takeover prep, cloned from    |
-    | the InitializeDirect sequence in their legacy OpenRGB     |
-    | controllers. Three steps after the claim-time 0x4522      |
-    | handshake (which fires from ClaimSWControlIfNeeded):      |
-    |                                                           |
-    |   1. For each enumerated cluster, SetEffectByIndex with   |
-    |      effectIdx=0 (Off) and persist=1. This deactivates    |
-    |      the firmware effect engine per-cluster, different    |
-    |      from the G515 static-black fallback, which leaves    |
-    |      the effect engine running with a black static color. |
-    |                                                           |
-    |   2. Send a primer SetIndividualRgbZones write covering   |
-    |      one zone (the first enumerated) at black. G915 uses  |
-    |      Escape specifically; we use the first enumerated     |
-    |      zone for portability.                                |
-    |                                                           |
-    |   3. FrameEnd, so the primer write commits and the        |
-    |      per-key layer becomes the visible output.            |
-    |                                                           |
-    | Gate (caller's responsibility): feature 0x4522 present    |
-    | AND per-key V2 feature present. G502 / G515 fail the      |
-    | 0x4522 side; older keyboards without 0x8081 fail the      |
-    | per-key side.                                             |
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | G815 / G915 / G Pro per-key takeover prep, cloned     |
+    | from the InitializeDirect sequence in their legacy    |
+    | OpenRGB controllers. Three steps after the            |
+    | claim-time 0x4522 handshake (which fires from         |
+    | ClaimSWControlIfNeeded):                              |
+    |                                                       |
+    | 1. For each enumerated cluster, SetEffectByIndex      |
+    |    with effectIdx=0 (Off) and persist=1. This         |
+    |    deactivates the firmware effect engine per         |
+    |    cluster, unlike the G515 static-black fallback     |
+    |    which leaves the engine running with a black       |
+    |    static color.                                      |
+    |                                                       |
+    | 2. Send a primer SetIndividualRgbZones write          |
+    |    covering one zone (the first enumerated) at        |
+    |    black. G915 uses Escape specifically; we use       |
+    |    the first enumerated zone for portability.         |
+    |                                                       |
+    | 3. FrameEnd, so the primer write commits and the      |
+    |    per-key layer becomes the visible output.          |
+    |                                                       |
+    | Gate (caller's responsibility): feature 0x4522        |
+    | present AND per-key V2 present. G502 / G515 fail      |
+    | the 0x4522 side; older keyboards without 0x8081       |
+    | fail the per-key side.                                |
+    \*-----------------------------------------------------*/
     if(caps.idx_rgb_effects == 0 || caps.idx_perkey_v2 == 0 || !device_online.load())
     {
         return;
@@ -4374,9 +4378,9 @@ int LogitechHIDPP20Controller::MatchPerKeyAck
             return (int)p;
         }
 
-        /*---------------------------------------------------*\
-        | Unknown function, try verbatim echo of the request. |
-        \*---------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Unknown function, echo the request verbatim.      |
+        \*-------------------------------------------------*/
         if(memcmp(resp_data, packet.payload, packet.len) == 0)
         {
             acked_zones_out.insert(acked_zones_out.end(),
@@ -4880,15 +4884,19 @@ void LogitechHIDPP20Controller::SetZoneEffect
             break;
 
         case 0x0004:    // Color Wave
-            /*----------------------------------------------------*\
-            | Plain (non-saturation) wave: the period is split     |
-            | NON-contiguously and there is no saturation byte:    |
-            |  data[8]  period low        data[9]  direction (1..8)|
-            |  data[10] brightness 1..100 data[11] period high     |
-            | Distinct from the 0x0016 saturation-wave layout below|
-            | (saturation@3, period BE@8..9, direction@11), mixing |
-            | them gets InvalidArgument.                           |
-            \*----------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Plain (non-saturation) wave: the period is    |
+            | split NON-contiguously and there is no        |
+            | saturation byte:                              |
+            |  data[8]  period low                          |
+            |  data[9]  direction (1..8)                    |
+            |  data[10] brightness 1..100                   |
+            |  data[11] period high                         |
+            | Distinct from the 0x0016 saturation-wave      |
+            | layout below (saturation@3, period BE@8..9,   |
+            | direction@11); mixing them gets               |
+            | InvalidArgument.                              |
+            \*---------------------------------------------*/
             data[8]  = period & 0xFF;
             data[9]  = direction;
             data[10] = brightness ? brightness : 1;
@@ -5266,12 +5274,12 @@ void LogitechHIDPP20Controller::ReprobeSubDevice()
     LOG_INFO("%s Sub-device probed: zones=%zu perkey=%zu",
              LOG_TAG, caps.zone_clusters.size(), caps.perkey_zone_ids.size());
 
-    /*-------------------------------------------------------*\
-    | Bring the sub-device back up on the existing            |
-    | controller. A dongle that had no sub-device at          |
-    | detection never got a controller at all,                |
-    | DetectionManager re-probes that node until one answers. |
-    \*-------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Bring the sub-device back up on the existing          |
+    | controller. A dongle with no sub-device at            |
+    | detection never got a controller, so                  |
+    | DetectionManager re-probes until one answers.         |
+    \*-----------------------------------------------------*/
     Initialize();
 }
 
