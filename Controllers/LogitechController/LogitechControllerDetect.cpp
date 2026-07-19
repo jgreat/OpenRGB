@@ -427,17 +427,17 @@ DetectedControllers DetectLogitechKeyboardG915Receiver2(hid_device_info* info, c
 
         if(ok)
         {
-            /*-------------------------------------------------*\
-            | Route based on probed name. G915 X first, then    |
-            | TKL before full G915 (all contain "G915").        |
-            \*-------------------------------------------------*/
+            /*---------------------------------------------*\
+            | Route on probed name. G915 X first, then      |
+            | TKL before full G915 (all contain "G915").    |
+            \*---------------------------------------------*/
             if(probed_name.find("G915 X") != std::string::npos)
             {
-                /*---------------------------------------------*\
-                | G915 X family: the unified HID++ 2.0          |
-                | controller handles it. Skip so the C547       |
-                | linked detector claims it.                    |
-                \*---------------------------------------------*/
+                /*-----------------------------------------*\
+                | G915 X family: the unified HID++ 2.0      |
+                | controller handles it. Skip so the C547   |
+                | linked detector claims it.                |
+                \*-----------------------------------------*/
                 LOG_DEBUG("[LogitechControllerDetect] 0xC547 G915 X -> unified controller, skipping legacy");
                 hid_close(dev);
             }
@@ -825,13 +825,13 @@ usages BundleLogitechUsages(hid_device_info* info)
 }
 
 /*---------------------------------------------------------*\
-| Paired slots owned by a legacy controller: the virtual PID|
-| the receiver reports for the slot, mapped to the name its |
-| legacy detector registers under. A slot is left to legacy |
-| only while that detector is enabled, turn it off in       |
-| Settings and the slot comes here on the next detection,   |
-| same as the wired nodes. A wireless PID with no legacy    |
-| detector does not belong here.                            |
+| Paired slots owned by a legacy controller: the virtual    |
+| PID the receiver reports for the slot, mapped to the      |
+| name its legacy detector registers under. A slot is       |
+| left to legacy only while that detector is enabled,       |
+| turn it off in Settings and the slot comes here on the    |
+| next detection, same as the wired nodes. A wireless       |
+| PID with no legacy detector does not belong here.         |
 \*---------------------------------------------------------*/
 static const std::map<uint16_t, const char*> hidpp20_legacy_wireless_pids =
 {
@@ -846,10 +846,12 @@ static const std::map<uint16_t, const char*> hidpp20_legacy_wireless_pids =
     { 0x4087, "Logitech G903 HERO Wireless Gaming Mouse" },
 };
 
-/*-------------------------------------------------------------------------------------------------*\
-| Is the legacy controller that owns this slot still enabled? Detectors are enabled unless Settings |
-| says otherwise, which is also what DetectionManager assumes for a detector it has not seen before.|
-\*-------------------------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Is the legacy controller that owns this slot still        |
+| enabled? Detectors are enabled unless Settings says       |
+| otherwise, which is also what DetectionManager            |
+| assumes for a detector it has not seen before.            |
+\*---------------------------------------------------------*/
 static bool HIDPP20SlotOwnedByLegacy(uint16_t dev_pid, std::string& detector_name)
 {
     std::map<uint16_t, const char*>::const_iterator legacy = hidpp20_legacy_wireless_pids.find(dev_pid);
@@ -894,11 +896,14 @@ static std::map<std::string, std::shared_ptr<std::mutex>>       hidpp20_node_mut
 static std::mutex                                               hidpp20_registry_mutex;
 static bool                                                     hidpp20_hook_registered = false;
 
-/*-------------------------------------------------------------------------------------------------*\
-| What each device calls itself, by unit id. Only names the device (or the receiver that paired it) |
-| gave us: these become entries in the detector list, and an entry outlives the device that made it.|
-| A device we cannot name is simply absent here, HIDPP20Label answers "" and it stays enabled.      |
-\*-------------------------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| What each device calls itself, by unit id. Only           |
+| names the device (or the receiver that paired it)         |
+| gave us: these become entries in the detector             |
+| list, and an entry outlives the device that made          |
+| it. A device we cannot name is simply absent here,        |
+| HIDPP20Label answers "" and it stays enabled.             |
+\*---------------------------------------------------------*/
 static std::map<std::string, std::string>                       hidpp20_device_names;
 
 /*---------------------------------------------------------*\
@@ -971,9 +976,9 @@ static void HIDPP20ShutdownWatchers()
     dead.clear();
 }
 
-/*------------------------------------------------------------*\
-| Remember what a device is called, if it is worth remembering.|
-\*------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Remember what a device is called, if worth remembering.   |
+\*---------------------------------------------------------*/
 static void HIDPP20RecordName(const std::string& device_id, const std::string& name)
 {
     if(device_id.empty() || name.empty())
@@ -988,11 +993,11 @@ static void HIDPP20RecordName(const std::string& device_id, const std::string& n
 
 /*---------------------------------------------------------*\
 | How this device appears in the detector list, so one      |
-| device can be disabled without disabling the detector. The|
-| unit id makes it this device and not another of the same  |
-| model, and follows it across its links. "" = no           |
-| trustworthy name: DetectionManager leaves it enabled and  |
-| writes nothing.                                           |
+| device can be disabled without disabling the              |
+| detector. The unit id makes it this device and not        |
+| another of the same model, and follows it across its      |
+| links. "" = no trustworthy name: DetectionManager         |
+| leaves it enabled and writes nothing.                     |
 \*---------------------------------------------------------*/
 static std::string HIDPP20Label(const std::string& device_id)
 {
@@ -1625,10 +1630,12 @@ REGISTER_HID_DETECTOR_IP ("Logitech G403 HERO",                             Dete
 REGISTER_HID_DETECTOR_IP ("Logitech G600 Gaming Mouse",                     DetectLogitechMouseG600,    LOGITECH_VID, LOGITECH_G600_PID,                    1, 0xFF80);
 REGISTER_HID_DETECTOR_IP ("Logitech G Pro Gaming Mouse",                    DetectLogitechMouseGPRO,    LOGITECH_VID, LOGITECH_G_PRO_PID,                   1, 0xFF00);
 REGISTER_HID_DETECTOR_IP ("Logitech G Pro HERO Gaming Mouse",               DetectLogitechMouseGPRO,    LOGITECH_VID, LOGITECH_G_PRO_HERO_PID,              1, 0xFF00);
-/*-------------------------------------------------------------------------------------------------------------------------------------------------*\
-| Speakers; the G560 is owned by the generic HID++ 2.0 detection above. udev metadata for the rules generator:                                      |
-| DUMMY_DEVICE_DETECTOR("Logitech G560 Lightsync Speaker", DetectLogitechHIDPP20, 0x046D, 0x0A78 )                                                  |
-\*-------------------------------------------------------------------------------------------------------------------------------------------------*/
+/*---------------------------------------------------------*\
+| Speakers; the G560 is owned by the generic HID++ 2.0      |
+| detection above. udev metadata for the rules generator:   |
+| DUMMY_DEVICE_DETECTOR("Logitech G560 Lightsync            |
+| Speaker", DetectLogitechHIDPP20, 0x046D, 0x0A78 )         |
+\*---------------------------------------------------------*/
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*\
 | Headsets                                                                                                                                          |
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
