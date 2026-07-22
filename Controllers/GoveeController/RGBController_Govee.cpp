@@ -28,7 +28,7 @@ const unsigned int GOVEE_FALLBACK_LED_COUNT = 1;
 static std::map<std::string, GoveeHardwareInfo> govee_hardware_info
 {
     { "H6022",   { 132, 12, true  } },    // Govee Smart Table Lamp 2
-    { "H612F",   { 1,   0,  false } },    // Govee Strip Light S (3m)
+    { "H612F",   { 12,  0,  true  } },    // Govee Strip Light S (3m)
     { "H619A",   { 20,  0,  true  } },    // Govee RGBIC Led Strip Lights
     { "H70B1",   { 20,  0,  true  } },    // Govee LED Curtain Lights
     { "H607C",   { 174, 0,  true  } },    // Govee Floor Lamp 2
