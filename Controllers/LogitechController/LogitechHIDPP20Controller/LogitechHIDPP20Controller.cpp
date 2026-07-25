@@ -4284,7 +4284,7 @@ void LogitechHIDPP20Controller::DoKeyboardFamilyPerKeyPrep()
 |   2. Last frame of an animation that then stops.          |
 \*---------------------------------------------------------*/
 
-void LogitechHIDPP20Controller::ScheduleRetryPaint()
+bool LogitechHIDPP20Controller::ScheduleRetryPaint()
 {
     size_t max_attempts =
         sizeof(HIDPP20_REPAINT_RETRY_BACKOFF_MS) / sizeof(uint16_t);
@@ -4302,7 +4302,7 @@ void LogitechHIDPP20Controller::ScheduleRetryPaint()
         retry_paint_deadline_.store(std::chrono::steady_clock::time_point{});
         LOG_DEBUG("%s retry paint budget exhausted (%zu attempts)",
                   LOG_TAG, max_attempts);
-        return;
+        return false;
     }
 
     uint16_t delay_ms = HIDPP20_REPAINT_RETRY_BACKOFF_MS[attempt];
@@ -4313,6 +4313,8 @@ void LogitechHIDPP20Controller::ScheduleRetryPaint()
 
     LOG_DEBUG("%s retry paint scheduled attempt=%u delay=%ums",
               LOG_TAG, attempt, delay_ms);
+
+    return true;
 }
 
 void LogitechHIDPP20Controller::CancelRetryPaint()

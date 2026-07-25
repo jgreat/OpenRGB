@@ -742,7 +742,7 @@ public:
     | frames; the power thread polls and fires              |
     | request_repaint_fn when a retry deadline expires.     |
     \*-----------------------------------------------------*/
-    void            ScheduleRetryPaint();
+    bool            ScheduleRetryPaint();
     void            CancelRetryPaint();
     void            TickRetryPaintIfPending();
 

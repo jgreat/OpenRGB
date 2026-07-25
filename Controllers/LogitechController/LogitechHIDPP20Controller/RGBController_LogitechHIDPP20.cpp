@@ -2601,8 +2601,6 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     {
         sent_colors.clear();
         resync_cursor = 0;
-        zone_miss_counts.clear();
-        dead_zones.clear();
         last_init_gen = gen;
     }
 
@@ -2721,11 +2719,6 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
     for(size_t i = 0; i < snapshot.size() && i < led_to_zone_id.size(); i++)
     {
         if(led_to_zone_id[i] == 0 || led_to_zone_id[i] > 255)
-        {
-            continue;
-        }
-
-        if(dead_zones.count(led_to_zone_id[i]) != 0)
         {
             continue;
         }
@@ -2953,26 +2946,15 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
             if(acked_set.count(zid))
             {
                 sent_colors[led_idx] = snapshot[led_idx];
-                zone_miss_counts.erase(zid);
             }
             else
             {
-                sent_colors[led_idx] = HIDPP20_UNCOMMITTED;
-
                 /*-----------------------------------------*\
-                | The frame committed but this zone         |
-                | did not; refused or ignored. Too          |
-                | many in a row means the device            |
-                | cannot light it: mute it, or it re-       |
-                | sends every frame and holds the           |
-                | buffer-complete gate open forever.        |
+                | A reply that did not arrive says nothing  |
+                | about the position; leave it uncommitted  |
+                | and let the next delta carry it again.    |
                 \*-----------------------------------------*/
-                if(++zone_miss_counts[zid] >= 5 && dead_zones.insert(zid).second)
-                {
-                    LOG_INFO("[LogitechHID++2.0 %s] zone %u never acknowledges, muted "
-                             "(the firmware refuses this position)",
-                             name.c_str(), (unsigned)zid);
-                }
+                sent_colors[led_idx] = HIDPP20_UNCOMMITTED;
             }
         }
     }
@@ -3021,11 +3003,6 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
             continue;
         }
 
-        if(dead_zones.count(led_to_zone_id[i]) != 0)
-        {
-            continue;
-        }
-
         if(sent_colors[i] == HIDPP20_UNCOMMITTED)
         {
             buffer_complete = false;
@@ -3056,7 +3033,20 @@ void RGBController_LogitechHIDPP20::SendPerKeyFrame(std::vector<RGBColor>& snaps
         | and their stragglers ride the next tick's delta;  |
         | retrying those stalls the animation.              |
         \*-------------------------------------------------*/
-        controller->ScheduleRetryPaint();
+        if(!controller->ScheduleRetryPaint())
+        {
+            /*---------------------------------------------*\
+            | Ladder spent: hand the screen over anyway. A  |
+            | zone that never confirms must not hold the    |
+            | upgrade forever, and the zone layer beneath   |
+            | is the worse picture of the two.              |
+            \*---------------------------------------------*/
+            LOG_INFO("[LogitechHID++2.0 %s] buffer never fully confirmed, upgrading anyway",
+                     name.c_str());
+
+            controller->UpgradeSwControlAfterFirstPaint();
+            controller->CancelRetryPaint();
+        }
     }
     else
     {
