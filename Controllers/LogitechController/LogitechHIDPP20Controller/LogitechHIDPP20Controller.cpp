@@ -2937,34 +2937,45 @@ void LogitechHIDPP20Controller::DiscoverPerKeyZones()
 }
 
 /*---------------------------------------------------------*\
-| fn2 GetKeyColors readback for one keyType, paginated.     |
-| Skips the 4-byte header, drops keyId==0 padding, appends  |
-| live keyIds to out_ids, returns the count. Used for the   |
-| enumeration cross-check and the full key sweep.           |
+| fn2 GetKeyColors readback for one keyType, paginated in   |
+| 14-entry frames. expected_key_count > 0 (fn1 keyCount)    |
+| reads exactly ceil(count/14) pages, matching the official |
+| app's walk. 0 is probe mode for the fn1-failure fallback: |
+| page until a frame yields no live keyId, bounded by fn0   |
+| maxKeyCount with a floor because maxKeyCount can be       |
+| misreported as 0 (seen on the G810). Skips the 4-byte     |
+| header, drops keyId==0 padding, appends live keyIds to    |
+| out_ids, returns the count.                               |
 \*---------------------------------------------------------*/
 size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
     (
     uint8_t                 feat_idx,
     uint16_t                key_type,
-    uint16_t                max_key_count,
+    uint16_t                expected_key_count,
     std::vector<uint8_t>&     out_ids,
     bool                    log_colors
     )
 {
     size_t start_index = 0;
+    size_t guard_pages;
 
-    /*-----------------------------------------------------*\
-    | The found==0 break is the real terminator;            |
-    | guard_pages only bounds the loop. maxKeyCount can be  |
-    | misreported as 0 (seen on the G810), which would      |
-    | collapse the guard to ~4 pages and truncate a full    |
-    | keyboard, so floor it at 16 pages (224 keys).         |
-    \*-----------------------------------------------------*/
-    size_t guard_pages = (max_key_count / HIDPP20_8080_KEYS_PER_FRAME) + 4;
-
-    if(guard_pages < 16)
+    if(expected_key_count > 0)
     {
-        guard_pages = 16;
+        guard_pages = ((size_t)expected_key_count + HIDPP20_8080_KEYS_PER_FRAME - 1)
+                    / HIDPP20_8080_KEYS_PER_FRAME;
+    }
+    else
+    {
+        /*-------------------------------------------------*\
+        | Probe mode: the found==0 break is the real        |
+        | terminator, guard_pages only bounds the loop.     |
+        \*-------------------------------------------------*/
+        guard_pages = (caps.perkey_8080_max_key_count / HIDPP20_8080_KEYS_PER_FRAME) + 4;
+
+        if(guard_pages < 16)
+        {
+            guard_pages = 16;
+        }
     }
 
     for(size_t page = 0; page < guard_pages; page++)
@@ -3022,17 +3033,17 @@ size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
 /*---------------------------------------------------------*\
 | Feature 0x8080 (Per Key Lighting) discovery. Separate     |
 | from 0x8081: keys are (keyType u16 BE, keyId u8 = USB     |
-| HID usage); SetKeyColors rides the 0x12 very-long         |
-| report. Nothing lists the keyTypes, fn0 GetInfo returns   |
-| only a count and a typeFlags word, so sweep candidates    |
-| (low byte 0x00..0xFF plus the u16 high-bit values) and    |
-| confirm each the way the official app does: fn2           |
-| GetKeyColors returning >= 1 real keyId. fn1               |
-| GetKeyTypeInfo is advisory, never a gate, V1 firmware     |
-| (G810) errors on fn1 yet drives per-key fine. typeFlags   |
-| is a completeness oracle only and must not restrict the   |
-| sweep (the C32B mask would drop the G910's media          |
-| keyType). Read-only: fn0/fn1/fn2, all on dev.             |
+| HID usage on the keyboard keyType); SetKeyColors rides    |
+| the 0x12 very-long report. Walks the feature the way the  |
+| official app does: fn0 typeFlags is a bitmask of single-  |
+| bit keyTypes, fn1 GetKeyTypeInfo returns that keyType's   |
+| keyCount (u16 BE at byte 0; NOT a keyType echo), and fn2  |
+| GetKeyColors pages the keyIds 14 per frame only where     |
+| keyCount >= 1. keyCount == 0 is a valid empty success.    |
+| One deviation: on an fn1 failure we probe fn2 directly,   |
+| because unlike the official app we have no out-of-band    |
+| key list to fall back on. Read-only: fn0/fn1/fn2, all     |
+| on dev.                                                   |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20Controller::DiscoverPerKey8080()
 {
@@ -3073,14 +3084,16 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
         return;
     }
 
-    uint16_t type_flags     = (uint16_t)((info[0] << 8) | info[1]);
+    uint16_t raw_type_flags = (uint16_t)((info[0] << 8) | info[1]);
     uint16_t key_type_count = (uint16_t)((info[3] << 8) | info[4]);
     uint16_t max_key_count  = (uint16_t)((info[5] << 8) | info[6]);
+    uint16_t type_flags     = raw_type_flags;
 
     /*-----------------------------------------------------*\
     | G910 over-reports typeFlags bit 0x2; mask the logged  |
-    | / oracle value only. The candidate sweep still probes |
-    | media keyType 0x02 and confirms it via fn2.           |
+    | / oracle value only. The walk still visits the raw    |
+    | bit and lets fn1/fn2 decide, so a real media keyType  |
+    | is never dropped by the mask.                         |
     \*-----------------------------------------------------*/
     if(caps.quirks & HIDPP20_QUIRK_8080_OVERREPORTS_MEDIA)
     {
@@ -3096,59 +3109,86 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
               LOG_TAG, idx, type_flags, key_type_count, max_key_count);
 
     /*-----------------------------------------------------*\
-    | Candidate keyTypes: the full low byte 0x00..0xFF      |
-    | (0x01 keyboard, 0x02 media, 0x04 G-keys, 0x10 logo,   |
-    | 0x40 indicators) plus the u16 high-bit values         |
-    | 0x0100..0x8000. Every candidate is confirmed via      |
-    | fn2; typeFlags never restricts the set.               |
+    | Walk the set bits of typeFlags across the known       |
+    | single-bit keyTypes (0x01 keyboard, 0x02 consumer/    |
+    | media, 0x04 G-keys, 0x08 buttons, 0x10 logo, 0x40     |
+    | indicators). Set bits outside the known six are       |
+    | logged, never probed: the official app has no legend  |
+    | for them either.                                      |
     \*-----------------------------------------------------*/
-    std::vector<uint16_t> candidates;
-    for(uint16_t low = 0x0000; low <= 0x00FF; low++)
+    static const uint16_t known_key_types[] =
     {
-        candidates.push_back(low);
-    }
-    for(int bit = 8; bit <= 15; bit++)
+        0x0001, 0x0002, 0x0004, 0x0008, 0x0010, 0x0040
+    };
+
+    uint16_t known_mask = 0;
+
+    for(uint16_t kt : known_key_types)
     {
-        candidates.push_back((uint16_t)(1u << bit));
+        known_mask |= kt;
     }
 
-    /*-----------------------------------------------------*\
-    | Sweep candidates, confirming each via fn2             |
-    | GetKeyColors.                                         |
-    \*-----------------------------------------------------*/
-    for(uint16_t key_type : candidates)
+    if(raw_type_flags & ~known_mask)
     {
-        if(key_type == 0)
+        LOG_DEBUG("%s   typeFlags sets unknown bit(s) 0x%04X; not probed",
+                  LOG_TAG, (uint16_t)(raw_type_flags & ~known_mask));
+    }
+
+    for(uint16_t key_type : known_key_types)
+    {
+        if(!(raw_type_flags & key_type))
         {
-            continue;           /* 0x0000 is not a real keyType */
+            continue;
         }
 
         /*-------------------------------------------------*\
-        | fn2 GetKeyColors is the confirmation: a keyType   |
-        | is real on this device iff it returns >= 1 keyId  |
-        | != 0, how the official app walks its keyType      |
-        | list, and it needs no fn1 echo.                   |
-        \*-------------------------------------------------*/
-        std::vector<uint8_t> key_ids;
-        size_t live = ReadPerKey8080Colors(idx, key_type, max_key_count, key_ids, true);
-
-        if(live == 0)
-        {
-            continue;           /* not a keyType on this device */
-        }
-
-        /*-------------------------------------------------*\
-        | fn1 GetKeyTypeInfo is advisory, capture the 3     |
-        | param bytes for the dump when the device          |
-        | implements it, but never gate on it (V1 firmware  |
-        | like the G810 errors here yet drives per-key).    |
+        | fn1 GetKeyTypeInfo: keyCount(u16 BE)@0, param     |
+        | bytes @2. keyCount == 0 is a valid empty success  |
+        | (an advertised keyType with no keys), skip it     |
+        | without treating it as an error.                  |
         \*-------------------------------------------------*/
         uint8_t q1[2]     = { (uint8_t)(key_type >> 8), (uint8_t)(key_type & 0xFF) };
         uint8_t resp1[16] = {};
         int  r1     = SendAcked(idx, FN_8080_GET_KEY_TYPE_INFO, q1, 2,
                                 resp1, sizeof(resp1), HIDPP20_POLICY_PROBE);
-        bool fn1_ok = (r1 >= 4)
-                   && (((uint16_t)((resp1[0] << 8) | resp1[1])) == key_type);
+
+        bool     fn1_ok    = (r1 >= 2);
+        uint16_t key_count = fn1_ok ? (uint16_t)((resp1[0] << 8) | resp1[1]) : 0;
+
+        if(fn1_ok && key_count == 0)
+        {
+            LOG_DEBUG("%s   keyType 0x%04X: fn1 keyCount=0, skipped",
+                      LOG_TAG, key_type);
+            continue;
+        }
+
+        std::vector<uint8_t> key_ids;
+        size_t               live;
+
+        if(fn1_ok)
+        {
+            live = ReadPerKey8080Colors(idx, key_type, key_count, key_ids, true);
+        }
+        else
+        {
+            /*---------------------------------------------*\
+            | Deviation from the official app: it has an    |
+            | out-of-band key list and can drop a keyType   |
+            | whose fn1 fails, we cannot, so probe fn2      |
+            | directly, bounded by fn0 maxKeyCount.         |
+            \*---------------------------------------------*/
+            LOG_DEBUG("%s   keyType 0x%04X: fn1 failed (r=%d), probing fn2 directly",
+                      LOG_TAG, key_type, r1);
+            live = ReadPerKey8080Colors(idx, key_type, 0, key_ids, true);
+        }
+
+        if(live == 0)
+        {
+            LOG_DEBUG("%s   keyType 0x%04X: advertised but no live keyIds%s",
+                      LOG_TAG, key_type,
+                      fn1_ok ? " (fn2 disagrees with fn1 keyCount)" : "");
+            continue;
+        }
 
         HIDPP20PerKey8080Type entry;
         entry.key_type = key_type;
@@ -3160,7 +3200,7 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
 
         LOG_DEBUG("%s   CONFIRMED keyType 0x%04X with %zu keyId(s)%s",
                   LOG_TAG, key_type, key_ids.size(),
-                  fn1_ok ? "" : " (fn1 unsupported; fn2-confirmed)");
+                  fn1_ok ? "" : " (fn1 unavailable; fn2-probed)");
     }
 
     caps.has_perkey_8080 = !caps.perkey_8080_types.empty();
@@ -3183,11 +3223,11 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
     }
 
     /*-----------------------------------------------------*\
-    | Completeness oracle (diagnostic only): typeFlags'     |
-    | set-bit count is how many keyTypes to expect.         |
-    | Logging it against what fn2 confirmed answers         |
-    | whether typeFlags maps 1:1 to keyTypes (the doc's     |
-    | open question; the C32B/G910 media case).             |
+    | Diagnostic only: count advertised vs confirmed        |
+    | keyTypes. The per-keyType lines above localise any    |
+    | gap (empty keyCount, fn1 failure, fn2 disagreement).  |
+    | Compared against the quirk-masked oracle value so     |
+    | known over-reporters don't warn every scan.           |
     \*-----------------------------------------------------*/
     unsigned int flag_count = 0;
 
@@ -3202,9 +3242,8 @@ void LogitechHIDPP20Controller::DiscoverPerKey8080()
     if(caps.perkey_8080_types.size() != flag_count)
     {
         LOG_DEBUG("%s 0x8080 confirmed %zu keyType(s); typeFlags=0x%04X "
-                  "advertises %u. The CONFIRMED lines above are authoritative "
-                  "(fn2 read real keyIds); a mismatch means typeFlags is not a "
-                  "1:1 keyType bitmask on this device.",
+                  "advertises %u; see the per-keyType lines above for "
+                  "which advertised keyType(s) yielded no keys.",
                   LOG_TAG, caps.perkey_8080_types.size(), type_flags, flag_count);
     }
 
