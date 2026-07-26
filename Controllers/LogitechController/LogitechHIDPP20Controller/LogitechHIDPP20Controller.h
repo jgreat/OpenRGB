@@ -168,15 +168,16 @@ struct HIDPP20ZoneCluster
 
 /*---------------------------------------------------------*\
 | One confirmed 0x8080 keyType and its enumerated keyIds.   |
-| keyType selects a zone (KEYBOARD 0x01, MEDIA 0x02, GKEYS  |
-| 0x04, LOGO 0x10, INDICATORS 0x40); keyIds are HID usages  |
-| on KEYBOARD, vendor-local elsewhere. Populated by         |
-| DiscoverPerKey8080().                                     |
+| keyTypes are single-bit values, fn0 typeFlags is their    |
+| bitmask: KEYBOARD 0x01, CONSUMER 0x02, GKEYS 0x04,        |
+| BUTTONS 0x08, LOGO 0x10, OTHER/indicators 0x40. keyIds    |
+| are HID usages on KEYBOARD, vendor-local elsewhere.       |
+| Populated by DiscoverPerKey8080().                        |
 \*---------------------------------------------------------*/
 struct HIDPP20PerKey8080Type
 {
     uint16_t                    key_type;
-    uint8_t                     param[3];     /* fn1 GetKeyTypeInfo param bytes */
+    uint8_t                     param[3];     /* fn1 GetKeyTypeInfo bytes 2-4 (after keyCount) */
     std::vector<uint8_t>          key_ids;      /* fn2 GetKeyColors, keyId != 0 */
 };
 
@@ -1034,7 +1035,7 @@ private:
     void            DiscoverPerKeyZones();
     void            DiscoverPerKey8080();
     size_t          ReadPerKey8080Colors(uint8_t feat_idx, uint16_t key_type,
-                                         uint16_t max_key_count,
+                                         uint16_t expected_key_count,
                                          std::vector<uint8_t>& out_ids,
                                          bool log_colors);
     void            DiscoverKeyboardLayout();
