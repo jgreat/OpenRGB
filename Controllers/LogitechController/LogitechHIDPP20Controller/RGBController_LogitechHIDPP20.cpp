@@ -959,13 +959,21 @@ static const keyboard_led gpro_top_strip[] =
     { 0, 0, 16, 0x4001, "Lighting",              KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },
 };
 
+/*---------------------------------------------------------*\
+| An entry with no keys still marks a known 0x8080 board:   |
+| it keeps per-key usable and the main block claimable      |
+| when fn2 enumeration is unavailable, and supplies the     |
+| frame size. The G512 has no special keys at all.          |
+\*---------------------------------------------------------*/
 static const Kb8080Strip known_kb_8080_strips[] =
 {
-    { 0xC331, true,  g810_top_strip, 11 },  /* G810   */
-    { 0xC337, true,  g810_top_strip, 11 },  /* G810   */
-    { 0xC333, true,  g810_top_strip, 11 },  /* G610   */
-    { 0xC338, true,  g810_top_strip, 11 },  /* G610   */
-    { 0xC339, false, gpro_top_strip, 5  },  /* G Pro  */
+    { 0xC331, true,  g810_top_strip, 11 },  /* G810     */
+    { 0xC337, true,  g810_top_strip, 11 },  /* G810     */
+    { 0xC333, true,  g810_top_strip, 11 },  /* G610     */
+    { 0xC338, true,  g810_top_strip, 11 },  /* G610     */
+    { 0xC342, true,  nullptr,        0  },  /* G512     */
+    { 0xC33C, true,  nullptr,        0  },  /* G512 RGB */
+    { 0xC339, false, gpro_top_strip, 5  },  /* G Pro    */
 };
 
 static const Kb8080Strip* FindKb8080Strip(uint16_t pid_wired, uint16_t pid_wireless)
@@ -2067,7 +2075,7 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
 
         KeyboardLayoutManager klm(kb_layout, kb_size, hidpp20_kb_8080_values);
 
-        if(strip != nullptr)
+        if(strip != nullptr && strip->keys != nullptr)
         {
             klm.ChangeKeys(key_set(strip->keys, strip->keys + strip->key_count));
         }
