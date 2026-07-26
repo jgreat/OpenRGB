@@ -846,7 +846,9 @@ RGBController_LogitechHIDPP20::~RGBController_LogitechHIDPP20()
 /*---------------------------------------------------------*\
 | Derive the KeyboardLayoutManager size + layout from the   |
 | discovered capabilities. Shared by the 0x8081 and 0x8080  |
-| per-key keyboard branches.                                |
+| per-key keyboard branches. Layout codes follow the 0x4540 |
+| code table used by the official app. Legend-only variants |
+| with no distinct physical frame stay on the ANSI default. |
 \*---------------------------------------------------------*/
 static void hidpp20_derive_keyboard_layout
     (
@@ -859,35 +861,43 @@ static void hidpp20_derive_keyboard_layout
 
     switch(caps.keyboard_layout_code)
     {
-        case 3:     // German
-        case 7:     // Swiss
+        case 0x04:  // German
+        case 0x0D:  // Swiss
+        case 0x14:  // Czech
+        case 0x19:  // Hungarian
+        case 0x41:  // Czech
             kb_layout = KEYBOARD_LAYOUT_ISO_QWERTZ;
             break;
 
-        case 4:     // French
+        case 0x05:  // French
+        case 0x11:  // Belgian
             kb_layout = KEYBOARD_LAYOUT_ISO_AZERTY;
             break;
 
-        case 2:     // UK
-        case 5:     // Spanish
-        case 0x0B:  // Italian
-        case 0x0D:  // Portuguese
-        case 0x0E:  // Belgian
-        case 0x0F:  // Scandinavian
-        case 8:     // Nordic
+        case 0x02:  // International
+        case 0x03:  // UK
+        case 0x08:  // Nordic
+        case 0x0E:  // Turkish
+        case 0x0F:  // Spanish
         case 0x16:  // Nordic
+        case 0x1A:  // Italian
         case 0x1D:  // Nordic
+        case 0x1F:  // Portuguese
         case 0x21:  // Nordic
-        case 0x24:  // Belgian
+        case 0x24:  // Turkish
+        case 0x37:  // International 2
             kb_layout = KEYBOARD_LAYOUT_ISO_QWERTY;
             break;
 
-        case 9:     // Japanese
-        case 0x3E:  // Japanese
+        case 0x0A:  // Japanese
             kb_layout = KEYBOARD_LAYOUT_JIS;
             break;
 
-        case 1:     // US
+        case 0x38:  // Brazilian Portuguese
+            kb_layout = KEYBOARD_LAYOUT_ABNT2;
+            break;
+
+        case 0x01:  // US
         default:
             kb_layout = KEYBOARD_LAYOUT_ANSI_QWERTY;
             break;
