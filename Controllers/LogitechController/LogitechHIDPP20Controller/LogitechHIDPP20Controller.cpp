@@ -1067,9 +1067,12 @@ int LogitechHIDPP20Controller::ReadStandardDirect
 
         /*-------------------------------------------------*\
         | The hidraw also carries HID input reports.        |
-        | Drop anything that is not a HID++ short           |
-        | (0x10) or long (0x11) frame, or                   |
+        | Drop anything that is not a HID++ short (0x10),   |
+        | long (0x11) or very-long (0x12) frame, or         |
         | keystrokes/motion get parsed as HID++ events.     |
+        | Very-long matters: 0x8080 fn2 GetKeyColors        |
+        | answers a long request with a 64-byte 0x12        |
+        | response (14 entries do not fit a long frame).    |
         \*-------------------------------------------------*/
         /*-------------------------------------------------*\
         | Drop frames for a different device index:         |
@@ -1080,7 +1083,8 @@ int LogitechHIDPP20Controller::ReadStandardDirect
         | frame would be accepted as our reply.             |
         \*-------------------------------------------------*/
         if(response.buffer[0] == LOGITECH_SHORT_MESSAGE ||
-           response.buffer[0] == LOGITECH_LONG_MESSAGE)
+           response.buffer[0] == LOGITECH_LONG_MESSAGE  ||
+           response.buffer[0] == LOGITECH_VERY_LONG_MESSAGE)
         {
             if(response.device_index != device_index)
             {
@@ -1098,7 +1102,8 @@ int LogitechHIDPP20Controller::ReadStandardDirect
         }
 
         if(response.buffer[0] != LOGITECH_SHORT_MESSAGE &&
-           response.buffer[0] != LOGITECH_LONG_MESSAGE)
+           response.buffer[0] != LOGITECH_LONG_MESSAGE  &&
+           response.buffer[0] != LOGITECH_VERY_LONG_MESSAGE)
         {
             if(++drained > HIDPP20_READ_DRAIN_BUDGET)
             {
@@ -2991,12 +2996,27 @@ size_t LogitechHIDPP20Controller::ReadPerKey8080Colors
         int     result   = SendAcked(feat_idx, FN_8080_GET_KEY_COLORS, query, 5,
                                      recv, sizeof(recv), HIDPP20_POLICY_PROBE);
 
-        if(result <= 4)
+        if(result <= 8)
         {
-            break;          /* header only / error / empty */
+            break;          /* headers only / error / empty */
         }
 
-        size_t entries = ((size_t)result - 4) / 4;
+        /*-------------------------------------------------*\
+        | result is the raw report length. Subtract the     |
+        | 4-byte HID++ header, cap to the copied payload,   |
+        | then skip fn2's own 4-byte response header. A     |
+        | 64-byte 0x12 response carries exactly 14          |
+        | entries; the old result-based math read one       |
+        | entry past the buffer.                            |
+        \*-------------------------------------------------*/
+        size_t payload = (size_t)result - 4;
+
+        if(payload > sizeof(recv))
+        {
+            payload = sizeof(recv);
+        }
+
+        size_t entries = (payload - 4) / 4;
         size_t found   = 0;
 
         for(size_t e = 0; e < entries; e++)
