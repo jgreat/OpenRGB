@@ -1101,8 +1101,11 @@ struct KeyboardLayout
 /*---------------------------------------------------------*\
 | Matched on the firmware-reported PID (caps.pid_wired /    |
 | pid_wireless), so it is OS-independent and unaffected by  |
-| the Linux hid-logitech-dj virtual PIDs. G610/G512 share   |
-| the G810 layout; each model lists all of its PIDs.        |
+| the Linux hid-logitech-dj virtual PIDs. G610 shares the   |
+| G810 layout; each model lists all of its PIDs. G512 is    |
+| deliberately absent: it lacks the G810 media/logo keys    |
+| and ships in more physical layouts than the ported map    |
+| covers, so it uses the enumeration-driven build instead.  |
 \*---------------------------------------------------------*/
 static const KeyboardLayout known_keyboard_layouts[] =
 {
@@ -1110,8 +1113,6 @@ static const KeyboardLayout known_keyboard_layouts[] =
     { 0xC337, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G810           */
     { 0xC333, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G610           */
     { 0xC338, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G610           */
-    { 0xC342, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G512           */
-    { 0xC33C, 7, 23, 117, g810_kbd_map, g810_kbd_leds },    /* G512 RGB       */
     { 0xC32B, 8, 24, 117, g910_kbd_map, g910_kbd_leds },    /* G910 Orion Spark*/
     { 0xC335, 8, 24, 117, g910_kbd_map, g910_kbd_leds },    /* G910           */
     { 0xC339, 7, 19,  94, gpro_kbd_map, gpro_kbd_leds },    /* G Pro          */
