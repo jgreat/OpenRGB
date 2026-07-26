@@ -547,6 +547,8 @@ static const std::map<std::string, unsigned int> hidpp20_key_name_to_usage =
     { KEY_EN_NUMPAD_0,          0x62 },
     { KEY_EN_NUMPAD_PERIOD,     0x63 },
     { KEY_EN_ISO_BACK_SLASH,    0x64 },     /* ISO */
+    { KEY_JP_RO,                0x87 },     /* International1: JIS Ro, ABNT2 slash */
+    { "Keypad Comma",           0x85 },     /* ABNT2 / JIS numpad comma */
     { KEY_EN_MENU,              0x65 },
     { KEY_EN_LEFT_CONTROL,      0xE0 },
     { KEY_EN_LEFT_SHIFT,        0xE1 },
@@ -577,6 +579,29 @@ static const char* hidpp20_key_name_for_usage(unsigned int usage)
 
     return nullptr;
 }
+
+/*---------------------------------------------------------*\
+| ABNT2 wire overrides for the 0x8080 keyboard build. KLM's |
+| ABNT2 overlay inserts the bottom-row ; key, which sits at |
+| the ANSI / position (usage 0x38), and leaves / next to    |
+| right shift, which is International1 (0x87), so the name  |
+| lookup cannot resolve either. Values carry (keyType << 8) |
+| | keyId and land in the GetKeyValueAt branch like the     |
+| strip keys.                                               |
+\*---------------------------------------------------------*/
+static const layout_values hidpp20_kb_8080_values =
+{
+    {},
+    {
+        {
+            KEYBOARD_LAYOUT_ABNT2,
+            {
+                { 0, 4, 11, 0x0138, KEY_EN_SEMICOLON,     KEY_EN_UNUSED, KEYBOARD_OPCODE_SWAP_ONLY },
+                { 0, 4, 12, 0x0187, KEY_EN_FORWARD_SLASH, KEY_EN_UNUSED, KEYBOARD_OPCODE_SWAP_ONLY },
+            },
+        },
+    },
+};
 
 /*---------------------------------------------------------*\
 | Mouse LED layout table                                    |
@@ -2040,7 +2065,7 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
             kb_size = strip->full_size ? KEYBOARD_SIZE_FULL : KEYBOARD_SIZE_TKL;
         }
 
-        KeyboardLayoutManager klm(kb_layout, kb_size);
+        KeyboardLayoutManager klm(kb_layout, kb_size, hidpp20_kb_8080_values);
 
         if(strip != nullptr)
         {
