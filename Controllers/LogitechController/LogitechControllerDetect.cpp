@@ -1355,8 +1355,44 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
         return(detected);
     }
 
+    /*-----------------------------------------------------*\
+    | 0x8080 fn3 rides the 0x12 very-long report, which     |
+    | Windows splits onto a separate usage 0x0604           |
+    | collection on the same interface (the legacy G810 /   |
+    | G910 controllers opened it as a second handle). Open  |
+    | that node when it exists; otherwise the main handle   |
+    | carries every report ID (single node per interface    |
+    | on Linux/macOS). Match by path key, not VID/PID, so   |
+    | two identical keyboards do not cross wires.           |
+    \*-----------------------------------------------------*/
+    hid_device* perkey_vl = nullptr;
+
+    if(usage_page == 0xFF43)
+    {
+        std::string      device_key = LogitechDevicePathKey(node_path.c_str());
+        hid_device_info* enumerated = hid_enumerate(info->vendor_id, info->product_id);
+
+        for(hid_device_info* n = enumerated; n != nullptr; n = n->next)
+        {
+            if(n->usage_page == 0xFF43 && n->usage == 0x0604
+            && LogitechDevicePathKey(n->path) == device_key)
+            {
+                perkey_vl = hid_open_path(n->path);
+                break;
+            }
+        }
+
+        hid_free_enumeration(enumerated);
+    }
+
+    if(perkey_vl == nullptr)
+    {
+        perkey_vl = dev;
+    }
+
     LogitechHIDPP20Controller* controller = new LogitechHIDPP20Controller(dev, node_path.c_str(), dev_index,
-                                                                          behind_receiver, slot.node_mutex, usage_page);
+                                                                          behind_receiver, slot.node_mutex, usage_page,
+                                                                          perkey_vl);
 
     if(behind_receiver)
     {
