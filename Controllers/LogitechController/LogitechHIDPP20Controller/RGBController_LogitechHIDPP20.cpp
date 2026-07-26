@@ -584,10 +584,12 @@ static const char* hidpp20_key_name_for_usage(unsigned int usage)
 | ABNT2 wire overrides for the 0x8080 keyboard build. KLM's |
 | ABNT2 overlay inserts the bottom-row ; key, which sits at |
 | the ANSI / position (usage 0x38), and leaves / next to    |
-| right shift, which is International1 (0x87), so the name  |
-| lookup cannot resolve either. Values carry (keyType << 8) |
-| | keyId and land in the GetKeyValueAt branch like the     |
-| strip keys.                                               |
+| right shift, whose lighting id is NOT its input usage:    |
+| the key types International1 (0x87) but lights on 0x88    |
+| (G512 ABNT2, hardware-verified: 0x88 is what fn2          |
+| enumerates and what SetKeyColors paints; 0x87 controls    |
+| nothing). Values carry (keyType << 8) | keyId and land    |
+| in the GetKeyValueAt branch like the strip keys.          |
 \*---------------------------------------------------------*/
 static const layout_values hidpp20_kb_8080_values =
 {
@@ -597,7 +599,7 @@ static const layout_values hidpp20_kb_8080_values =
             KEYBOARD_LAYOUT_ABNT2,
             {
                 { 0, 4, 11, 0x0138, KEY_EN_SEMICOLON,     KEY_EN_UNUSED, KEYBOARD_OPCODE_SWAP_ONLY },
-                { 0, 4, 12, 0x0187, KEY_EN_FORWARD_SLASH, KEY_EN_UNUSED, KEYBOARD_OPCODE_SWAP_ONLY },
+                { 0, 4, 12, 0x0188, KEY_EN_FORWARD_SLASH, KEY_EN_UNUSED, KEYBOARD_OPCODE_SWAP_ONLY },
             },
         },
     },
