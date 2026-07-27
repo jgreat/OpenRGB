@@ -1649,7 +1649,15 @@ void RGBController_LogitechHIDPP20::SetupZones()
             {
                 led new_led;
                 std::string key_name = klm.GetKeyNameAt(i);
-                new_led.name = key_name;
+                std::string alt_name = klm.GetKeyAltNameAt(i);
+
+                /*-----------------------------------------*\
+                | Display the regional legend (KLM alt      |
+                | name) when the layout defines one; the    |
+                | positional name below still drives the    |
+                | wire lookup.                              |
+                \*-----------------------------------------*/
+                new_led.name = (alt_name != KEY_EN_UNUSED) ? alt_name : key_name;
 
                 /*-----------------------------------------*\
                 | Zone ID: a nonzero KLM value is a         |
@@ -2112,9 +2120,17 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
         for(unsigned int i = 0; i < klm.GetKeyCount(); i++)
         {
             std::string key_name = klm.GetKeyNameAt(i);
+            std::string alt_name = klm.GetKeyAltNameAt(i);
 
             led new_led;
-            new_led.name = key_name;
+
+            /*---------------------------------------------*\
+            | Display the regional legend (KLM alt name)    |
+            | when the layout defines one; key_name stays   |
+            | the positional name and drives the wire       |
+            | lookup below.                                 |
+            \*---------------------------------------------*/
+            new_led.name = (alt_name != KEY_EN_UNUSED) ? alt_name : key_name;
 
             uint16_t key_type = 0;
             uint8_t  key_id   = 0;
