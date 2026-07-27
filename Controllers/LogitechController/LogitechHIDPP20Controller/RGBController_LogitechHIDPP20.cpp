@@ -926,6 +926,15 @@ struct Kb8080Strip
     bool                 full_size;
     const keyboard_led*  keys;
     size_t               key_count;
+
+    /*-----------------------------------------------------*\
+    | Studied board: the firmware enumerates a canonical    |
+    | id superset and everything physically present is      |
+    | claimed by the matrix (KLM adapts per 0x4540) or the  |
+    | strip, so unclaimed ids are phantoms. Suppressed      |
+    | unless the plugin's Show Unmapped override is on.     |
+    \*-----------------------------------------------------*/
+    bool                 suppress_unclaimed;
 };
 
 /*---------------------------------------------------------*\
@@ -982,13 +991,13 @@ static const keyboard_led g512_top_strip[] =
 \*---------------------------------------------------------*/
 static const Kb8080Strip known_kb_8080_strips[] =
 {
-    { 0xC331, true,  g810_top_strip, 11 },  /* G810     */
-    { 0xC337, true,  g810_top_strip, 11 },  /* G810     */
-    { 0xC333, true,  g810_top_strip, 11 },  /* G610     */
-    { 0xC338, true,  g810_top_strip, 11 },  /* G610     */
-    { 0xC342, true,  g512_top_strip, 2  },  /* G512     */
-    { 0xC33C, true,  g512_top_strip, 2  },  /* G512 RGB */
-    { 0xC339, false, gpro_top_strip, 5  },  /* G Pro    */
+    { 0xC331, true,  g810_top_strip, 11, false },  /* G810     */
+    { 0xC337, true,  g810_top_strip, 11, false },  /* G810     */
+    { 0xC333, true,  g810_top_strip, 11, false },  /* G610     */
+    { 0xC338, true,  g810_top_strip, 11, false },  /* G610     */
+    { 0xC342, true,  g512_top_strip, 2,  true  },  /* G512     */
+    { 0xC33C, true,  g512_top_strip, 2,  true  },  /* G512 RGB */
+    { 0xC339, false, gpro_top_strip, 5,  false },  /* G Pro    */
 };
 
 static const Kb8080Strip* FindKb8080Strip(uint16_t pid_wired, uint16_t pid_wireless)
@@ -2200,6 +2209,20 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
         }
     }
 
+    /*-----------------------------------------------------*\
+    | Studied-board phantom mask (G512: the firmware        |
+    | reports all five international ids 0x87-0x8B and      |
+    | the full G810 indicator set while only the ABNT2      |
+    | slash and two indicators are wired). Plugin           |
+    | override surfaces them anyway for auditing new        |
+    | variants (a JIS board may need id probing like the    |
+    | ABNT2 slash, which lights on 0x88 not 0x87).          |
+    \*-----------------------------------------------------*/
+    LogitechHIDPP20IdleSettings::instance()->load();
+    bool suppress_unclaimed = (strip != nullptr)
+                            && strip->suppress_unclaimed
+                            && !LogitechHIDPP20IdleSettings::instance()->showUnmapped();
+
     for(size_t t = 0; t < caps.perkey_8080_types.size(); t++)
     {
         uint16_t key_type = caps.perkey_8080_types[t].key_type;
@@ -2210,6 +2233,14 @@ void RGBController_LogitechHIDPP20::SetupZones8080()
 
             if(claimed.count(pair_key) != 0)
             {
+                continue;
+            }
+
+            if(suppress_unclaimed)
+            {
+                LOG_DEBUG("[LogitechHID++2.0 %s] 0x8080 keyType 0x%04X keyId 0x%02X "
+                          "is a known phantom on this board",
+                          name.c_str(), key_type, key_id);
                 continue;
             }
 
