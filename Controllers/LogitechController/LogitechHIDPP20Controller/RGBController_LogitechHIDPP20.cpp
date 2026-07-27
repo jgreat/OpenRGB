@@ -793,7 +793,7 @@ static const keyboard_led gpro_top_strip[] =
 static const keyboard_led g512_top_strip[] =
 {
     { 0, 0, 17, 0x4003, "Caps Lock Indicator", KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },
-    { 0, 0, 18, 0x4002, "Game Mode",           KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },
+    { 0, 0, 18, 0x4002, "Game Mode Indicator", KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },
 };
 
 /*---------------------------------------------------------*\
