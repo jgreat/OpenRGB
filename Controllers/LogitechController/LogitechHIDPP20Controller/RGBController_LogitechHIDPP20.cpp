@@ -962,10 +962,23 @@ static const keyboard_led gpro_top_strip[] =
 };
 
 /*---------------------------------------------------------*\
+| G512: two indicator LEDs in the F-row line above the      |
+| numpad, Caps Lock above Num Lock and Game Mode above      |
+| numpad /. Ids match the G810 family; positions and ids    |
+| hardware-reported (G512 ABNT2 tester). No logo, media     |
+| or lock-state row on this board.                          |
+\*---------------------------------------------------------*/
+static const keyboard_led g512_top_strip[] =
+{
+    { 0, 0, 17, 0x4003, "Caps Lock Indicator", KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },
+    { 0, 0, 18, 0x4002, "Game Mode",           KEY_EN_UNUSED, KEYBOARD_OPCODE_INSERT_SHIFT_RIGHT },
+};
+
+/*---------------------------------------------------------*\
 | An entry with no keys still marks a known 0x8080 board:   |
 | it keeps per-key usable and the main block claimable      |
 | when fn2 enumeration is unavailable, and supplies the     |
-| frame size. The G512 has no special keys at all.          |
+| frame size.                                               |
 \*---------------------------------------------------------*/
 static const Kb8080Strip known_kb_8080_strips[] =
 {
@@ -973,8 +986,8 @@ static const Kb8080Strip known_kb_8080_strips[] =
     { 0xC337, true,  g810_top_strip, 11 },  /* G810     */
     { 0xC333, true,  g810_top_strip, 11 },  /* G610     */
     { 0xC338, true,  g810_top_strip, 11 },  /* G610     */
-    { 0xC342, true,  nullptr,        0  },  /* G512     */
-    { 0xC33C, true,  nullptr,        0  },  /* G512 RGB */
+    { 0xC342, true,  g512_top_strip, 2  },  /* G512     */
+    { 0xC33C, true,  g512_top_strip, 2  },  /* G512 RGB */
     { 0xC339, false, gpro_top_strip, 5  },  /* G Pro    */
 };
 
