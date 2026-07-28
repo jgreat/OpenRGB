@@ -336,9 +336,9 @@ void QMKVialRGBController::CmdGetVialInfo
 
     SendCommand(CMD_VIAL_COMMAND, VIAL_GET_KEYBOARD_ID, NULL, 0, data, sizeof(data));
 
-    memcpy(vial_protocol, &data[0], sizeof(int));
-    memcpy(keyboard_uid, &data[sizeof(int)], sizeof(unsigned long long));
-    memcpy(vialrgb_flag, &data[sizeof(int) + sizeof(unsigned long long)], sizeof(unsigned char));
+    memcpy(vial_protocol, &data[0], sizeof(unsigned int));
+    memcpy(keyboard_uid, &data[sizeof(unsigned int)], sizeof(unsigned long long));
+    memcpy(vialrgb_flag, &data[sizeof(unsigned int) + sizeof(unsigned long long)], sizeof(unsigned char));
 }
 
 void QMKVialRGBController::CmdGetVialRGBInfo
@@ -352,7 +352,7 @@ void QMKVialRGBController::CmdGetVialRGBInfo
     SendCommand(CMD_VIAL_COMMAND, VIAL_GET_KEYBOARD_ID, NULL, 0, data, sizeof(data));
 
     memcpy(vialrgb_protocol_version, &data[0], sizeof(unsigned short));
-    memcpy(maximum_brightness, &data[sizeof(unsigned char)], sizeof(unsigned short));
+    memcpy(maximum_brightness, &data[sizeof(unsigned short)], sizeof(unsigned char));
 }
 
 void QMKVialRGBController::CmdGetViaProtocolVersion
