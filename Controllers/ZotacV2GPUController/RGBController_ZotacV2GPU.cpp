@@ -20,6 +20,7 @@ std::map<std::string, ZotacV2GPUConfig> ZOTAC_V2_GPU_CONFIG =
     { "N612E-1011", { 2, false } },  // ZOTAC GAMING GeForce RTX 3080 Trinity OC LHR 12GB & 3090 Trinity & 3070 Ti
     { "N612A-1012", { 2, false } },  // ZOTAC GAMING GeForce RTX 3080 Ti AMP Holo
     { "N617E-1011", { 3, false } },  // ZOTAC GAMING GeForce RTX 3070 AMP Holo LHR
+    { "N618E-1013", { 4, true  } },  // ZOTAC GAMING GeForce RTX 3090 AMP Core Holo
     { "N618A-1015", { 4, true  } },  // ZOTAC GAMING GeForce RTX 3090 AMP Extreme Holo
     { "N696E-1040", { 1, false } },  // ZOTAC GAMING GeForce RTX 4070 Ti Trinity OC
     { "N675E-1019", { 1, true  } },  // ZOTAC GAMING GeForce RTX 4090 Trinity OC
@@ -340,6 +341,8 @@ RGBController_ZotacV2GPU::RGBController_ZotacV2GPU(ZotacV2GPUController* control
 
 RGBController_ZotacV2GPU::~RGBController_ZotacV2GPU()
 {
+    Shutdown();
+
     delete controller;
 }
 
@@ -355,7 +358,6 @@ void RGBController_ZotacV2GPU::SetupZones()
     new_zone.leds_min      = 1;
     new_zone.leds_max      = 1;
     new_zone.leds_count    = 1;
-    new_zone.matrix_map    = NULL;
     zones.push_back(new_zone);
 
     SetupColors();
@@ -413,15 +415,6 @@ void RGBController_ZotacV2GPU::SetupInitialValues()
     modes[active_mode].speed = zoneConfig.speed;
     modes[active_mode].brightness = zoneConfig.brightness;
     modes[active_mode].direction = zoneConfig.direction;
-
-    SignalUpdate();
-}
-
-void RGBController_ZotacV2GPU::ResizeZone(int /*zone*/, int /*new_size*/)
-{
-    /*---------------------------------------------------------*\
-    | This device does not support resizing zones               |
-    \*---------------------------------------------------------*/
 }
 
 void RGBController_ZotacV2GPU::DeviceUpdateLEDs()
@@ -429,12 +422,12 @@ void RGBController_ZotacV2GPU::DeviceUpdateLEDs()
     DeviceUpdateMode();
 }
 
-void RGBController_ZotacV2GPU::UpdateZoneLEDs(int /*zone*/)
+void RGBController_ZotacV2GPU::DeviceUpdateZoneLEDs(int /*zone*/)
 {
     DeviceUpdateMode();
 }
 
-void RGBController_ZotacV2GPU::UpdateSingleLED(int /*led*/)
+void RGBController_ZotacV2GPU::DeviceUpdateSingleLED(int /*led*/)
 {
     DeviceUpdateMode();
 }

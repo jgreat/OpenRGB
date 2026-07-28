@@ -25,9 +25,9 @@ EE1004Accessor::~EE1004Accessor()
 
 bool EE1004Accessor::isAvailable(i2c_smbus_interface *bus, uint8_t spd_addr)
 {
-    int size = snprintf(nullptr, 0, SPD_EE1004_PATH, bus->bus_id, spd_addr);
+    int size = snprintf(nullptr, 0, SPD_EE1004_PATH, bus->info.bus_id, spd_addr);
     char *path = new char[size+1];
-    snprintf(path, size+1, SPD_EE1004_PATH, bus->bus_id, spd_addr);
+    snprintf(path, size+1, SPD_EE1004_PATH, bus->info.bus_id, spd_addr);
     bool result = std::filesystem::exists(path);
     delete[] path;
     return result;
@@ -47,14 +47,20 @@ uint8_t EE1004Accessor::at(uint16_t addr)
     {
         readEEPROM();
     }
+    // Prevent indexing out of bounds
+    if(addr >= sizeof(dump))
+    {
+        return 0xFF;
+    }
+
     return dump[addr];
 }
 
 void EE1004Accessor::readEEPROM()
 {
-    int size = snprintf(nullptr, 0, SPD_EE1004_PATH, bus->bus_id, address);
+    int size = snprintf(nullptr, 0, SPD_EE1004_PATH, bus->info.bus_id, address);
     char *filename = new char[size+1];
-    snprintf(filename, size+1, SPD_EE1004_PATH, bus->bus_id, address);
+    snprintf(filename, size+1, SPD_EE1004_PATH, bus->info.bus_id, address);
 
     std::ifstream eeprom_file(filename, std::ios::in | std::ios::binary);
     if(eeprom_file)

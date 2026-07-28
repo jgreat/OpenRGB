@@ -13,11 +13,52 @@
 
 #include <cstring>
 #include <string>
+#include <hidapi.h>
 #include "RGBController.h"
-#include "SteelSeriesGeneric.h"
+#include "SteelSeriesDevices.h"
 
-#define STEELSERIES_PACKET_IN_SIZE  64
-#define STEELSERIES_PACKET_OUT_SIZE STEELSERIES_PACKET_IN_SIZE + 1
+#define STEELSERIES_PACKET_IN_SIZE      64
+#define STEELSERIES_PACKET_OUT_SIZE     STEELSERIES_PACKET_IN_SIZE + 1
+
+/*-------------------------------------------------*\
+| Protocol quirk applicability                      |
+|                                                   |
+| Gen 1: 2019-22 models with original case design,  |
+|        all FW releases.                           |
+| Gen 2: '2023' USB-C + Apex 9 series TKL and       |
+|        smaller, wired/wireless with pre-prism FW  |
+| Gen 3: All models with Omnipoint 3.0 switches and |
+|        Gen 2 models with prism FW update          |
+\*-------------------------------------------------*/
+typedef enum
+{
+    APEX_GEN1                 = 0x00,
+    APEX_GEN2                 = 0x01,
+    APEX_GEN3                 = 0x02,
+
+} protocol_quirk;
+
+enum
+{
+    APEX_MODE_DIRECT,
+    APEX_MODE_ONBOARD,
+};
+
+enum
+{
+    APEX_PACKET_LENGTH                  = 643,
+    APEX_9_PACKET_LENGTH                = 513,      /* Apex 9 direct report size  */
+    APEX_PACKET_ID_PROFILE              = 0x89,     /* Profile                    */
+    APEX_PACKET_ID_FIRMWARE             = 0x90,     /* Firmware version           */
+    APEX_GEN1_PACKET_ID_DIRECT          = 0x3A,     /* Direct mode                */
+    APEX_GEN1_PACKET_ID_ONBOARD         = 0x3B,     /* Onboard mode               */
+    APEX_GEN1_PACKET_ID_SERIAL          = 0xFF,     /* Serial number              */
+    APEX_2023_PACKET_ID_DIRECT          = 0x40,     /* New Wired Direct mode      */
+    APEX_2023_PACKET_ID_DIRECT_WIRELESS = 0x61,     /* New Wireless Direct mode   */
+    APEX_2023_PACKET_ID_INIT            = 0x4B,     /* New Initialization         */
+    APEX_2023_PACKET_ID_ONBOARD         = 0x41,     /* New Wired onboard mode     */
+    APEX_2023_PACKET_ID_REGION          = 0xF5,     /* Region byte                */
+};
 
 class SteelSeriesApexBaseController
 {
@@ -27,8 +68,8 @@ public:
 
     std::string         GetLocation();
     std::string         GetName();
-    std::string         GetSerial();
-    std::string         GetVersion();
+    virtual std::string GetSerial();
+    virtual std::string GetVersion();
 
     virtual void        SetMode(unsigned char mode, std::vector<RGBColor> colors)  = 0;
 
@@ -41,4 +82,7 @@ protected:
     unsigned char       active_mode;
     std::string         location;
     std::string         name;
+    protocol_quirk      kbd_quirk;
+    unsigned short      device_pid;
+    unsigned char       reset_cmd;
 };

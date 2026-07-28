@@ -21,6 +21,7 @@
 | Razer vendor ID                                       |
 \*-----------------------------------------------------*/
 #define RAZER_VID                                       0x1532
+#define RAZER_BLUETOOTH_VID                             0x068E
 
 /*-----------------------------------------------------*\
 | Razer maximum zones                                   |
@@ -54,6 +55,12 @@
 #define RAZER_BLACKWIDOW_V4_PRO_PID                     0x028D
 #define RAZER_BLACKWIDOW_V4_X_PID                       0x0293
 #define RAZER_BLACKWIDOW_V4_PRO_75_WIRED_PID            0x02B3
+#define RAZER_BLACKWIDOW_V4_PRO_75_WIRELESS_PID         0x02B4
+#define RAZER_BLACKWIDOW_V4_75_WIRED_PID                0x02A5
+#define RAZER_BLACKWIDOW_V4_TKL_WIRED_PID               0x02D7
+#define RAZER_BLACKWIDOW_V4_TKL_WIRELESS_PID            0x02D5
+#define RAZER_BLACKWIDOW_V4_LOWPROFILE_TKL_WIRED_PID    0x02D4
+#define RAZER_BLACKWIDOW_V4_LOWPROFILE_TKL_WIRELESS_PID 0x02D2
 #define RAZER_BLACKWIDOW_X_CHROMA_PID                   0x0216
 #define RAZER_BLACKWIDOW_X_CHROMA_TE_PID                0x021A
 #define RAZER_BLADE_2016_PID                            0x020F
@@ -152,6 +159,9 @@
 #define RAZER_BASILISK_V3_PRO_WIRELESS_PID              0x00AB
 #define RAZER_BASILISK_V3_PRO_35K_WIRED_PID             0x00CC
 #define RAZER_BASILISK_V3_PRO_35K_WIRELESS_PID          0x00CD
+#define RAZER_BASILISK_V3_PRO_35K_PG_WIRED_PID          0x00D6
+#define RAZER_BASILISK_V3_PRO_35K_PG_WIRELESS_PID       0x00D7
+#define RAZER_BASILISK_V3_PRO_35K_PG_BLUETOOTH_PID      0x00D8
 #define RAZER_BASILISK_V3_PRO_BLUETOOTH_PID             0x00AC
 #define RAZER_BASILISK_V3_X_HYPERSPEED_PID              0x00B9
 #define RAZER_COBRA_PID                                 0x00A3
@@ -224,6 +234,14 @@
 #define RAZER_KRAKEN_ULTIMATE_PID                       0x0527
 #define RAZER_KRAKEN_V2_PID                             0x0510
 #define RAZER_KRAKEN_KITTY_BLACK_EDITION_V2_PID         0x0560
+#define RAZER_KRAKEN_V3_HYPERSENSE_PID                  0x0533
+#define RAZER_KRAKEN_V3_X_PID                           0x0537
+#define RAZER_KRAKEN_V3_PID                             0x0549
+#define RAZER_KRAKEN_KITTY_V2_PRO_PID                   0x0554
+#define RAZER_KRAKEN_V4_WIRED_PID                       0x056B
+#define RAZER_KRAKEN_V4_WIRELESS_PID                    0x056C
+#define RAZER_KRAKEN_KITTY_V3_PRO_WIRED_PID             0x0587
+#define RAZER_KRAKEN_KITTY_V3_PRO_WIRELESS_PID          0x0588
 #define RAZER_TIAMAT_71_V2_PID                          0x0F03
 
 /*-----------------------------------------------------*\

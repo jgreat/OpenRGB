@@ -98,6 +98,8 @@ RGBController_RoccatVulcanKeyboard::RGBController_RoccatVulcanKeyboard(RoccatVul
 
 RGBController_RoccatVulcanKeyboard::~RGBController_RoccatVulcanKeyboard()
 {
+    Shutdown();
+
     delete controller;
 }
 
@@ -112,8 +114,12 @@ void RGBController_RoccatVulcanKeyboard::SetupZones()
             keyboard_ptr = &RoccatVulcan120AimoLayouts;
             break;
         case ROCCAT_VULCAN_TKL_PID:
+        case ROCCAT_VULCAN_TKL_PRO_PID:
         case TURTLE_BEACH_VULCAN_II_TKL_PID:
             keyboard_ptr = &RoccatVulcanTKLLayouts;
+            break;
+        case TURTLE_BEACH_VULCAN_II_TKL_PRO_PID:
+            keyboard_ptr = &TurtleBeachVulcanIITKLProLayouts;
             break;
         case ROCCAT_VULCAN_PRO_PID:
         case ROCCAT_PYRO_PID:
@@ -122,6 +128,9 @@ void RGBController_RoccatVulcanKeyboard::SetupZones()
         case ROCCAT_VULCAN_II_PID:
         case TURTLE_BEACH_VULCAN_II_PID:
             keyboard_ptr = &RoccatVulcanIILayouts;
+            break;
+        case ROCCAT_VULCAN_II_MAX_PID:
+            keyboard_ptr = &RoccatVulcanIIMaxLayouts;
             break;
         case ROCCAT_MAGMA_PID:
         case ROCCAT_MAGMA_MINI_PID:
@@ -142,23 +151,101 @@ void RGBController_RoccatVulcanKeyboard::SetupZones()
         case ROCCAT_VULCAN_LAYOUT_FR:
             layout = ROCCAT_VULCAN_LAYOUT_UK;
             break;
+        case ROCCAT_VULCAN_LAYOUT_JP:
+            layout = ROCCAT_VULCAN_LAYOUT_JP;
+            break;
         case ROCCAT_VULCAN_LAYOUT_US:
         default:
             layout = ROCCAT_VULCAN_LAYOUT_US;
     }
 
 
+    /*---------------------------------------------------------*\
+    | Determine zone sizes                                      |
+    | Vulcan II MAX has 108 keyboard keys + 24 secondary LEDs   |
+    | (physically under parent keys) + 16 palm rest LEDs.       |
+    | Secondary LEDs are split into labeled linear zones.       |
+    \*---------------------------------------------------------*/
+    int keyboard_size = keyboard[layout].size;
+
+    if(pid == ROCCAT_VULCAN_II_MAX_PID)
+    {
+        /*---------------------------------------------------------*\
+        | Dynamically calculate the main keyboard zone size by      |
+        | subtracting the 40 secondary/palm rest LEDs from the      |
+        | total layout size. This prevents JIS keys from overflow.  |
+        \*---------------------------------------------------------*/
+        keyboard_size = keyboard[layout].size - 40;
+
+    }
+
     zone keyboard_zone;
     keyboard_zone.name               = "Keyboard";
     keyboard_zone.type               = ZONE_TYPE_MATRIX;
-    keyboard_zone.leds_min           = keyboard[layout].size;
-    keyboard_zone.leds_max           = keyboard[layout].size;
-    keyboard_zone.leds_count         = keyboard[layout].size;
-    keyboard_zone.matrix_map         = new matrix_map_type;
-    keyboard_zone.matrix_map->height = keyboard[layout].rows;
-    keyboard_zone.matrix_map->width  = keyboard[layout].cols;
-    keyboard_zone.matrix_map->map    = keyboard[layout].matrix_map;
+    keyboard_zone.leds_min           = keyboard_size;
+    keyboard_zone.leds_max           = keyboard_size;
+    keyboard_zone.leds_count         = keyboard_size;
+    keyboard_zone.matrix_map.Set(keyboard[layout].rows, keyboard[layout].cols, keyboard[layout].matrix_map);
     zones.push_back(keyboard_zone);
+
+    if(pid == ROCCAT_VULCAN_II_MAX_PID)
+    {
+        zone fkey_ind_zone;
+        fkey_ind_zone.name               = "F-Key Indicators";
+        fkey_ind_zone.type               = ZONE_TYPE_LINEAR;
+        fkey_ind_zone.leds_min           = 15;
+        fkey_ind_zone.leds_max           = 15;
+        fkey_ind_zone.leds_count         = 15;
+        zones.push_back(fkey_ind_zone);
+
+        zone nav1_zone;
+        nav1_zone.name               = "Nav Cluster Indicators";
+        nav1_zone.type               = ZONE_TYPE_LINEAR;
+        nav1_zone.leds_min           = 3;
+        nav1_zone.leds_max           = 3;
+        nav1_zone.leds_count         = 3;
+        zones.push_back(nav1_zone);
+
+        zone numlock_zone;
+        numlock_zone.name               = "Num Lock Indicator";
+        numlock_zone.type               = ZONE_TYPE_LINEAR;
+        numlock_zone.leds_min           = 1;
+        numlock_zone.leds_max           = 1;
+        numlock_zone.leds_count         = 1;
+        zones.push_back(numlock_zone);
+
+        zone nav2_zone;
+        nav2_zone.name               = "Nav Cluster Indicators 2";
+        nav2_zone.type               = ZONE_TYPE_LINEAR;
+        nav2_zone.leds_min           = 3;
+        nav2_zone.leds_max           = 3;
+        nav2_zone.leds_count         = 3;
+        zones.push_back(nav2_zone);
+
+        zone caps_zone;
+        caps_zone.name               = "Caps Lock Indicator";
+        caps_zone.type               = ZONE_TYPE_LINEAR;
+        caps_zone.leds_min           = 1;
+        caps_zone.leds_max           = 1;
+        caps_zone.leds_count         = 1;
+        zones.push_back(caps_zone);
+
+        zone win_zone;
+        win_zone.name               = "Win Key Indicator";
+        win_zone.type               = ZONE_TYPE_LINEAR;
+        win_zone.leds_min           = 1;
+        win_zone.leds_max           = 1;
+        win_zone.leds_count         = 1;
+        zones.push_back(win_zone);
+
+        zone palmrest_zone;
+        palmrest_zone.name               = "Palm Rest";
+        palmrest_zone.type               = ZONE_TYPE_LINEAR;
+        palmrest_zone.leds_min           = 16;
+        palmrest_zone.leds_max           = 16;
+        palmrest_zone.leds_count         = 16;
+        zones.push_back(palmrest_zone);
+    }
 
     for(int led_id = 0; led_id < keyboard[layout].size; led_id++)
     {
@@ -177,16 +264,9 @@ void RGBController_RoccatVulcanKeyboard::SetupZones()
     DeviceUpdateLEDs();
 }
 
-void RGBController_RoccatVulcanKeyboard::ResizeZone(int /*zone*/, int /*new_size*/)
-{
-    /*---------------------------------------------------------*\
-    | This device does not support resizing zones               |
-    \*---------------------------------------------------------*/
-}
-
 void RGBController_RoccatVulcanKeyboard::DeviceUpdateLEDs()
 {
-    if (modes[active_mode].value == ROCCAT_VULCAN_MODE_DIRECT)
+    if(modes[active_mode].value == ROCCAT_VULCAN_MODE_DIRECT)
     {
         std::vector<led_color> led_color_list = {};
 
@@ -203,12 +283,12 @@ void RGBController_RoccatVulcanKeyboard::DeviceUpdateLEDs()
     }
 }
 
-void RGBController_RoccatVulcanKeyboard::UpdateZoneLEDs(int /*zone_idx*/)
+void RGBController_RoccatVulcanKeyboard::DeviceUpdateZoneLEDs(int /*zone_idx*/)
 {
     DeviceUpdateLEDs();
 }
 
-void RGBController_RoccatVulcanKeyboard::UpdateSingleLED(int /*led_idx*/)
+void RGBController_RoccatVulcanKeyboard::DeviceUpdateSingleLED(int /*led_idx*/)
 {
     DeviceUpdateLEDs();
 }
@@ -228,6 +308,6 @@ void RGBController_RoccatVulcanKeyboard::DeviceUpdateMode()
     controller->SendMode(modes[active_mode].value, modes[active_mode].speed, modes[active_mode].brightness, led_color_list);
     controller->WaitUntilReady();
 
-    controller->EnableDirect(modes[active_mode].value != ROCCAT_VULCAN_MODE_DEFAULT);
+    controller->EnableDirect(modes[active_mode].value == ROCCAT_VULCAN_MODE_DIRECT);
     controller->WaitUntilReady();
 }

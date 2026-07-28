@@ -88,6 +88,9 @@ RazerController::RazerController(hid_device* dev_handle, hid_device* dev_argb_ha
         case RAZER_BASILISK_V3_PRO_35K_WIRED_PID:
         case RAZER_BASILISK_V3_PRO_35K_WIRELESS_PID:
         case RAZER_BASILISK_V3_PRO_BLUETOOTH_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_WIRED_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_WIRELESS_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_BLUETOOTH_PID:
         case RAZER_BASE_STATION_CHROMA_PID:
         case RAZER_BASE_STATION_V2_CHROMA_PID:
         case RAZER_BLADE_14_2022_PID:
@@ -396,6 +399,9 @@ bool RazerController::SupportsBreathing()
         case RAZER_BASILISK_V3_PRO_WIRELESS_PID:
         case RAZER_BASILISK_V3_PRO_35K_WIRED_PID:
         case RAZER_BASILISK_V3_PRO_35K_WIRELESS_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_WIRED_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_WIRELESS_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_BLUETOOTH_PID:
         case RAZER_BASILISK_V3_PRO_BLUETOOTH_PID:
 
             supports_breathing = false;
@@ -433,7 +439,12 @@ bool RazerController::SupportsWave()
         case RAZER_BLACKWIDOW_V4_PID:
         case RAZER_BLACKWIDOW_V4_PRO_PID:
         case RAZER_BLACKWIDOW_V4_PRO_75_WIRED_PID:
+        case RAZER_BLACKWIDOW_V4_75_WIRED_PID:
         case RAZER_BLACKWIDOW_V4_X_PID:
+        case RAZER_BLACKWIDOW_V4_TKL_WIRED_PID:
+        case RAZER_BLACKWIDOW_V4_TKL_WIRELESS_PID:
+        case RAZER_BLACKWIDOW_V4_LOWPROFILE_TKL_WIRED_PID:
+        case RAZER_BLACKWIDOW_V4_LOWPROFILE_TKL_WIRELESS_PID:
         case RAZER_BLACKWIDOW_X_CHROMA_PID:
         case RAZER_BLACKWIDOW_X_CHROMA_TE_PID:
         case RAZER_BLADE_2016_PID:
@@ -506,6 +517,9 @@ bool RazerController::SupportsWave()
         case RAZER_BASILISK_V3_PRO_WIRELESS_PID:
         case RAZER_BASILISK_V3_PRO_35K_WIRED_PID:
         case RAZER_BASILISK_V3_PRO_35K_WIRELESS_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_WIRED_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_WIRELESS_PID:
+        case RAZER_BASILISK_V3_PRO_35K_PG_BLUETOOTH_PID:
         case RAZER_BASILISK_V3_PRO_BLUETOOTH_PID:
         case RAZER_COBRA_PRO_WIRED_PID:
         case RAZER_COBRA_PRO_WIRELESS_PID:
@@ -1199,6 +1213,7 @@ std::string RazerController::GetVariantName()
     switch(variant)
     {
         case RAZER_KEYBOARD_VARIANT_BLACK:   return "Black";
+        case RAZER_KEYBOARD_VARIANT_QUARTZ:  return "Quartz";
         case RAZER_KEYBOARD_VARIANT_MERCURY: return "Mercury";
         default:                             return "Unkown Variant";
     }

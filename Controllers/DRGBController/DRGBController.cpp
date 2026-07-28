@@ -20,7 +20,21 @@ DRGBController::DRGBController(hid_device* dev_handle, const char* path, unsigne
     dev         = dev_handle;
     location    = path;
     name        = dev_name;
-    device_pid  = pid;
+
+    /*-----------------------------------------------------*\
+    | Loop through all known devices to look for a PID      |
+    | match                                                 |
+    \*-----------------------------------------------------*/
+    for(unsigned int i = 0; i < DRGB_NUM_DEVICES; i++)
+    {
+        if(drgb_device_list[i]->pid == pid)
+        {
+            /*---------------------------------------------*\
+            | Set device index                              |
+            \*---------------------------------------------*/
+            device_index = i;
+        }
+    }
 
     /*-----------------------------------------------------*\
     | Exit hardware effects.  Start a thread to continuously|
@@ -36,20 +50,6 @@ DRGBController::~DRGBController()
     keepalive_thread->join();
     delete keepalive_thread;
     hid_close(dev);
-}
-
-void DRGBController::KeepaliveThread()
-{
-    unsigned char   sleep_buf[65];
-    sleep_buf[0] = 0x65;
-    while(keepalive_thread_run.load())
-    {
-        if((std::chrono::steady_clock::now() - last_commit_time) > std::chrono::seconds(1))
-        {
-            SendPacketFS(sleep_buf, 1, 0);
-        }
-        std::this_thread::sleep_for(500ms);
-    }
 }
 
 std::string DRGBController::GetFirmwareString()
@@ -82,7 +82,99 @@ std::string DRGBController::GetSerialString()
 
 unsigned short DRGBController::GetDevicePID()
 {
-    return(device_pid);
+    return(drgb_device_list[device_index]->pid);
+}
+
+unsigned char DRGBController::GetNumChannels()
+{
+    return(drgb_device_list[device_index]->channels);
+}
+
+unsigned short DRGBController::GetLEDsPerChannel()
+{
+    return(drgb_device_list[device_index]->leds_per_channel);
+}
+
+unsigned short DRGBController::GetVersion()
+{
+    return(drgb_device_list[device_index]->version);
+}
+
+std::string DRGBController::GetChannelName(unsigned char channel)
+{
+    std::string channel_name;
+
+    if(drgb_device_list[device_index]->channels == 6)
+    {
+        if(channel == 0)
+        {
+            channel_name = "Strimer ATX" + std::to_string(channel + 1);
+        }
+        else if(channel < 3)
+        {
+            channel_name = "Channel C" + std::to_string(channel);
+        }
+        else if(channel == 3)
+        {
+            channel_name = "Strimer GPU" + std::to_string(channel - 2);
+        }
+        else if(channel < 6)
+        {
+            channel_name = "Channel D" + std::to_string(channel - 3);
+        }
+    }
+    else if(drgb_device_list[device_index]->channels == 10 || drgb_device_list[device_index]->channels == 12)
+    {
+        channel_name = "Channel " + std::to_string(channel + 1);
+    }
+    else if(drgb_device_list[device_index]->channels == 14)
+    {
+        if(channel < 4)
+        {
+            channel_name = "LCD " + std::to_string(channel + 1);
+        }
+        else if(channel < 6)
+        {
+            channel_name = "LED " + std::to_string(channel + 1);
+        }
+        else if(channel < 16)
+        {
+            channel_name = "ARGB " + std::to_string(channel - 5);
+        }
+    }
+    else if(channel < 8)
+    {
+        channel_name = "Channel A" + std::to_string(channel + 1);
+    }
+    else if(channel < 16)
+    {
+        channel_name = "Channel B" + std::to_string(channel - 7);
+    }
+    else if(drgb_device_list[device_index]->channels == 30)
+    {
+        if(channel < 24)
+        {
+            channel_name = "Channel C" + std::to_string(channel - 15);
+        }
+        else if(channel < 30)
+        {
+            channel_name = "Channel D" + std::to_string(channel - 23);
+        }
+    }
+    else if(channel < 22)
+    {
+        channel_name = "Channel C" + std::to_string(channel - 15);
+    }
+    else if(channel < 28)
+    {
+        channel_name = "Channel D" + std::to_string(channel - 21);
+    }
+    else if(channel < 36)
+    {
+        channel_name = "Channel E" + std::to_string(channel - 27);
+    }
+
+    return(channel_name);
 }
 
 void DRGBController::SetChannelLEDs(unsigned char /*channel*/, RGBColor* /*colors*/, unsigned int /*num_colors*/)
@@ -96,6 +188,12 @@ void DRGBController::SendPacket(unsigned char* colors, unsigned int buf_packets 
     unsigned int    buf_idx = 0;
     memset(usb_buf, 0x00, sizeof(usb_buf));
     usb_buf[0x00]   = 0x00;
+
+    /*-----------------------------------------------------*\
+    | Update last commit time                               |
+    \*-----------------------------------------------------*/
+    last_commit_time = std::chrono::steady_clock::now();
+
     unsigned int    HigCount = LEDtotal / 256 >= 1 ? 1 : 0;
     unsigned int    LowCount = LEDtotal >= DRGB_V4_ONE_PACKAGE_SIZE ? 60 : (LEDtotal % 256) ;
     LEDtotal = LEDtotal <= DRGB_V4_ONE_PACKAGE_SIZE ? 0 : (LEDtotal-DRGB_V4_ONE_PACKAGE_SIZE);
@@ -106,10 +204,7 @@ void DRGBController::SendPacket(unsigned char* colors, unsigned int buf_packets 
         usb_buf[3]  = HigCount;
         usb_buf[4]  = LowCount;
         buf_idx     = i*1020;
-        for(unsigned int k=0;k<1020;k++)
-        {
-            usb_buf[k+5] = colors[buf_idx + k];
-        }
+        memcpy(usb_buf + 5, colors + buf_idx, 1020);
         hid_write(dev, usb_buf, 1025);
         if(LEDtotal)
         {
@@ -122,42 +217,45 @@ void DRGBController::SendPacket(unsigned char* colors, unsigned int buf_packets 
 
 void DRGBController::SendPacketFS(unsigned char* colors, unsigned int buf_packets , unsigned int Array)
 {
-    unsigned char   usb_buf[65];
-    unsigned int    buf_idx = 0;
-    memset(usb_buf, 0x00, sizeof(usb_buf));
-    usb_buf[0x00]   = 0x00;
-    if(Array == 0x64)
+    unsigned char usb_buf[65] = {0};
+    unsigned int current_index = 0;
+
+    /*-----------------------------------------------------*\
+    | Update last commit time                               |
+    \*-----------------------------------------------------*/
+    last_commit_time = std::chrono::steady_clock::now();
+
+    if(Array == 0x64 || Array == 0x47)
     {
+        const unsigned int offset = (Array == 0x64) ? 100 : 92;
+
         for(unsigned int i = 0; i < buf_packets; i++)
         {
-            usb_buf[1]  = i == buf_packets - 1 ? Array + 100 + i : Array + i;
-            buf_idx     = i*63;
-            for(unsigned int k=0;k<63;k++)
-            {
-                usb_buf[k+2] = colors[buf_idx + k];
-            }
-            hid_write(dev, usb_buf, 65);
-        }
-    }
-    else if(Array == 0x47)
-    {
-        for(unsigned int i = 0; i < buf_packets; i++)
-        {
-            usb_buf[1]  = i == buf_packets - 1 ? Array + 92 + i : Array + i;
-            buf_idx     = i*63;
-            for(unsigned int k=0;k<63;k++)
-            {
-                usb_buf[k+2] = colors[buf_idx + k];
-            }
+            const bool is_last_packet = (i == buf_packets - 1);
+            usb_buf[1] = is_last_packet ? (Array + offset + i) : (Array + i);
+            current_index = i * 63;
+            memcpy(usb_buf + 2, colors + current_index, 63);
+
             hid_write(dev, usb_buf, 65);
         }
     }
     else
     {
-        for(unsigned int e=0;e<64;e++)
-        {
-            usb_buf[e+1] = colors[e];
-        }
+        memcpy(usb_buf + 1, colors, 64);
         hid_write(dev, usb_buf, 65);
+    }
+}
+
+void DRGBController::KeepaliveThread()
+{
+    unsigned char   sleep_buf[65];
+    sleep_buf[0] = 0x65;
+    while(keepalive_thread_run.load())
+    {
+        if((std::chrono::steady_clock::now() - last_commit_time) > std::chrono::milliseconds(500))
+        {
+            SendPacketFS(sleep_buf, 1, 0);
+        }
+        std::this_thread::sleep_for(300ms);
     }
 }

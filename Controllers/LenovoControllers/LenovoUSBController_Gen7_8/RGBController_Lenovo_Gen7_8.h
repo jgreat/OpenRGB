@@ -37,11 +37,9 @@ public:
 
     void        SetupZones();
 
-    void        ResizeZone(int zone, int new_size);
-
     void        DeviceUpdateLEDs();
-    void        UpdateZoneLEDs(int zone);
-    void        UpdateSingleLED(int led);
+    void        DeviceUpdateZoneLEDs(int zone);
+    void        DeviceUpdateSingleLED(int led);
 
     void        DeviceUpdateMode();
 
@@ -51,6 +49,7 @@ private:
     void ReadDeviceSettings();
     std::unordered_map<unsigned int, size_t> led_id_to_index;
     int last_mode = 0;
+    bool direct_enabled = false;
     uint8_t brightness = 0x00;
     uint8_t profile_id = 0x01;
 };

@@ -20,17 +20,16 @@
 #define NA  0xFFFFFFFF
 
 /*----------------------------------------------------------------------*\
-| As of firmware 4.1.0 there are in total 111 possible standard keys     |
-| which are shared across the Apex Pro / 7 / TKL / 5 and their regional  |
-| SKUs in addition to the 6 media keys. No SKU has all 111, however      |
-| regardless of the physial layout, the one configuration can be used    |
-| across all SKUs with missing keys simply having no effect.             |
-| The complication comes in the visualisation as different key layouts   |
-| change the LED positions, additionally some labels / scancodes are     |
-| overloaded based on the language which clashes with the OpenRGB        |
-| defaults. In order to account for this a base SKU (ANSI) is assumed    |
-| which is transformed into a regional SKU when device detection returns |
-| a known SKU number from the first 5 characters of the serial number.   |
+| Steelseries keyboards share a library of 111 standard keys plus extra  |
+| ambients across all physical form factors. No keyboard has every key   |
+| fitted but the same format packet can be sent regardless of model and  |
+| the firmware will pick the keys applicable to it, ignoring the rest.   |
+| The complication comes in commuicating this to the OpenRGB GUI as      |
+| different key layouts change the LED positions, additionally some      |
+| labels / scancodes are overloaded based on the language which clashes  |
+| with the OpenRGB defaults. In order to account for this a base SKU     |
+| (ANSI) is assumed which is transformed into a regional SKU when device |
+| detection returns a known product number acquired from the keyboard    |
 \*----------------------------------------------------------------------*/
 
 #define MATRIX_HEIGHT 6
@@ -50,6 +49,10 @@
 
 static const int matrix_mapsize = MATRIX_HEIGHT * MATRIX_WIDTH;
 
+/*-------------------------------------------------------*\
+| These map to the values defined in the keys array at    |
+| SteelSeriesApexController                               |
+\*-------------------------------------------------------*/
 static const char* led_names[] =
 {
     KEY_EN_A,
@@ -163,6 +166,7 @@ static const char* led_names[] =
     KEY_EN_NUMPAD_9,
     KEY_EN_NUMPAD_0,
     KEY_EN_NUMPAD_PERIOD,
+    KEY_EN_MEDIA_PLAY_PAUSE
 };
 
 struct matrix_region_patch
@@ -244,7 +248,7 @@ static const std::vector<matrix_region_patch> apex_tkl_us_region_patch =
 {
     {0, 15, NA},
     {0, 16, NA},
-    {0, 17, NA},
+    {0, 17, 111},
     {1, 18, NA},
     {1, 19, NA},
     {1, 20, NA},
@@ -260,6 +264,58 @@ static const std::vector<matrix_region_patch> apex_tkl_us_region_patch =
     {4, 19, NA},
     {4, 20, NA},
     {4, 21, NA},
+    {5, 18, NA},
+    {5, 20, NA},
+};
+
+/*-------------------------------------------------*\
+| The Mini region patch is common for all Mini SKUs |
+\*-------------------------------------------------*/
+
+static const std::vector<matrix_region_patch> apex_mini_us_region_patch =
+{
+    {0, 0, NA},
+    {0, 2, NA},
+    {0, 3, NA},
+    {0, 4, NA},
+    {0, 5, NA},
+    {0, 7, NA},
+    {0, 8, NA},
+    {0, 9, NA},
+    {0, 10, NA},
+    {0, 11, NA},
+    {0, 12, NA},
+    {0, 13, NA},
+    {0, 14, NA},
+    {0, 15, NA},
+    {0, 16, NA},
+    {0, 17, NA},
+    {1, 0, 37},
+    {1, 15, NA},
+    {1, 16, NA},
+    {1, 17, NA},
+    {1, 18, NA},
+    {1, 19, NA},
+    {1, 20, NA},
+    {1, 21, NA},
+    {2, 15, NA},
+    {2, 16, NA},
+    {2, 17, NA},
+    {2, 18, NA},
+    {2, 19, NA},
+    {2, 20, NA},
+    {2, 21, NA},
+    {3, 18, NA},
+    {3, 19, NA},
+    {3, 20, NA},
+    {4, 16, NA},
+    {4, 18, NA},
+    {4, 19, NA},
+    {4, 20, NA},
+    {4, 21, NA},
+    {5, 15, NA},
+    {5, 16, NA},
+    {5, 17, NA},
     {5, 18, NA},
     {5, 20, NA},
 };
@@ -309,8 +365,30 @@ static const std::map<std::string, sku_patch> patch_lookup =
     | base patch, then apply the regional patch on top (if any). |
     \*----------------------------------------------------------*/
 
+    /*---------------------*\
+    | APEX Pro Gen 3        |
+    \*---------------------*/
+    { "64660", { {}, {}, {} }},
+
+    { "64740", { apex_tkl_us_region_patch, {}, {} }},
+    { "64742", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_nor_keyname_lookup }},
+    { "64743", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_uk_keyname_lookup }},
+    { "64745", { apex_tkl_us_region_patch, apex_jp_region_patch, apex_jp_keyname_lookup }},
+    { "64871", { apex_tkl_us_region_patch, {}, {} }},
+
+    { "64913", { apex_mini_us_region_patch, {}, {} }},
+
+    /*---------------------*\
+    | APEX Pro Gen 2 / 2023 |
+    \*---------------------*/
+    { "64856", { apex_tkl_us_region_patch, {}, {} }},
+    { "64865", { apex_tkl_us_region_patch, {}, {} }},
+
+    { "64820", { apex_mini_us_region_patch, {}, {} }},
+    { "64842", { apex_mini_us_region_patch, {}, {} }},
+
     /*--------*\
-    | APEX PRO |
+    | APEX Pro |
     \*--------*/
     { "64739", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_uk_keyname_lookup }},
     { "64738", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_nor_keyname_lookup }},
@@ -321,6 +399,17 @@ static const std::map<std::string, sku_patch> patch_lookup =
     { "64631", { {}, apex_iso_region_patch, apex_nor_keyname_lookup }},
     { "64634", { {}, apex_iso_region_patch, apex_uk_keyname_lookup }},
     { "64629", { {}, apex_jp_region_patch, apex_jp_keyname_lookup }},
+
+    /*--------*\
+    | APEX 9   |
+    \*--------*/
+    { "64847", { apex_tkl_us_region_patch, {}, {} }},
+    { "64848", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_uk_keyname_lookup }},
+    { "64849", { apex_tkl_us_region_patch, apex_iso_region_patch, apex_nor_keyname_lookup }},
+    // { "64850", { apex_tkl_us_region_patch, apex_iso_region_patch, {} }},
+    // { "64851", { apex_tkl_us_region_patch, apex_iso_region_patch, {} }},
+
+    { "64837", { apex_mini_us_region_patch, {}, {} }},
 
     /*--------*\
     | APEX 7   |
@@ -352,12 +441,10 @@ static const std::map<std::string, sku_patch> patch_lookup =
     { "64533", { {}, apex_iso_region_patch, apex_nor_keyname_lookup }},
 };
 
-static void SetSkuRegion (matrix_map_type& input, std::string& sku)
+static void SetSkuRegion(matrix_map_type* input, std::string& sku)
 {
     std::map<std::string, sku_patch>::const_iterator it     = patch_lookup.find(sku);
     unsigned int local_matrix [MATRIX_HEIGHT][MATRIX_WIDTH] = MATRIX_MAP_ANSI;
-    input.height                                            = MATRIX_HEIGHT;
-    input.width                                             = MATRIX_WIDTH;
 
     if(it != patch_lookup.end())
     {
@@ -370,7 +457,7 @@ static void SetSkuRegion (matrix_map_type& input, std::string& sku)
             local_matrix[it->second.region_patch[i].row][it->second.region_patch[i].column] = it->second.region_patch[i].value;
         }
     }
-    memcpy(input.map, (unsigned int *)local_matrix, sizeof(unsigned int)*MATRIX_HEIGHT*MATRIX_WIDTH);
+    memcpy(input->map.data(), (unsigned int *)local_matrix, sizeof(unsigned int)*MATRIX_HEIGHT*MATRIX_WIDTH);
 }
 
 static void SetSkuLedNames (std::vector<led>& input, std::string& sku, unsigned int led_count)
@@ -406,6 +493,49 @@ static void SetSkuLedNames (std::vector<led>& input, std::string& sku, unsigned 
 | SKU codes for all known Apex Pro / 7 / 5 & TKL variant      |
 | keyboards as at Janauary 2022. Generated by cross-checking  |
 | store listings aginst Steelseries website.                  |
+| Updated 2026 for Apex 9 and Pro Gen 2 & Gen 3               |
+| The product Pro Mini seem to belong to Gen 2                |
+|                                                             |
+|  -- APEX PRO Gen 3 --                                       |
+|                                                             |
+|  "64660", // US                                             |
+|                                                             |
+|  >> APEX PRO TKL Gen 3                                      |
+|                                                             |
+|  "64740", // US TKL Black                                   |
+|  "64741", // UK TKL Black                                   |
+|  "64742", // Nordic TKL Black                               |
+|  "64743", // German TKL Black                               |
+|  "64744", // French TKL Black                               |
+|  "64745", // Japanese TKL Black                             |
+|                                                             |
+|  >> APEX PRO TKL Wireless Gen 3                             |
+|                                                             |
+|  "64871", // US TKL Black Wireless                          |
+|  "64876", // Japanese TKL Black Wireless                    |
+|                                                             |
+|  >> APEX PRO Mini Gen 3                                     |
+|                                                             |
+|  "64913", // US Mini                                        |
+|                                                             |
+|  -- APEX PRO Gen2 / 2023 --                                 |
+|                                                             |
+|  >> APEX PRO TKL Gen 2 / 2023                               |
+|                                                             |
+|  "64856", // US TKL                                         |
+|  "64861", // Japanese TKL                                   |
+|                                                             |
+|  >> APEX PRO TKL Wireless Gen 2 / 2023                      |
+|                                                             |
+|  "64865", // US TKL Wireless                                |
+|                                                             |
+|  >> APEX PRO Mini Gen 2 / 2023                              |
+|                                                             |
+|  "64820", // US Mini                                        |
+|                                                             |
+|  >> APEX PRO Mini Wireless Gen 2 / 2023                     |
+|                                                             |
+|  "64842", // US Mini Wireless                               |
 |                                                             |
 |  -- APEX PRO --                                             |
 |                                                             |
@@ -427,6 +557,24 @@ static void SetSkuLedNames (std::vector<led>& input, std::string& sku, unsigned 
 |  "64737", // Japanese TKL                                   |
 |  "64738", // Nordic TKL                                     |
 |  "64739", // UK TKL                                         |
+|                                                             |
+|  -- APEX 9   --                                             |
+|                                                             |
+|  >> APEX 9 TKL                                              |
+|                                                             |
+|  "64847", // US TKL                                         |
+|  "64848", // UK TKL                                         |
+|  "64849", // Nordic TKL                                     |
+|  "64850", // German TKL                                     |
+|  "64851", // French TKL                                     |
+|                                                             |
+|  >> APEX 9 Mini                                             |
+|                                                             |
+|  "64837", // US Mini                                        |
+|  "64838", // UK Mini                                        |
+|  "64839", // German Mini                                    |
+|  "64840", // French Mini                                    |
+|  "64841", // Nordic Mini                                    |
 |                                                             |
 |  -- APEX 7   --                                             |
 |                                                             |

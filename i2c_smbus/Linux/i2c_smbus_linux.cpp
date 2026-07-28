@@ -64,23 +64,25 @@ s32 i2c_smbus_linux::i2c_xfer(u8 addr, char read_write, int* size, u8* data)
     return ret_val;
 }
 
-#include "Detector.h"
+#include "DetectionManager.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
 #include <string.h>
+#include <linux/limits.h>
 
 bool i2c_smbus_linux_detect()
 {
     i2c_smbus_linux *       bus;
-    char                    device_string[1024];
+    char                    device_string[PATH_MAX];
+    char                    device_path[PATH_MAX];
     DIR *                   dir;
-    char                    driver_path[512];
+    char                    driver_path[PATH_MAX];
     struct dirent *         ent;
     int                     test_fd;
     int                     ret = true;
-    char path[1024];
-    char buff[100];
+    char path[PATH_MAX];
+    char buff[64];
     unsigned short pci_device, pci_vendor, pci_subsystem_device, pci_subsystem_vendor;
     unsigned short port_id, bus_id;
     char *ptr;
@@ -101,21 +103,28 @@ bool i2c_smbus_linux_detect()
         {
             if(strncmp(ent->d_name, "i2c-", 4) == 0)
             {
-                strcpy(device_string, driver_path);
-                strcat(device_string, ent->d_name);
-                strcat(device_string, "/name");
+                strncpy(device_string, driver_path, sizeof(device_string) - 1);
+                device_string[sizeof(device_string) - 1] = '\0';
+                strncat(device_string, ent->d_name, sizeof(device_string) - strlen(device_string) - 1);
+                device_string[sizeof(device_string) - 1] = '\0';
+                strncat(device_string, "/name", sizeof(device_string) - strlen(device_string) - 1);
+                device_string[sizeof(device_string) - 1] = '\0';
                 test_fd = open(device_string, O_RDONLY);
 
                 if(test_fd)
                 {
                     memset(device_string, 0x00, sizeof(device_string));
+                    memset(device_path, 0x00, sizeof(device_path));
 
                     if(read(test_fd, device_string, sizeof(device_string)) < 0)
                     {
                         LOG_WARNING("[i2c_smbus_linux] Failed to read i2c device name");
                     }
 
-                    device_string[strlen(device_string) - 1] = 0x00;
+                    if(strlen(device_string) > 0 && strlen(device_string) < sizeof(device_string))
+                    {
+                        device_string[strlen(device_string) - 1] = 0x00;
+                    }
 
                     close(test_fd);
 
@@ -127,28 +136,50 @@ bool i2c_smbus_linux_detect()
                     port_id                 = 0;
                     bus_id                  = 0;
 
+                    // Get port ID for AMD GPU aux bus
+                    sscanf(device_string, "AMDGPU DM aux hw bus %hu", &port_id);
+
                     // Get port ID for Nvidia GPUs
                     sscanf(device_string, "NVIDIA i2c adapter %hu at", &port_id);
+
+                    // Get port ID for PIIX4 SMBus
+                    sscanf(device_string, "SMBus PIIX4 adapter port %hu at", &port_id);
 
                     // Get the Linux Bus ID
                     sscanf(ent->d_name, "i2c-%hu", &bus_id);
 
                     // Get device path
-                    strcpy(path, driver_path);
-                    strcat(path, ent->d_name);
-                    if(ent->d_type == DT_LNK)
+                    strncpy(path, driver_path, sizeof(path) - 1);
+                    path[sizeof(path) - 1] = '\0';
+                    strncat(path, ent->d_name, sizeof(path) - strlen(path) - 1);
+                    path[sizeof(path) - 1] = '\0';
+                    if(ent->d_type == DT_LNK || ent->d_type == DT_UNKNOWN)
                     {
                         ptr = realpath(path, NULL);
                         if(ptr == NULL)
                             continue;
 
-                        strcpy(path, ptr);
-                        strcat(path, "/..");
+                        strncpy(path, ptr, sizeof(path) - 1);
+                        path[sizeof(path) - 1] = '\0';
                         free(ptr);
+
+                        /*-------------------------------------------------------------*\
+                        | Truncate at last '/' to get the parent PCI device directory.  |
+                        | For AMDGPU i2c buses the realpath resolves to something like:  |
+                        |   /sys/devices/pci.../0000:03:00.0/i2c-4                      |
+                        | The parent (0000:03:00.0) contains vendor/device/subsystem    |
+                        | files. Using /..' traversal is unreliable in sysfs; directly  |
+                        | truncating the path is correct and portable.                   |
+                        \*-------------------------------------------------------------*/
+                        char* last_slash = strrchr(path, '/');
+                        if(last_slash == NULL || last_slash == path)
+                            continue;
+                        *last_slash = '\0';
                     }
                     else
                     {
-                        strcat(path, "/device");
+                        strncat(path, "/device", sizeof(path) - strlen(path) - 1);
+                        path[sizeof(path) - 1] = '\0';
                     }
                     ptr = path + strlen(path);
 
@@ -161,10 +192,13 @@ bool i2c_smbus_linux_detect()
 
                         if(read(test_fd, buff, sizeof(buff)) < 0)
                         {
-                            LOG_WARNING("[i2c_smbus_linux] Failed to read i2c device PCI vendor ID");
+                            LOG_INFO("[i2c_smbus_linux] Failed to read i2c device PCI vendor ID");
                         }
 
-                        buff[strlen(buff) - 1] = 0x00;
+                        if(strlen(buff) > 0 && strlen(buff) < sizeof(buff))
+                        {
+                            buff[strlen(buff) - 1] = 0x00;
+                        }
                         pci_vendor = strtoul(buff, NULL, 16);
                         close(test_fd);
                     }
@@ -178,10 +212,13 @@ bool i2c_smbus_linux_detect()
 
                         if(read(test_fd, buff, sizeof(buff)) < 0)
                         {
-                            LOG_WARNING("[i2c_smbus_linux] Failed to read i2c device PCI device ID");
+                            LOG_INFO("[i2c_smbus_linux] Failed to read i2c device PCI device ID");
                         }
 
-                        buff[strlen(buff) - 1] = 0x00;
+                        if(strlen(buff) > 0 && strlen(buff) < sizeof(buff))
+                        {
+                            buff[strlen(buff) - 1] = 0x00;
+                        }
                         pci_device = strtoul(buff, NULL, 16);
                         close(test_fd);
                     }
@@ -195,10 +232,13 @@ bool i2c_smbus_linux_detect()
 
                         if(read(test_fd, buff, sizeof(buff)) < 0)
                         {
-                            LOG_WARNING("[i2c_smbus_linux] Failed to read i2c device PCI subvendor ID");
+                            LOG_INFO("[i2c_smbus_linux] Failed to read i2c device PCI subvendor ID");
                         }
 
-                        buff[strlen(buff) - 1] = 0x00;
+                        if(strlen(buff) > 0 && strlen(buff) < sizeof(buff))
+                        {
+                            buff[strlen(buff) - 1] = 0x00;
+                        }
                         pci_subsystem_vendor = strtoul(buff, NULL, 16);
                         close(test_fd);
                     }
@@ -212,17 +252,22 @@ bool i2c_smbus_linux_detect()
 
                         if(read(test_fd, buff, sizeof(buff)) < 0)
                         {
-                            LOG_WARNING("[i2c_smbus_linux] Failed to read i2c device PCI subdevice ID");
+                            LOG_INFO("[i2c_smbus_linux] Failed to read i2c device PCI subdevice ID");
                         }
 
-                        buff[strlen(buff) - 1] = 0x00;
+                        if(strlen(buff) > 0 && strlen(buff) < sizeof(buff))
+                        {
+                            buff[strlen(buff) - 1] = 0x00;
+                        }
                         pci_subsystem_device = strtoul(buff, NULL, 16);
                         close(test_fd);
                     }
 
-                    strcpy(device_string, "/dev/");
-                    strcat(device_string, ent->d_name);
-                    test_fd = open(device_string, O_RDWR);
+                    strncpy(device_path, "/dev/", sizeof(device_path) - 1);
+                    device_path[sizeof(device_path) - 1] = '\0';
+                    strncat(device_path, ent->d_name, sizeof(device_path) - strlen(device_path) - 1);
+                    device_path[sizeof(device_path) - 1] = '\0';
+                    test_fd = open(device_path, O_RDWR);
 
                     if (test_fd < 0)
                     {
@@ -230,15 +275,15 @@ bool i2c_smbus_linux_detect()
                     }
 
                     bus = new i2c_smbus_linux();
-                    strcpy(bus->device_name, device_string);
-                    bus->handle               = test_fd;
-                    bus->pci_device           = pci_device;
-                    bus->pci_vendor           = pci_vendor;
-                    bus->pci_subsystem_device = pci_subsystem_device;
-                    bus->pci_subsystem_vendor = pci_subsystem_vendor;
-                    bus->port_id              = port_id;
-                    bus->bus_id               = bus_id;
-                    ResourceManager::get()->RegisterI2CBus(bus);
+                    snprintf(bus->info.device_name, sizeof(bus->info.device_name), "%s (%s)", device_string, device_path);
+                    bus->handle                     = test_fd;
+                    bus->info.pci_device            = pci_device;
+                    bus->info.pci_vendor            = pci_vendor;
+                    bus->info.pci_subsystem_device  = pci_subsystem_device;
+                    bus->info.pci_subsystem_vendor  = pci_subsystem_vendor;
+                    bus->info.port_id               = port_id;
+                    bus->info.bus_id                = bus_id;
+                    DetectionManager::get()->RegisterI2CBus(bus);
                 }
                 else
                 {

@@ -42,19 +42,18 @@ public:
 
     void        SetupZones();
 
-    void        ResizeZone(int zone, int new_size);
-
     void        DeviceUpdateLEDs();
-    void        UpdateZoneLEDs(int zone);
-    void        UpdateSingleLED(int led);
+    void        DeviceUpdateZoneLEDs(int zone);
+    void        DeviceUpdateSingleLED(int led);
 
     void        DeviceUpdateMode();
     void        DeviceSaveMode();
 
 private:
     MountainKeyboardController* controller;
+    int                         prv_mode;
+    unsigned char               wheel_color[3];
+
     unsigned char ConvertDirection(unsigned int direction, bool rotation);
     void          DeviceUpdate(const mode& current_mode);
-
-    unsigned char wheel_color [3];
 };

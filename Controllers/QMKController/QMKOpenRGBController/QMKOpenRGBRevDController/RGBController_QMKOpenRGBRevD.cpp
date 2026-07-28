@@ -258,13 +258,9 @@ RGBController_QMKOpenRGBRevD::RGBController_QMKOpenRGBRevD(QMKOpenRGBRevDControl
 
 RGBController_QMKOpenRGBRevD::~RGBController_QMKOpenRGBRevD()
 {
-    for(unsigned int zone_index = 0; zone_index < zones.size(); zone_index++)
-    {
-        if(zones[zone_index].matrix_map != NULL)
-        {
-            delete zones[zone_index].matrix_map;
-        }
-    }
+    Shutdown();
+
+    delete controller;
 }
 
 void RGBController_QMKOpenRGBRevD::SetupZones()
@@ -344,10 +340,7 @@ void RGBController_QMKOpenRGBRevD::SetupZones()
     keys_zone.leds_min                      = number_of_key_leds;
     keys_zone.leds_max                      = keys_zone.leds_min;
     keys_zone.leds_count                    = keys_zone.leds_min;
-    keys_zone.matrix_map                    = new matrix_map_type;
-    keys_zone.matrix_map->width             = (unsigned int)matrix_map[0].size();
-    keys_zone.matrix_map->height            = (unsigned int)matrix_map.size();
-    keys_zone.matrix_map->map               = flat_matrix_map.data();
+    keys_zone.matrix_map.Set((unsigned int)matrix_map.size(), (unsigned int)matrix_map[0].size(), flat_matrix_map.data());
     zones.push_back(keys_zone);
 
     /*---------------------------------------------------------*\
@@ -361,10 +354,7 @@ void RGBController_QMKOpenRGBRevD::SetupZones()
         underglow_zone.leds_min             = number_of_underglow_leds;
         underglow_zone.leds_max             = underglow_zone.leds_min;
         underglow_zone.leds_count           = underglow_zone.leds_min;
-        underglow_zone.matrix_map           = new matrix_map_type;
-        underglow_zone.matrix_map->width    = (unsigned int)underglow_map[0].size();
-        underglow_zone.matrix_map->height   = (unsigned int)underglow_map.size();
-        underglow_zone.matrix_map->map      = flat_underglow_map.data();
+        underglow_zone.matrix_map.Set((unsigned int)underglow_map.size(), (unsigned int)underglow_map[0].size(), flat_underglow_map.data());
         zones.push_back(underglow_zone);
     }
 
@@ -404,24 +394,17 @@ void RGBController_QMKOpenRGBRevD::SetupZones()
     }
 }
 
-void RGBController_QMKOpenRGBRevD::ResizeZone(int /*zone*/, int /*new_size*/)
-{
-    /*---------------------------------------------------------*\
-    | This device does not support resizing zones               |
-    \*---------------------------------------------------------*/
-}
-
 void RGBController_QMKOpenRGBRevD::DeviceUpdateLEDs()
 {
     controller->DirectModeSetLEDs(colors, controller->GetTotalNumberOfLEDs());
 }
 
-void RGBController_QMKOpenRGBRevD::UpdateZoneLEDs(int /*zone*/)
+void RGBController_QMKOpenRGBRevD::DeviceUpdateZoneLEDs(int /*zone*/)
 {
     DeviceUpdateLEDs();
 }
 
-void RGBController_QMKOpenRGBRevD::UpdateSingleLED(int led)
+void RGBController_QMKOpenRGBRevD::DeviceUpdateSingleLED(int led)
 {
     RGBColor      color = colors[led];
     unsigned char red   = RGBGetRValue(color);
@@ -567,6 +550,15 @@ unsigned int RGBController_QMKOpenRGBRevD::CalculateDivisor
         counts[i]++;
     }
 
+    /*---------------------------------------------------------*\
+    | Guard against empty distances (malformed LED data)        |
+    \*---------------------------------------------------------*/
+    if(distances.empty())
+    {
+        LOG_WARNING("[%s] No valid LED distances found, using default divisor of 1", name.c_str());
+        return 1;
+    }
+
     unsigned int divisor = distances[0];
     for(const std::pair<const int, int> &i : counts)
     {
@@ -575,6 +567,13 @@ unsigned int RGBController_QMKOpenRGBRevD::CalculateDivisor
             divisor = i.first;
         }
     }
+
+    if(divisor == 0)
+    {
+        LOG_WARNING("[%s] Calculated divisor is 0, using default of 1. This may indicate malformed LED position data.", name.c_str());
+        return 1;
+    }
+
     return divisor;
 }
 

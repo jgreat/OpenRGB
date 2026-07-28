@@ -15,9 +15,9 @@
 
 #include <map>
 #include "RGBController.h"
+#include "GigabyteFusion2USB_Devices.h"
 #include "GigabyteRGBFusion2USBController.h"
-#include "RGBController_GigabyteRGBFusion2USBBoards.h"
-#include "RGBController_GigabyteRGBFusion2USBLayouts.h"
+#include "SettingsManager.h"
 
 #define RGBFUSION2_DIGITAL_LEDS_MIN         0
 #define RGBFUSION2_DIGITAL_LEDS_MAX         1024
@@ -26,6 +26,8 @@
 #define RGBFUSION2_SPEED_MIN                9
 #define RGBFUSION2_SPEED_MID                4
 #define RGBFUSION2_SPEED_MAX                0
+
+#define GET_JSON_VAL_ELSE_OFF(obj, key) obj.contains(key) ? obj.at(key).get<std::string>() : std::string("OFF")
 
 template<typename K, typename V>
 static std::map<V, K> reverse_map(const std::map<K, V>& map)
@@ -46,28 +48,52 @@ public:
     RGBController_RGBFusion2USB(RGBFusion2USBController* controller_ptr, std::string _detector_name);
     ~RGBController_RGBFusion2USB();
 
-    void        SetupZones();
+    void                        SetupZones();
 
-    void        ResizeZone(int zone, int new_size);
+    void                        DeviceConfigureZone(int zone_idx);
 
-    void        DeviceUpdateLEDs();
-    void        UpdateZoneLEDs(int zone);
-    void        UpdateSingleLED(int led);
+    void                        DeviceUpdateLEDs();
+    void                        DeviceUpdateZoneLEDs(int zone);
+    void                        DeviceUpdateSingleLED(int led);
 
-    void        DeviceUpdateMode();
+    void                        DeviceUpdateMode();
+    void                        DeviceUpdateZoneMode(int zone);
+    void                        DeviceSaveMode() override;
 
 private:
-    MBName                      MBName2Layout;
-    bool                        custom_layout;
     std::string                 detector_name;
 
     RGBFusion2USBController*    controller;
-    int                         device_num;
-    ZoneLeds                    layout;
+    uint8_t                     device_num;
     RGBColor                    null_color      = 0;
-    uint16_t                    pid;
+    bool                        supports_gen2   = 0;
+    /*---------------------------------------------------------*\
+    | The intial value of device_index should point to the      |
+    |   layout for the generic_device                           |
+    \*---------------------------------------------------------*/
+    uint32_t                    device_index    = 0;
+    uint16_t                    product_id      = 0;
+    uint32_t                    effects_mask    = 0;
+    void                        Init_Controller();
+    int                         GetLED_Zone(int led_idx);
 
-    void        Load_Device_Config();
-    void        Init_Controller();
-    int         GetLED_Zone(int led_idx);
+    /*---------------------------------------------------------*\
+    | Per instance layout lookup tables.                        |
+    \*---------------------------------------------------------*/
+    gb_fusion2_device           instance_layout{};
+    gb_fusion2_layout           instance_zones{};
+    std::vector<gb_fusion2_zone*> allocated_zones;
+
+    nlohmann::json              WriteCalJsonFrom(
+                                    const EncodedCalibration& src);
+    void                        FillMissingWith(
+                                    nlohmann::json& dst,
+                                    const EncodedCalibration& fb);
+    nlohmann::json              BuildCustomLayoutJson(
+                                    const gb_fusion2_device* layout,
+                                    const RvrseLedHeaders& reverseLookup);
+    void                        LoadCustomLayoutFromJson(
+                                    const nlohmann::json& json_custom,
+                                    const FwdLedHeaders& forwardLookup,
+                                    gb_fusion2_device* layout);
 };

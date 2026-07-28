@@ -58,15 +58,36 @@ goto bits_done
 ::---------------------------------------------------------::
 qmake OpenRGB.pro CONFIG-=debug_and_release CONFIG+=release
 
+IF %ERRORLEVEL% NEQ 0 (
+    EXIT /B %ERRORLEVEL%
+)
+
 ::---------------------------------------------------------::
 :: Run jom to execute the build                            ::
 ::---------------------------------------------------------::
 jom
 
+IF %ERRORLEVEL% NEQ 0 (
+    EXIT /B %ERRORLEVEL%
+)
+
 ::---------------------------------------------------------::
 :: Run windeployqt to copy the Qt dll files                ::
 ::---------------------------------------------------------::
 windeployqt --no-patchqt --no-quick-import --no-translations --no-system-d3d-compiler --no-compiler-runtime --no-opengl-sw --no-network .\release\
+
+IF %ERRORLEVEL% NEQ 0 (
+    EXIT /B %ERRORLEVEL%
+)
+
+::---------------------------------------------------------::
+:: Manually copy Qt6OpenGL.dll and Qt6Core5Compat.dll      ::
+:: (needed by Effects Plugin)                              ::
+::---------------------------------------------------------::
+@if "%QT_VER:~0,1%"=="6" (
+    copy "C:\Qt\%QT_VER%\msvc%MSVC_VER%%QT_PATH%\bin\Qt6Core5Compat.dll" .\release\
+    copy "C:\Qt\%QT_VER%\msvc%MSVC_VER%%QT_PATH%\bin\Qt6OpenGL.dll"      .\release\
+)
 
 ::---------------------------------------------------------::
 :: Rename the release folder                               ::

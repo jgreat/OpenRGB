@@ -8,6 +8,7 @@
 \*---------------------------------------------------------*/
 
 #include "cli.h"
+#include "DetectionManager.h"
 #include "ResourceManager.h"
 #include "NetworkServer.h"
 #include "LogManager.h"
@@ -88,9 +89,9 @@ int main(int argc, char* argv[])
     }
 
     /*-----------------------------------------------------*\
-    | Perform ResourceManager cleanup before exiting        |
+    | Clean up detected devices so destructors can run.     |
     \*-----------------------------------------------------*/
-    ResourceManager::get()->Cleanup();
+    DetectionManager::get()->Cleanup();
 
     LOG_TRACE("OpenRGB finishing with exit code %d", exitval);
 

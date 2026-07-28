@@ -53,6 +53,12 @@ int startup(int argc, char* argv[], unsigned int ret_flags)
     int exitval = EXIT_SUCCESS;
 
     /*-----------------------------------------------------*\
+    | Before opening GUI, wait for automatic connection so  |
+    | that settings and profiles can be updated from server |
+    \*-----------------------------------------------------*/
+    ResourceManager::get()->WaitForInitialization();
+
+    /*-----------------------------------------------------*\
     | If the command line parser indicates that the GUI     |
     | should run, or if there were no command line          |
     | arguments, start the GUI.                             |
@@ -62,10 +68,12 @@ int startup(int argc, char* argv[], unsigned int ret_flags)
         LOG_TRACE("[main] initializing GUI");
 
         /*-------------------------------------------------*\
-        | Enable high DPI scaling support                   |
+        | Enable high DPI scaling support (Qt5 only)        |
         \*-------------------------------------------------*/
-        QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps,    true);
-        QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling, true);
+        #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+            QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps,    true);
+            QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling, true);
+        #endif
 
         /*-------------------------------------------------*\
         | Enable high DPI fractional scaling support on     |
