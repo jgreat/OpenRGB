@@ -150,7 +150,10 @@ std::string QMKVialRGBController::GetVersion()
     | Format UID string                                     |
     \*-----------------------------------------------------*/
     char uid_buf[17];
-    snprintf(uid_buf, sizeof(uid_buf), "%016llX", keyboard_uid);
+    unsigned char* uid_bytes = (unsigned char*)&keyboard_uid;
+    snprintf(uid_buf, sizeof(uid_buf), "%02X%02X%02X%02X%02X%02X%02X%02X",
+             uid_bytes[0], uid_bytes[1], uid_bytes[2], uid_bytes[3],
+             uid_bytes[4], uid_bytes[5], uid_bytes[6], uid_bytes[7]);
 
     /*-----------------------------------------------------*\
     | Format multi-line version text                        |
