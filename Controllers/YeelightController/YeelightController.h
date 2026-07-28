@@ -11,9 +11,12 @@
 
 #pragma once
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <string>
 #include <thread>
-#include <vector>
 #include "RGBController.h"
 #include "net_port.h"
 
@@ -42,7 +45,7 @@ public:
     std::string GetManufacturer();
     std::string GetUniqueID();
 
-    void StartUDPSession();
+    bool StartUDPSession();
     void SendKeepAlivePackets();
     void ListenForErrorsFunction();
     void SetPower(bool power = true, int transition_time = 50);
@@ -54,8 +57,13 @@ private:
     std::string         token;
     net_port            port;
     std::chrono::steady_clock::time_point last_command_time;
+    std::mutex          state_mutex;
+    std::condition_variable stop_condition;
     std::atomic<bool>   session_active;
-    std::thread*        ListenForErrors;
-    std::atomic<bool>   ListenForErrorsRun;
+    std::atomic<bool>   stop_requested;
+    std::thread         listen_thread;
+    std::thread         keepalive_thread;
+    bool                port_open;
+    bool                initial_power_pending;
     bool                current_power_state;
 };

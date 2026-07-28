@@ -16,6 +16,11 @@
 using json = nlohmann::json;
 
 YeelightController::YeelightController(std::string ip)
+    : session_active(false)
+    , stop_requested(false)
+    , port_open(false)
+    , initial_power_pending(true)
+    , current_power_state(false)
 {
     /*-----------------------------------------------------------------*\
     | Fill in location string with device's IP address                  |
@@ -25,24 +30,57 @@ YeelightController::YeelightController(std::string ip)
     /*-----------------------------------------------------------------*
     | Open a UDP client sending to the device's IP, port 55444          |
     \*-----------------------------------------------------------------*/
-    port.udp_client(ip.c_str(), "55444");
+    port_open = port.udp_client(ip.c_str(), "55444");
+
+    if(!port_open)
+    {
+        LOG_ERROR("[YeelightController] Failed to open UDP socket for %s.", ip.c_str());
+        return;
+    }
+
     port.set_receive_timeout(1, 0);
 
     /*-----------------------------------------------------------------*
     | Initialize session and power state                                |
     \*-----------------------------------------------------------------*/
     last_command_time = std::chrono::steady_clock::now();
-    session_active = false;
 
-    StartUDPSession();
-    SetPower();
-    ListenForErrorsRun = 1;
-    ListenForErrors = new std::thread(&YeelightController::ListenForErrorsFunction, this);
+    if(StartUDPSession())
+    {
+        SetPower();
 
+        std::lock_guard<std::mutex> lock(state_mutex);
+        initial_power_pending = false;
+    }
+
+    keepalive_thread = std::thread(&YeelightController::SendKeepAlivePackets, this);
+    listen_thread    = std::thread(&YeelightController::ListenForErrorsFunction, this);
 }
 
 YeelightController::~YeelightController()
 {
+    {
+        std::lock_guard<std::mutex> lock(state_mutex);
+        stop_requested = true;
+        session_active = false;
+    }
+
+    stop_condition.notify_all();
+
+    if(listen_thread.joinable())
+    {
+        listen_thread.join();
+    }
+
+    if(keepalive_thread.joinable())
+    {
+        keepalive_thread.join();
+    }
+
+    if(port_open)
+    {
+        port.tcp_close();
+    }
 }
 
 std::string YeelightController::GetLocation()
@@ -70,12 +108,17 @@ std::string YeelightController::GetUniqueID()
     return("");
 }
 
-void YeelightController::StartUDPSession()
+bool YeelightController::StartUDPSession()
 {
-    if (session_active)
+    if(session_active)
     {
         LOG_DEBUG("[YeelightController] Session already active. Skipping reinitialization.");
-        return;
+        return(true);
+    }
+
+    if(stop_requested || !port_open)
+    {
+        return(false);
     }
 
     char recv_buf[1024];
@@ -83,42 +126,68 @@ void YeelightController::StartUDPSession()
 
     json command;
 
-    while (!session_active)
+    command["id"]     = 0;
+    command["method"] = "udp_sess_new";
+    command["params"] = json::array();
+
+    std::string command_str = command.dump() + "\r\n";
+
     {
-        command["id"] = 0;
-        command["method"] = "udp_sess_new";
-        command["params"] = json::array();
+        std::lock_guard<std::mutex> lock(state_mutex);
 
-        std::string command_str = command.dump() + "\r\n";
-        port.udp_write((char*)command_str.c_str(), (int)command_str.length());
-
-        int size = port.udp_listen(recv_buf, 1024);
-        if (size > 0)
+        if(stop_requested)
         {
-            std::string response(recv_buf, size);
-            try
-            {
-                json token_response = json::parse(response);
-                if (token_response.contains("params") && token_response["params"].contains("token"))
-                {
-                    token = token_response["params"]["token"].get<std::string>();
-                    session_active = true;
-
-                    LOG_DEBUG("[YeelightController] Session successfully initialized.");
-                    std::thread(&YeelightController::SendKeepAlivePackets, this).detach();
-                    // std::thread(&YeelightController::ListenForErrors, this).detach();
-                    return;
-                }
-            }
-            catch (const std::exception& e)
-            {
-                LOG_ERROR("[YeelightController] Error during session initialization: %s", e.what());
-            }
+            return(false);
         }
 
-        LOG_ERROR("[YeelightController] Failed to initialize session. Retrying...");
-        std::this_thread::sleep_for(std::chrono::seconds(5));
+        if(port.udp_write((char*)command_str.c_str(), (int)command_str.length()) <= 0)
+        {
+            LOG_ERROR("[YeelightController] Failed to send session initialization command.");
+            return(false);
+        }
+
+        last_command_time = std::chrono::steady_clock::now();
     }
+
+    int size = port.udp_listen(recv_buf, 1024);
+
+    if(size > 0)
+    {
+        std::string response(recv_buf, size);
+
+        try
+        {
+            json token_response = json::parse(response);
+
+            if(token_response.contains("params") && token_response["params"].contains("token"))
+            {
+                std::lock_guard<std::mutex> lock(state_mutex);
+
+                if(stop_requested)
+                {
+                    return(false);
+                }
+
+                token             = token_response["params"]["token"].get<std::string>();
+                last_command_time = std::chrono::steady_clock::now();
+                session_active    = true;
+
+                LOG_DEBUG("[YeelightController] Session successfully initialized.");
+                return(true);
+            }
+        }
+        catch(const std::exception& e)
+        {
+            LOG_ERROR("[YeelightController] Error during session initialization: %s", e.what());
+        }
+    }
+
+    if(!stop_requested)
+    {
+        LOG_ERROR("[YeelightController] Failed to initialize session. Retrying...");
+    }
+
+    return(false);
 }
 
 void YeelightController::SendKeepAlivePackets()
@@ -130,13 +199,30 @@ void YeelightController::SendKeepAlivePackets()
 
     LOG_DEBUG("[YeelightController] KeepAlive thread started.");
 
-    while (session_active)
+    std::unique_lock<std::mutex> lock(state_mutex);
+
+    while(!stop_requested)
     {
+        stop_condition.wait_for(lock, std::chrono::seconds(1), [this]()
+        {
+            return(stop_requested.load());
+        });
+
+        if(stop_requested)
+        {
+            break;
+        }
+
+        if(!session_active)
+        {
+            continue;
+        }
+
         /*-----------------------------------------------------------------*\
         | Determine the time since the last command was sent                |
         \*-----------------------------------------------------------------*/
         auto now = std::chrono::steady_clock::now();
-        if (std::chrono::duration_cast<std::chrono::seconds>(now - last_command_time).count() >= keep_alive_interval)
+        if(std::chrono::duration_cast<std::chrono::seconds>(now - last_command_time).count() >= keep_alive_interval)
         {
             /*-----------------------------------------------------------------*\
             | Send keep-alive packet if the interval has elapsed                |
@@ -147,11 +233,16 @@ void YeelightController::SendKeepAlivePackets()
             command["token"] = token;
 
             std::string command_str = command.dump() + "\r\n";
-            port.udp_write((char*)command_str.c_str(), (int)command_str.length());
-            last_command_time = now;
-        }
 
-        std::this_thread::sleep_for(std::chrono::seconds(5));
+            if(port.udp_write((char*)command_str.c_str(), (int)command_str.length()) > 0)
+            {
+                last_command_time = now;
+            }
+            else
+            {
+                LOG_ERROR("[YeelightController] Failed to send keep-alive packet.");
+            }
+        }
     }
 
     LOG_DEBUG("[YeelightController] KeepAlive packet sender exiting.");
@@ -163,41 +254,63 @@ void YeelightController::ListenForErrorsFunction()
 
     LOG_DEBUG("[YeelightController] Error listener started.");
 
-    port.set_receive_timeout(10, 0);
-
-    while (ListenForErrorsRun.load())
+    while(!stop_requested)
     {
+        if(!session_active)
+        {
+            if(StartUDPSession())
+            {
+                bool power_on_initial_session;
+
+                {
+                    std::lock_guard<std::mutex> lock(state_mutex);
+                    power_on_initial_session = initial_power_pending;
+                    initial_power_pending    = false;
+                }
+
+                if(power_on_initial_session)
+                {
+                    SetPower();
+                }
+            }
+            else
+            {
+                std::unique_lock<std::mutex> lock(state_mutex);
+                stop_condition.wait_for(lock, std::chrono::seconds(5), [this]()
+                {
+                    return(stop_requested.load());
+                });
+            }
+
+            continue;
+        }
+
         /*-----------------------------------------------------------------*\
         | Receive packets with error                                        |
         \*-----------------------------------------------------------------*/
         int size = port.udp_listen(recv_buf, 1024);
 
-        if (size > 0)
+        if(size > 0)
         {
             std::string response(recv_buf, size);
+
             try
             {
                 /*-----------------------------------------------------------------*\
-                | Responses are not null-terminated, so add termination             |
+                | Convert response to JSON                                          |
                 \*-----------------------------------------------------------------*/
-                recv_buf[size] = '\0';
-
-                /*-----------------------------------------------------------------*\
-                | Convert null-terminated response to JSON                          |
-                \*-----------------------------------------------------------------*/
-                json response = json::parse(recv_buf);
+                json response_json = json::parse(response);
 
                 /*-----------------------------------------------------------------*\
                 | Check for error in the response                                   |
                 \*-----------------------------------------------------------------*/
-                if (response.contains("error"))
+                if(response_json.contains("error"))
                 {
                     LOG_ERROR("[YeelightController] Invalid session detected. Restarting...");
                     session_active = false;
-                    StartUDPSession();
                 }
             }
-            catch (const std::exception& e)
+            catch(const std::exception& e)
             {
                 LOG_ERROR("[YeelightController] Failed to parse response: %s", e.what());
             }
@@ -209,10 +322,20 @@ void YeelightController::ListenForErrorsFunction()
 
 void YeelightController::SetPower(bool power, int transition_time)
 {
-    if (!session_active) {
+    if(!session_active)
+    {
         return;
     }
-    if (current_power_state == power) {
+
+    std::lock_guard<std::mutex> lock(state_mutex);
+
+    if(!session_active || stop_requested)
+    {
+        return;
+    }
+
+    if(current_power_state == power)
+    {
         LOG_DEBUG("[YeelightController] Skipping SetPower: already in the desired state.");
         return;
     }
@@ -229,31 +352,32 @@ void YeelightController::SetPower(bool power, int transition_time)
     command["params"][0]        = power ? "on" : "off";
     command["params"][1]        = "sudden";
     command["params"][2]        = transition_time;
-    command["params"][3]        = 2;;
-    command["token"] = token;
+    command["params"][3]        = 2;
+    command["token"]            = token;
 
     /*-----------------------------------------------------------------*\
     | Convert the JSON object to a string and write it                  |
     \*-----------------------------------------------------------------*/
     std::string command_str     = command.dump().append("\r\n");
 
-    try
+    if(port.udp_write((char*)command_str.c_str(), (int)command_str.length()) > 0)
     {
-        port.udp_write((char*)command_str.c_str(), (int)command_str.length());
         last_command_time = std::chrono::steady_clock::now();
         current_power_state = power;
     }
-    catch (const std::exception& e)
+    else
     {
-        LOG_ERROR("[YeelightController] An error occurred while setting power: %s", e.what());
+        LOG_ERROR("[YeelightController] Failed to send power command.");
     }
 }
 
 void YeelightController::SetColor(unsigned char red, unsigned char green, unsigned char blue)
 {
-    if (!session_active) {
+    if(!session_active)
+    {
         return;
     }
+
     json command;
 
     /*-----------------------------------------------------------------*\
@@ -276,7 +400,7 @@ void YeelightController::SetColor(unsigned char red, unsigned char green, unsign
 
     bright = (100.0f * (bright / 255.0f));
 
-    if (bright == 0)
+    if(bright == 0)
     {
         SetPower(false); // Turn off the light with transition time
         return;
@@ -288,21 +412,21 @@ void YeelightController::SetColor(unsigned char red, unsigned char green, unsign
     unsigned int rgb = (red << 16) | (green << 8) | (blue << 0);
 
     /*-----------------------------------------------------------------*\
-    | Because of Yeelight's weird quirks with true RGB, we have to use  |
-    | the Color Flow option but configure only one frame.  Because the  |
-    | set_cf option provides both RGB and brightness in one command, it |
-    | allows better RGB control than the set_rgb function.              |
-    \*-----------------------------------------------------------------*/
-    std::string cf = "50,1," + std::to_string(rgb) +"," + std::to_string((int)bright);
-
-    /*-----------------------------------------------------------------*\
-    | Fill in the set_rgb command with the color.                       |
+    | Fill in the set_scene command with the color.                     |
     \*-----------------------------------------------------------------*/
     command["id"]               = 1;
-    command["method"] = "set_scene";
+    command["method"]           = "set_scene";
     command["params"][0] = "color";
     command["params"][1] = rgb;
     command["params"][2] = bright;
+
+    std::lock_guard<std::mutex> lock(state_mutex);
+
+    if(!session_active || stop_requested)
+    {
+        return;
+    }
+
     command["token"] = token;
 
     /*-----------------------------------------------------------------*\
@@ -310,44 +434,54 @@ void YeelightController::SetColor(unsigned char red, unsigned char green, unsign
     \*-----------------------------------------------------------------*/
     std::string command_str     = command.dump().append("\r\n");
 
-    try
+    if(port.udp_write((char*)command_str.c_str(), (int)command_str.length()) > 0)
     {
-        port.udp_write((char*)command_str.c_str(), (int)command_str.length());
-        last_command_time = std::chrono::steady_clock::now();
+        last_command_time   = std::chrono::steady_clock::now();
+        current_power_state = true;
     }
-    catch (const std::exception& e)
+    else
     {
-        LOG_ERROR("[YeelightController] An error occurred while setting color: %s", e.what());
+        LOG_ERROR("[YeelightController] Failed to send color command.");
     }
 }
 
 void YeelightController::SetColorTemperature(int temperature, int brightness)
 {
-    if (!session_active) {
+    if(!session_active)
+    {
         return;
     }
+
     json command;
 
     /*-----------------------------------------------------------------*
     | Construct color temperature control command                      |
     \*-----------------------------------------------------------------*/
-    command["id"] = 1;
-    command["method"] = "set_scene";
+    command["id"]        = 1;
+    command["method"]    = "set_scene";
     command["params"][0] = "ct";
     command["params"][1] = temperature;
     command["params"][2] = brightness;
+
+    std::lock_guard<std::mutex> lock(state_mutex);
+
+    if(!session_active || stop_requested)
+    {
+        return;
+    }
+
     command["token"] = token;
 
     std::string command_str = command.dump().append("\r\n");
 
-    try
+    if(port.udp_write((char*)command_str.c_str(), (int)command_str.length()) > 0)
     {
-        port.udp_write((char*)command_str.c_str(), (int)command_str.length());
-        last_command_time = std::chrono::steady_clock::now();
+        last_command_time   = std::chrono::steady_clock::now();
+        current_power_state = true;
         LOG_DEBUG("[YeelightController] Color temperature set to %dK.", temperature);
     }
-    catch (const std::exception& e)
+    else
     {
-        LOG_ERROR("[YeelightController] An error occurred while setting color temperature: %s", e.what());
+        LOG_ERROR("[YeelightController] Failed to send color temperature command.");
     }
 }
