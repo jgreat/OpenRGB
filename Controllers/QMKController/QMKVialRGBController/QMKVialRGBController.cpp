@@ -349,7 +349,7 @@ void QMKVialRGBController::CmdGetVialRGBInfo
 {
     unsigned char data[sizeof(unsigned short) + sizeof(unsigned char)];
 
-    SendCommand(CMD_VIAL_COMMAND, VIAL_GET_KEYBOARD_ID, NULL, 0, data, sizeof(data));
+    SendCheckCommand(CMD_LIGHTING_GET_VALUE, VIALRGB_GET_INFO, NULL, 0, data, sizeof(data));
 
     memcpy(vialrgb_protocol_version, &data[0], sizeof(unsigned short));
     memcpy(maximum_brightness, &data[sizeof(unsigned short)], sizeof(unsigned char));
