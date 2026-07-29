@@ -17,13 +17,14 @@
     @save :white_check_mark:
     @direct :white_check_mark:
     @effects :white_check_mark:
-    @detectors DetectGigabyteRGBFusion2GPUControllers
+    @detectors DetectGigabyteRGBFusion2GPUControllers,DetectGigabyteRGBFusion2GPU4090Controllers
     @comment
 \*-------------------------------------------------------------------*/
 
-RGBController_RGBFusion2GPU::RGBController_RGBFusion2GPU(RGBFusion2GPUController* controller_ptr)
+RGBController_RGBFusion2GPU::RGBController_RGBFusion2GPU(RGBFusion2GPUController* controller_ptr, uint8_t controller_zone_count)
 {
     controller                      = controller_ptr;
+    zone_count                      = controller_zone_count;
 
     name                            = controller->GetDeviceName();
     vendor                          = "Gigabyte";
@@ -168,7 +169,7 @@ void RGBController_RGBFusion2GPU::SetupZones()
     | LED's in the zone and does not allow per LED control.     |
     \*---------------------------------------------------------*/
 
-    for(uint8_t zone_idx = 0; zone_idx < RGB_FUSION_2_GPU_NUMBER_OF_ZONES; zone_idx++)
+    for(uint8_t zone_idx = 0; zone_idx < zone_count; zone_idx++)
     {
         zone new_zone;
         led  new_led;
@@ -200,7 +201,7 @@ void RGBController_RGBFusion2GPU::DeviceUpdateLEDs()
     zone_config.direction       = modes[active_mode].direction;
     zone_config.numberOfColors  = (uint8_t)modes[active_mode].colors.size();
 
-    for(uint8_t zone_idx = 0; zone_idx < RGB_FUSION_2_GPU_NUMBER_OF_ZONES; zone_idx++)
+    for(uint8_t zone_idx = 0; zone_idx < zone_count; zone_idx++)
     {
         zone_config.colors[0] = colors[zone_idx];
 
