@@ -2631,15 +2631,13 @@ int DetectionManager::UnplugCallbackFunction(hid_hotplug_callback_handle /*callb
         | Devices reached through this node are checked     |
         | for another transport first                       |
         \*-------------------------------------------------*/
-        if(dm->HandleLinkedTransportRemoved(path))
-        {
-            return 0;
-        }
+        dm->HandleLinkedTransportRemoved(path);
 
         /*-------------------------------------------------*\
         | Resolve controllers on this node now; no pointer  |
-        | was stored, so a rescan cannot invalidate one.    |
-        | Linked devices handled their transports above.    |
+        | was stored, so a rescan cannot invalidate one. A  |
+        | linked device that survived on another transport  |
+        | is still listed here, so skip the ones it owns.   |
         \*-------------------------------------------------*/
         std::vector<RGBController*> on_path;
 
