@@ -361,6 +361,13 @@ private:
     };
 
     std::vector<LinkedDeviceRecord>             linked_devices;
+
+    /*-----------------------------------------------------*\
+    | Labels of linked devices seen this run, written to    |
+    | the detector list once the pass is done. Guarded by   |
+    | LinkedDeviceMutex.                                    |
+    \*-----------------------------------------------------*/
+    std::set<std::string>                       linked_device_labels;
     std::mutex                                  LinkedDeviceMutex;
 
     bool RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hid_device_info* info);
@@ -379,6 +386,13 @@ private:
     | and are always enabled.                               |
     \*-----------------------------------------------------*/
     bool LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, const std::string& device_id);
+
+    /*-----------------------------------------------------*\
+    | Add the labels collected above to the detector list,  |
+    | in one read/modify/write at the end of the pass.      |
+    \*-----------------------------------------------------*/
+    void FlushLinkedDeviceLabels();
+
     bool HandleLinkedTransportRemoved(const std::string& path);
     bool ControllerIsLinkedDevice(RGBController* rgb_controller);
     bool RealizeRecord(const LinkedDeviceRecord& record);
