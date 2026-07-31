@@ -292,14 +292,63 @@ bool DetectionManager::LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, con
 
     /*-----------------------------------------------------*\
     | First time seeing this device: list it, enabled, the  |
-    | same as a detector we have not seen before.           |
+    | same as a detector we have not seen before. Held      |
+    | until the pass is done so one write covers them all.  |
     \*-----------------------------------------------------*/
-    detector_settings["detectors"][label] = true;
+    LinkedDeviceMutex.lock();
 
-    ResourceManager::get()->GetSettingsManager()->SetSettings("Detectors", detector_settings);
-    ResourceManager::get()->GetSettingsManager()->SaveSettings();
+    linked_device_labels.insert(label);
+
+    LinkedDeviceMutex.unlock();
 
     return(true);
+}
+
+/*---------------------------------------------------------*\
+| Write the labels collected during the pass to the         |
+| detector list. Runs on the detection thread once every    |
+| detector has had its turn, matching how the rest of the   |
+| detector list is saved. A label a watcher found after     |
+| the pass lands on the next one; an unlisted device is     |
+| enabled either way.                                       |
+\*---------------------------------------------------------*/
+void DetectionManager::FlushLinkedDeviceLabels()
+{
+    std::vector<std::string> labels;
+
+    LinkedDeviceMutex.lock();
+
+    labels.assign(linked_device_labels.begin(), linked_device_labels.end());
+
+    LinkedDeviceMutex.unlock();
+
+    if(labels.empty())
+    {
+        return;
+    }
+
+    json detector_settings = ResourceManager::get()->GetSettingsManager()->GetSettings("Detectors");
+    bool save_settings     = false;
+
+    for(std::size_t label_idx = 0; label_idx < labels.size(); label_idx++)
+    {
+        const std::string& label = labels[label_idx];
+
+        if(!(detector_settings.contains("detectors") && detector_settings["detectors"].contains(label)))
+        {
+            detector_settings["detectors"][label] = true;
+            save_settings                         = true;
+        }
+    }
+
+    if(save_settings)
+    {
+        LOG_INFO("[%s] Saving detector settings", DETECTIONMANAGER);
+
+        ResourceManager::get()->GetSettingsManager()->SetSettings("Detectors", detector_settings);
+
+        ResourceManager::get()->GetSettingsManager()->SaveSettings();
+    }
 }
 
 bool DetectionManager::RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hid_device_info* info)
@@ -1437,6 +1486,11 @@ void DetectionManager::BackgroundDetectDevices()
     | Detect other devices                                  |
     \*-----------------------------------------------------*/
     BackgroundDetectOtherDevices(detector_settings);
+
+    /*-----------------------------------------------------*\
+    | List the linked devices this pass turned up           |
+    \*-----------------------------------------------------*/
+    FlushLinkedDeviceLabels();
 
     /*-----------------------------------------------------*\
     | Signal that detection progress reached 100%           |
