@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -87,13 +88,13 @@ public:
     HIDDeviceAttachFunction             Attach;
     HIDDeviceDetachFunction             Detach;
 
-    /*------------------------------------------------------*\
-    | What to call this device in the detector list, so one  |
-    | device can be disabled rather than the whole detector. |
-    | Optional; return "" when there is no trustworthy name —|
-    | settings entries outlive the device, so a placeholder  |
-    | must never become one.                                 |
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | What to call this device in the detector list, so     |
+    | one device can be disabled rather than the whole      |
+    | detector. Optional; return "" when there is no        |
+    | trustworthy name. Settings entries outlive the        |
+    | device, so a placeholder must never become one.       |
+    \*-----------------------------------------------------*/
     HIDDeviceLabelFunction              Label;
 };
 
@@ -219,19 +220,19 @@ public:
     void                                RegisterI2CDRAMDeviceDetector(std::string name, I2CDRAMDeviceDetectorFunction detector, uint16_t jedec_id, uint8_t dram_type);
     void                                RegisterI2CPCIDeviceDetector(std::string name, I2CPCIDeviceDetectorFunction detector, uint16_t ven_id, uint16_t dev_id, uint16_t subven_id, uint16_t subdev_id, uint8_t i2c_addr);
 
-    /*------------------------------------------------------*\
-    | Linked Device Detector Registration                    |
-    |                                                        |
-    | Same matching arguments and settings/udev handling as  |
-    | RegisterHIDDeviceDetector; a matching node is asked    |
-    | which devices it reaches (see HIDLinkedDeviceCallbacks)|
-    | instead of building one controller per node.           |
-    \*------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Linked Device Detector Registration                   |
+    |                                                       |
+    | Same matching arguments and settings/udev handling as |
+    | RegisterHIDDeviceDetector; a matching node is asked   |
+    | for devices it reaches (see HIDLinkedDeviceCallbacks) |
+    | instead of building one controller per node.          |
+    \*-----------------------------------------------------*/
     void                                RegisterHIDLinkedDeviceDetector(std::string name, HIDLinkedDeviceCallbacks callbacks, int vid, int pid, int interface = HID_INTERFACE_ANY, int usage_page = HID_USAGE_PAGE_ANY, int usage = HID_USAGE_ANY);
 
     /*-----------------------------------------------------*\
     | Drop a device from the books. Call from Create for a  |
-    | device that answered but has nothing we can drive —   |
+    | device that answered but has nothing we can drive;    |
     | otherwise it is retried forever.                      |
     \*-----------------------------------------------------*/
     void                                ForgetLinkedDevice(const std::string& device_id);
@@ -343,17 +344,17 @@ private:
         std::set<std::string>                   transports;
         std::shared_ptr<HIDLinkedDeviceCallbacks> callbacks;
 
-        /*------------------------------------------------------*\
-        | Claimed under LinkedDeviceMutex while a Create is in    |
-        | flight, so a detection pass and RealizeLinkedDevice     |
-        | cannot build the same device twice.                     |
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Claimed under LinkedDeviceMutex while a Create is |
+        | in flight, so detection and RealizeLinkedDevice   |
+        | cannot build the same device twice.               |
+        \*-------------------------------------------------*/
         bool                                    realizing = false;
 
-        /*------------------------------------------------------*\
-        | Node paths to retry Create against. hid_device_info    |
-        | cannot be held, so nodes are looked up again each time.|
-        \*------------------------------------------------------*/
+        /*-------------------------------------------------*\
+        | Node paths to retry Create with. hid_device_info  |
+        | cannot be held, so nodes are looked up each time. |
+        \*-------------------------------------------------*/
         std::string                             seen_path;
         uint16_t                                seen_vid;
         uint16_t                                seen_pid;
@@ -370,18 +371,18 @@ private:
     \*-----------------------------------------------------*/
     bool ProbeLinkedNode(const std::string& node_path);
 
-    /*---------------------------------------------------------*\
-    | Is this device enabled in the detector list? Each named   |
-    | device gets its own entry (added enabled on first sight)  |
-    | so one broken device can be disabled without losing the   |
-    | rest. Unnamed devices get no entry and are always enabled.|
-    \*---------------------------------------------------------*/
+    /*-----------------------------------------------------*\
+    | Is this device enabled in the detector list? Each     |
+    | named device gets its own entry (added enabled on     |
+    | first sight) so one broken device can be disabled     |
+    | without losing the rest. Unnamed devices get no entry |
+    | and are always enabled.                               |
+    \*-----------------------------------------------------*/
     bool LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, const std::string& device_id);
     bool HandleLinkedTransportRemoved(const std::string& path);
     bool ControllerIsLinkedDevice(RGBController* rgb_controller);
     bool RealizeRecord(const LinkedDeviceRecord& record);
     void ClearLinkedDevices();
-
 
 #ifdef __linux__
 #ifdef __GLIBC__
