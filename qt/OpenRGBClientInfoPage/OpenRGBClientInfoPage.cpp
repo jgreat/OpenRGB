@@ -198,18 +198,28 @@ void OpenRGBClientInfoPage::UpdateInfo()
         }
 
         /*-----------------------------------------------------*\
-        | Create the disconnect button                          |
+        | Create the disconnect button.  The local client keeps |
+        | its connection: this instance's profiles and settings |
+        | come from the local server.                           |
         \*-----------------------------------------------------*/
         QPushButton* button_disconnect          = new QPushButton(tr("Disconnect"));
         ui->ClientTree->setItemWidget(new_top_item, 4, button_disconnect);
 
-        connect(button_disconnect, SIGNAL(clicked()), signalMapperDisconnect, SLOT(map()));
+        if(ResourceManager::get()->GetClients()[client_idx] == ResourceManager::get()->GetLocalClient())
+        {
+            button_disconnect->setEnabled(false);
+            button_disconnect->setToolTip(tr("This instance gets its profiles and settings from the local server, so it stays connected to it"));
+        }
+        else
+        {
+            connect(button_disconnect, SIGNAL(clicked()), signalMapperDisconnect, SLOT(map()));
 
-        NetworkClientPointer * arg_disconnect   = new NetworkClientPointer();
-        arg_disconnect->net_client              = ResourceManager::get()->GetClients()[client_idx];
-        arg_disconnect->widget                  = button_disconnect;
+            NetworkClientPointer * arg_disconnect   = new NetworkClientPointer();
+            arg_disconnect->net_client              = ResourceManager::get()->GetClients()[client_idx];
+            arg_disconnect->widget                  = button_disconnect;
 
-        signalMapperDisconnect->setMapping(button_disconnect, arg_disconnect);
+            signalMapperDisconnect->setMapping(button_disconnect, arg_disconnect);
+        }
 
         /*-----------------------------------------------------*\
         | Add child items for each device in the client         |
