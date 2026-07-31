@@ -224,7 +224,7 @@ void DetectionManager::Cleanup()
 }
 
 /*---------------------------------------------------------*\
-| Linked Devices — see HIDLinkedDeviceCallbacks in the      |
+| Linked Devices. See HIDLinkedDeviceCallbacks in the       |
 | header for the model.                                     |
 \*---------------------------------------------------------*/
 void DetectionManager::RegisterHIDLinkedDeviceDetector(std::string name, HIDLinkedDeviceCallbacks callbacks, int vid, int pid, int interface, int usage_page, int usage)
@@ -291,8 +291,8 @@ bool DetectionManager::LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, con
     }
 
     /*-----------------------------------------------------*\
-    | First time we have seen this device: list it, enabled,|
-    | the same as a detector we have not seen before.       |
+    | First time seeing this device: list it, enabled, the  |
+    | same as a detector we have not seen before.           |
     \*-----------------------------------------------------*/
     detector_settings["detectors"][label] = true;
 
@@ -366,20 +366,21 @@ bool DetectionManager::RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hi
             | track. Bind the node so its removal routes    |
             | to the owning device.                         |
             \*---------------------------------------------*/
-            detector.linked->Attach(owner, info, device_id);
-
-            LinkedDeviceMutex.lock();
-
-            for(LinkedDeviceRecord& record : linked_devices)
+            if(detector.linked->Attach(owner, info, device_id))
             {
-                if(record.device_id == device_id)
-                {
-                    record.transports.insert(node_path);
-                    break;
-                }
-            }
+                LinkedDeviceMutex.lock();
 
-            LinkedDeviceMutex.unlock();
+                for(LinkedDeviceRecord& record : linked_devices)
+                {
+                    if(record.device_id == device_id)
+                    {
+                        record.transports.insert(node_path);
+                        break;
+                    }
+                }
+
+                LinkedDeviceMutex.unlock();
+            }
 
             continue;
         }
@@ -424,8 +425,8 @@ bool DetectionManager::RunHIDLinkedDetector(HIDDeviceDetectorBlock& detector, hi
             /*---------------------------------------------*\
             | Device is known but cannot be reached yet     |
             | (asleep, off, or on another host). It stays   |
-            | booked; the detector calls RealizeLinkedDevice|
-            | when the device connects.                     |
+            | booked; the detector calls                    |
+            | RealizeLinkedDevice when the device connects. |
             \*---------------------------------------------*/
             LOG_INFO("[%s] Device %s is known at %s but cannot be reached yet", DETECTIONMANAGER, device_id.c_str(), node_path.c_str());
 
@@ -541,7 +542,7 @@ bool DetectionManager::HandleLinkedTransportRemoved(const std::string& path)
         /*-------------------------------------------------*\
         | Last transport for this device is gone.           |
         \*-------------------------------------------------*/
-        RGBController* doomed = nullptr;
+        RGBController* removed_controller = nullptr;
 
         LinkedDeviceMutex.lock();
 
@@ -560,23 +561,23 @@ bool DetectionManager::HandleLinkedTransportRemoved(const std::string& path)
                 | Still bound to another node, so keep the  |
                 | record; RealizeLinkedDevice rebuilds it.  |
                 \*-----------------------------------------*/
-                doomed = linked_devices[idx].controller;
+                removed_controller = linked_devices[idx].controller;
                 linked_devices[idx].controller = nullptr;
                 break;
             }
 
-            doomed = linked_devices[idx].controller;
+            removed_controller = linked_devices[idx].controller;
             linked_devices.erase(linked_devices.begin() + idx);
             break;
         }
 
         LinkedDeviceMutex.unlock();
 
-        if(doomed != nullptr)
+        if(removed_controller != nullptr)
         {
-            UnregisterRGBController(doomed);
+            UnregisterRGBController(removed_controller);
 
-            delete doomed;
+            delete removed_controller;
         }
     }
 
@@ -670,7 +671,7 @@ bool DetectionManager::RealizeRecord(const LinkedDeviceRecord& record)
 /*---------------------------------------------------------*\
 | A detector reports one of its booked devices has          |
 | connected. Copy the record out under the lock, then build |
-| it outside the lock — Create talks to hardware and        |
+| it outside the lock; Create talks to hardware and         |
 | re-enters DetectionManager.                               |
 \*---------------------------------------------------------*/
 /*---------------------------------------------------------*\
@@ -2260,15 +2261,15 @@ void DetectionManager::ProcessCleanup()
 #endif
 
     /*-----------------------------------------------------*\
-    | Make a copy of the list so that the controllers can   |
-    | be deleted after the list is cleared                  |
-    \*-----------------------------------------------------*/
-    /*-----------------------------------------------------*\
     | These deletes bypass UnregisterRGBController, so      |
     | drop the device records pointing at them first.       |
     \*-----------------------------------------------------*/
     ClearLinkedDevices();
 
+    /*-----------------------------------------------------*\
+    | Make a copy of the list so that the controllers can   |
+    | be deleted after the list is cleared                  |
+    \*-----------------------------------------------------*/
     std::vector<RGBController *> rgb_controllers_copy;
 
     /*-----------------------------------------------------*\
@@ -2653,6 +2654,7 @@ int DetectionManager::UnplugCallbackFunction(hid_hotplug_callback_handle /*callb
             delete controller;
         }
     }
+
     return 0;
 }
 
