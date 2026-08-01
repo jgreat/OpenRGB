@@ -1106,6 +1106,27 @@ bool ResourceManager::AttemptLocalConnection()
     return success;
 }
 
+/*---------------------------------------------------------*\
+| Loopback by name, IPv6 loopback, or any IPv4 address in   |
+| the 127.0.0.0/8 block.                                    |
+\*---------------------------------------------------------*/
+static bool is_loopback_host(const std::string& host)
+{
+    if((host == "localhost") || (host == "::1"))
+    {
+        return(true);
+    }
+
+    struct in_addr addr;
+
+    if(inet_pton(AF_INET, host.c_str(), &addr) == 1)
+    {
+        return((ntohl(addr.s_addr) >> 24) == 127);
+    }
+
+    return(false);
+}
+
 void ResourceManager::Initialize(bool tryConnect, bool detectDevices, bool startServer, bool applyPostOptions)
 {
     /*-----------------------------------------------------*\
@@ -1152,13 +1173,25 @@ void ResourceManager::Initialize(bool tryConnect, bool detectDevices, bool start
     {
         for(unsigned int client_idx = 0; client_idx < client_settings["clients"].size(); client_idx++)
         {
+            std::string     client_ip   = client_settings["clients"][client_idx]["ip"];
+            unsigned short  client_port = client_settings["clients"][client_idx]["port"];
+
+            /*---------------------------------------------*\
+            | Skip a saved copy of the local server: the    |
+            | automatic local connection already covers it, |
+            | and a server would connect to itself.         |
+            \*---------------------------------------------*/
+            bool saved_local_server = is_loopback_host(client_ip) && (client_port == OPENRGB_SDK_PORT);
+
+            if(saved_local_server && (auto_connection_active || start_server))
+            {
+                continue;
+            }
+
             NetworkClient * client = new NetworkClient();
 
             std::string titleString = "OpenRGB ";
             titleString.append(VERSION_STRING);
-
-            std::string     client_ip   = client_settings["clients"][client_idx]["ip"];
-            unsigned short  client_port = client_settings["clients"][client_idx]["port"];
 
             client->SetIP(client_ip.c_str());
             client->SetName(titleString.c_str());
