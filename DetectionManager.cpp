@@ -1881,11 +1881,22 @@ void DetectionManager::BackgroundDetectHIDDevicesSafe(json& detector_settings)
                 {
                     SignalUpdate(DETECTIONMANAGER_UPDATE_REASON_DETECTION_PROGRESS_CHANGED);
 
-                    DetectedControllers detected_controllers = detector.function(current_hid_device, hid_specific_detectors[hid_detector_idx].name);
-
-                    for(std::size_t detected_controller_idx = 0; detected_controller_idx < detected_controllers.size(); detected_controller_idx++)
+                    /*-------------------------------------*\
+                    | A linked detector has no function and |
+                    | registers its own devices.            |
+                    \*-------------------------------------*/
+                    if(detector.linked)
                     {
-                        RegisterRGBController(detected_controllers[detected_controller_idx]);
+                        RunHIDLinkedDetector(detector, current_hid_device);
+                    }
+                    else
+                    {
+                        DetectedControllers detected_controllers = detector.function(current_hid_device, hid_specific_detectors[hid_detector_idx].name);
+
+                        for(std::size_t detected_controller_idx = 0; detected_controller_idx < detected_controllers.size(); detected_controller_idx++)
+                        {
+                            RegisterRGBController(detected_controllers[detected_controller_idx]);
+                        }
                     }
                 }
 
