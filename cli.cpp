@@ -11,6 +11,7 @@
 #include <cstring>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <iostream>
 #include "AutoStart.h"
 #include "filesystem.h"
@@ -1272,6 +1273,8 @@ unsigned int cli_pre_detection(int argc, char* argv[])
     bool            server_start = false;
     bool            print_help   = false;
 
+    std::vector<std::pair<std::string, unsigned short>> client_endpoints;
+
     preserve_argc = argc;
     preserve_argv = argv;
 
@@ -1353,8 +1356,6 @@ unsigned int cli_pre_detection(int argc, char* argv[])
         \*---------------------------------------------------------*/
         else if(option == "--client")
         {
-            NetworkClient * client = new NetworkClient();
-
             std::size_t pos = argument.find(":");
             std::string ip = argument.substr(0, pos);
             unsigned short port_val;
@@ -1369,25 +1370,11 @@ unsigned int cli_pre_detection(int argc, char* argv[])
                 port_val = std::stoi(port);
             }
 
-            std::string titleString = "OpenRGB ";
-            titleString.append(VERSION_STRING);
-
-            client->SetIP(ip.c_str());
-            client->SetName(titleString.c_str());
-            client->SetPort(port_val);
-
-            client->StartClient();
-
-            for(int timeout = 0; timeout < 100; timeout++)
-            {
-                if(client->GetConnected())
-                {
-                    break;
-                }
-                std::this_thread::sleep_for(10ms);
-            }
-
-            ResourceManager::get()->RegisterNetworkClient(client);
+            /*---------------------------------------------*\
+            | Connected after the loop: the server options  |
+            | are known there whatever order they came in.  |
+            \*---------------------------------------------*/
+            client_endpoints.push_back(std::make_pair(ip, port_val));
 
             cfg_args++;
             arg_index++;
@@ -1686,6 +1673,45 @@ unsigned int cli_pre_detection(int argc, char* argv[])
     {
         OptionHelp();
         exit(0);
+    }
+
+    /*---------------------------------------------------------*\
+    | Start the requested client connections.  A connection to  |
+    | the server this instance is about to start would be a     |
+    | connection to itself, so drop it                          |
+    \*---------------------------------------------------------*/
+    for(std::size_t client_idx = 0; client_idx < client_endpoints.size(); client_idx++)
+    {
+        const std::string&  client_ip   = client_endpoints[client_idx].first;
+        unsigned short      client_port = client_endpoints[client_idx].second;
+
+        if(server_start && ResourceManager::get()->IsLocalServerEndpoint(client_ip, client_port))
+        {
+            LOG_WARNING("[CLI] Skipping --client %s:%d, it is this instance's own server", client_ip.c_str(), client_port);
+            continue;
+        }
+
+        NetworkClient * client = new NetworkClient();
+
+        std::string titleString = "OpenRGB ";
+        titleString.append(VERSION_STRING);
+
+        client->SetIP(client_ip.c_str());
+        client->SetName(titleString.c_str());
+        client->SetPort(client_port);
+
+        client->StartClient();
+
+        for(int timeout = 0; timeout < 100; timeout++)
+        {
+            if(client->GetConnected())
+            {
+                break;
+            }
+            std::this_thread::sleep_for(10ms);
+        }
+
+        ResourceManager::get()->RegisterNetworkClient(client);
     }
 
     if(server_start)
