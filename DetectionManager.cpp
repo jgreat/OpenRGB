@@ -214,8 +214,8 @@ void DetectionManager::Cleanup()
 
     /*-----------------------------------------------------*\
     | Shutdown hooks first: detectors close resources that  |
-    | persist across detection passes (watcher threads,     |
-    | held handles) before the controllers go away.         |
+    | persist across detection passes (threads, held        |
+    | handles) before the controllers go away.              |
     \*-----------------------------------------------------*/
     ProcessShutdownHooks();
 
@@ -266,7 +266,7 @@ bool DetectionManager::LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, con
     std::string label = detector.linked->Label(device_id);
 
     /*-----------------------------------------------------*\
-    | No name it trusts. A settings entry outlives the      |
+    | No usable label. A settings entry outlives the        |
     | device that made it, so write nothing rather than a   |
     | placeholder nobody could match to hardware later.     |
     \*-----------------------------------------------------*/
@@ -292,8 +292,8 @@ bool DetectionManager::LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, con
 
     /*-----------------------------------------------------*\
     | First time seeing this device: list it, enabled, the  |
-    | same as a detector we have not seen before. Held      |
-    | until the pass is done so one write covers them all.  |
+    | same as a detector not yet seen. Held until the pass  |
+    | is done so one write covers them all.                 |
     \*-----------------------------------------------------*/
     LinkedDeviceMutex.lock();
 
@@ -308,8 +308,8 @@ bool DetectionManager::LinkedDeviceEnabled(HIDDeviceDetectorBlock& detector, con
 | Write the labels collected during the pass to the         |
 | detector list. Runs on the detection thread once every    |
 | detector has had its turn, matching how the rest of the   |
-| detector list is saved. A label a watcher found after     |
-| the pass lands on the next one; an unlisted device is     |
+| detector list is saved. A label found after the pass      |
+| lands on the next one; an unlisted device is              |
 | enabled either way.                                       |
 \*---------------------------------------------------------*/
 void DetectionManager::FlushLinkedDeviceLabels()
@@ -718,12 +718,6 @@ bool DetectionManager::RealizeRecord(const LinkedDeviceRecord& record)
 }
 
 /*---------------------------------------------------------*\
-| A detector reports one of its booked devices has          |
-| connected. Copy the record out under the lock, then build |
-| it outside the lock; Create talks to hardware and         |
-| re-enters DetectionManager.                               |
-\*---------------------------------------------------------*/
-/*---------------------------------------------------------*\
 | Run the linked detectors for one node again.  Enumerate   |
 | answers for the node's devices, so this rebuilds records  |
 | for anything on it that is no longer booked, and skips    |
@@ -767,6 +761,12 @@ bool DetectionManager::ProbeLinkedNode(const std::string& node_path)
     return probed;
 }
 
+/*---------------------------------------------------------*\
+| A detector reports one of its booked devices has          |
+| connected. Copy the record out under the lock, then build |
+| it outside the lock; Create talks to hardware and         |
+| re-enters DetectionManager.                               |
+\*---------------------------------------------------------*/
 void DetectionManager::RealizeLinkedDevice(const std::string& device_id, const std::string& node_path)
 {
     LinkedDeviceRecord record;
@@ -799,11 +799,10 @@ void DetectionManager::RealizeLinkedDevice(const std::string& device_id, const s
     if(!found)
     {
         /*-------------------------------------------------*\
-        | No record at all: the last transport went away    |
-        | and took the booking with it, but the node just   |
-        | reported the device, so probe it and book again.  |
-        | A record that exists and is owned or building is  |
-        | left alone.                                       |
+        | No record: the last transport removed the booking |
+        | and the node just reported the device, so probe   |
+        | it and book again. A record that exists and is    |
+        | owned or building is left alone.                  |
         \*-------------------------------------------------*/
         if(!have_record && !node_path.empty())
         {
@@ -858,7 +857,6 @@ void DetectionManager::ForgetLinkedDevice(const std::string& device_id)
         {
             /*---------------------------------------------*\
             | Device has a controller, so it is in use.     |
-            | Leave it alone.                               |
             \*---------------------------------------------*/
             return;
         }
@@ -1086,8 +1084,8 @@ void DetectionManager::RegisterRGBController(RGBController *rgb_controller, cons
     LOG_INFO("[%s] Registering RGB controller %s", DETECTIONMANAGER, rgb_controller->GetName().c_str());
 
     /*-----------------------------------------------------*\
-    | Late registrants (hotplug, watchers) pass their node  |
-    | path here; detector loops set it directly             |
+    | Late registrants (hotplug, linked devices) pass their |
+    | node path here; detector loops set it directly        |
     \*-----------------------------------------------------*/
     if(!detection_path.empty())
     {
