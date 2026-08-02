@@ -100,6 +100,21 @@ public:
     void                                SetPluginManager(PluginManagerInterface* plugin_manager_ptr);
 
     /*-----------------------------------------------------*\
+    | Fill the default server host and port from the CLI    |
+    | values, the settings, or the built in defaults.  Safe |
+    | to call more than once; the first call wins.          |
+    \*-----------------------------------------------------*/
+    void                                ResolveDefaultServerEndpoint();
+
+    /*-----------------------------------------------------*\
+    | True when this endpoint is the local server this      |
+    | instance provides, so connecting to it would connect  |
+    | to ourselves.  The caller decides whether a server is |
+    | running or about to start.                            |
+    \*-----------------------------------------------------*/
+    bool                                IsLocalServerEndpoint(const std::string& host, unsigned short port);
+
+    /*-----------------------------------------------------*\
     | Network Client Registration                           |
     \*-----------------------------------------------------*/
     void                                RegisterNetworkClient(NetworkClient* new_client);

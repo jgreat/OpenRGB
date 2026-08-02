@@ -1106,6 +1106,72 @@ bool ResourceManager::AttemptLocalConnection()
     return success;
 }
 
+/*---------------------------------------------------------*\
+| Loopback by name, IPv6 loopback, or any IPv4 address in   |
+| the 127.0.0.0/8 block.                                    |
+\*---------------------------------------------------------*/
+static bool is_loopback_host(const std::string& host)
+{
+    if((host == "localhost") || (host == "::1"))
+    {
+        return(true);
+    }
+
+    struct in_addr addr;
+
+    if(inet_pton(AF_INET, host.c_str(), &addr) == 1)
+    {
+        return((ntohl(addr.s_addr) >> 24) == 127);
+    }
+
+    return(false);
+}
+
+/*---------------------------------------------------------*\
+| The CLI sets these before Initialize runs, so only fill   |
+| in what it left alone.                                    |
+\*---------------------------------------------------------*/
+void ResourceManager::ResolveDefaultServerEndpoint()
+{
+    json server_settings = settings_manager->GetSettings("Server");
+
+    if(default_server_host == "")
+    {
+        if(server_settings.contains("default_host"))
+        {
+            default_server_host = server_settings["default_host"];
+        }
+        else
+        {
+            default_server_host = OPENRGB_SDK_HOST;
+        }
+    }
+
+    if(default_server_port == 0)
+    {
+        if(server_settings.contains("default_port"))
+        {
+            default_server_port = server_settings["default_port"];
+        }
+        else
+        {
+            default_server_port = OPENRGB_SDK_PORT;
+        }
+    }
+}
+
+bool ResourceManager::IsLocalServerEndpoint(const std::string& host, unsigned short port)
+{
+    ResolveDefaultServerEndpoint();
+
+    /*-----------------------------------------------------*\
+    | Only loopback is recognised.  A server bound to all   |
+    | interfaces also answers on this host's own addresses, |
+    | and those are not checked.                            |
+    \*-----------------------------------------------------*/
+    return(is_loopback_host(host) && (port == default_server_port));
+}
+
 void ResourceManager::Initialize(bool tryConnect, bool detectDevices, bool startServer, bool applyPostOptions)
 {
     /*-----------------------------------------------------*\
@@ -1144,6 +1210,13 @@ void ResourceManager::Initialize(bool tryConnect, bool detectDevices, bool start
     }
 
     /*-----------------------------------------------------*\
+    | Needed before the saved clients are started, so a     |
+    | saved copy of this instance's own server is           |
+    | recognised on whatever port it runs on                |
+    \*-----------------------------------------------------*/
+    ResolveDefaultServerEndpoint();
+
+    /*-----------------------------------------------------*\
     | Initialize Saved Client Connections                   |
     \*-----------------------------------------------------*/
     json client_settings            = settings_manager->GetSettings("Client");
@@ -1152,13 +1225,23 @@ void ResourceManager::Initialize(bool tryConnect, bool detectDevices, bool start
     {
         for(unsigned int client_idx = 0; client_idx < client_settings["clients"].size(); client_idx++)
         {
+            std::string     client_ip   = client_settings["clients"][client_idx]["ip"];
+            unsigned short  client_port = client_settings["clients"][client_idx]["port"];
+
+            /*---------------------------------------------*\
+            | Skip a saved copy of the local server: the    |
+            | automatic local connection already covers it, |
+            | and a server would connect to itself.         |
+            \*---------------------------------------------*/
+            if(IsLocalServerEndpoint(client_ip, client_port) && (auto_connection_active || start_server))
+            {
+                continue;
+            }
+
             NetworkClient * client = new NetworkClient();
 
             std::string titleString = "OpenRGB ";
             titleString.append(VERSION_STRING);
-
-            std::string     client_ip   = client_settings["clients"][client_idx]["ip"];
-            unsigned short  client_port = client_settings["clients"][client_idx]["port"];
 
             client->SetIP(client_ip.c_str());
             client->SetName(titleString.c_str());
@@ -1176,37 +1259,6 @@ void ResourceManager::Initialize(bool tryConnect, bool detectDevices, bool start
             }
 
             RegisterNetworkClient(client);
-        }
-    }
-
-    /*-----------------------------------------------------*\
-    | If the server host and port have been set on the CLI, |
-    | use those values.  Otherwise, get default server host |
-    | and port from settings if configured.                 |
-    \*-----------------------------------------------------*/
-    json server_settings            = settings_manager->GetSettings("Server");
-
-    if(default_server_host == "")
-    {
-        if(server_settings.contains("default_host"))
-        {
-            default_server_host = server_settings["default_host"];
-        }
-        else
-        {
-            default_server_host = OPENRGB_SDK_HOST;
-        }
-    }
-
-    if(default_server_port == 0)
-    {
-        if(server_settings.contains("default_port"))
-        {
-            default_server_port = server_settings["default_port"];
-        }
-        else
-        {
-            default_server_port = OPENRGB_SDK_PORT;
         }
     }
 

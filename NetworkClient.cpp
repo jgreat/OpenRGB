@@ -2115,11 +2115,15 @@ void NetworkClient::ListenThreadFunction()
 listen_done:
     LOG_INFO("[%s] Client socket has been closed", NETWORKCLIENT);
 
+    /*-----------------------------------------------------*\
+    | client_is_local_client says which server this         |
+    | connection is for, not whether the socket is up, and  |
+    | the server sends it again on every connect.           |
+    \*-----------------------------------------------------*/
     client_flags                        = NET_CLIENT_FLAG_SUPPORTS_RGBCONTROLLER
                                         | NET_CLIENT_FLAG_SUPPORTS_PROFILEMANAGER
                                         | NET_CLIENT_FLAG_SUPPORTS_SETTINGSMANAGER;
     client_flags_sent                   = false;
-    client_is_local_client              = false;
     client_string_sent                  = false;
     controller_data_requested           = false;
     controller_data_received            = false;
