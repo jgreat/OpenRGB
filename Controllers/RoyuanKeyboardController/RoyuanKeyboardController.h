@@ -19,6 +19,7 @@
 
 #define ROYUAN_COMMAND_SET_LED_PARAMS                0x07
 #define ROYUAN_COMMAND_GET_LED_PARAMS                0x87
+#define ROYUAN_COMMAND_SET_DIRECT_COLOR              0x0E
 
 #define ROYUAN_AKKO_EFFECT_OFF                       0x00
 #define ROYUAN_AKKO_EFFECT_STATIC                    0x01
@@ -27,13 +28,29 @@
 #define ROYUAN_AKKO_EFFECT_RIPPLE                    0x05
 #define ROYUAN_AKKO_EFFECT_REACTIVE                  0x08
 
+#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_OFF        0x00
+#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_STATIC     0x01
+#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_BREATHING  0x02
+#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_WAVE       0x04
+#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_RIPPLE     0x05
+#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_REACTIVE   0x08
+#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_DIRECT     0x15
+
 #define ROYUAN_AKKO_SPEED_MIN                        0x00
 #define ROYUAN_AKKO_SPEED_MAX                        0x04
 #define ROYUAN_AKKO_SPEED_DEFAULT                    0x00
 
+#define ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN         0x00
+#define ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX         0x04
+#define ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT     0x00
+
 #define ROYUAN_AKKO_BRIGHTNESS_MIN                   0x00
 #define ROYUAN_AKKO_BRIGHTNESS_MAX                   0x04
 #define ROYUAN_AKKO_BRIGHTNESS_DEFAULT               0x03
+
+#define ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN    0x00
+#define ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX    0x04
+#define ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT 0x03
 
 enum class RoyuanKeyboardProtocol
 {
@@ -56,13 +73,18 @@ struct RoyuanKeyboardProfile
     unsigned char          brightness_max;
     unsigned char          brightness_default;
     unsigned char          option_default;
+    unsigned char          solid_option_default = 0x00;
     unsigned char          dazzle_default;
+    unsigned char          direct_mode_id;
     bool                   reverse_speed;
     bool                   supports_readback;
+    bool                   supports_direct_mode = false;
+    bool                   solid_option_overrides_static = false;
     std::string            fallback_name;
 
     static RoyuanKeyboardProfile EpomakerLegacy();
     static RoyuanKeyboardProfile AkkoBSeries();
+    static RoyuanKeyboardProfile GK68HEPro();
 };
 
 class RoyuanKeyboardController
@@ -81,6 +103,7 @@ public:
     unsigned char           GetMode() const;
     unsigned char           GetSpeed() const;
     unsigned char           GetBrightness() const;
+    unsigned char           GetDirectModeID() const;
     unsigned char           GetRed() const;
     unsigned char           GetGreen() const;
     unsigned char           GetBlue() const;
@@ -109,4 +132,5 @@ private:
     unsigned char           CalculateChecksum(const unsigned char* data, std::size_t length) const;
     bool                    ReadState();
     bool                    SendUpdate();
+    bool                    SendDirectColor();
 };

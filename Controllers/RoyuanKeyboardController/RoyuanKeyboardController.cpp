@@ -28,6 +28,7 @@ RoyuanKeyboardProfile RoyuanKeyboardProfile::EpomakerLegacy()
     profile.brightness_default   = 0x04;
     profile.option_default       = 0x00;
     profile.dazzle_default       = 0x07;
+    profile.direct_mode_id       = 0x00;
     profile.reverse_speed        = false;
     profile.supports_readback    = false;
     profile.fallback_name        = "ROYUAN Keyboard";
@@ -47,9 +48,33 @@ RoyuanKeyboardProfile RoyuanKeyboardProfile::AkkoBSeries()
     profile.brightness_default   = ROYUAN_AKKO_BRIGHTNESS_DEFAULT;
     profile.option_default       = 0x08;
     profile.dazzle_default       = 0x00;
+    profile.direct_mode_id       = 0x00;
     profile.reverse_speed        = true;
     profile.supports_readback    = true;
     profile.fallback_name        = "Akko 3068B Plus";
+
+    return(profile);
+}
+
+RoyuanKeyboardProfile RoyuanKeyboardProfile::GK68HEPro()
+{
+    RoyuanKeyboardProfile profile;
+
+    profile.protocol                       = RoyuanKeyboardProtocol::AkkoBSeries;
+    profile.checksum_type                  = RoyuanChecksumType::OnesComplement;
+    profile.speed_max                      = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
+    profile.speed_default                  = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT;
+    profile.brightness_max                 = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
+    profile.brightness_default             = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
+    profile.option_default                 = 0x08;
+    profile.solid_option_default           = 0x07;
+    profile.dazzle_default                 = 0x00;
+    profile.direct_mode_id                 = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_DIRECT;
+    profile.reverse_speed                  = true;
+    profile.supports_readback              = true;
+    profile.supports_direct_mode           = true;
+    profile.solid_option_overrides_static  = true;
+    profile.fallback_name                  = "Skyloong GK68HE Pro";
 
     return(profile);
 }
@@ -154,6 +179,11 @@ unsigned char RoyuanKeyboardController::GetBrightness() const
     return(current_brightness);
 }
 
+unsigned char RoyuanKeyboardController::GetDirectModeID() const
+{
+    return(profile.direct_mode_id);
+}
+
 unsigned char RoyuanKeyboardController::GetRed() const
 {
     return(current_red);
@@ -249,7 +279,16 @@ bool RoyuanKeyboardController::SendUpdate()
     }
 
     buffer[4] = std::min<unsigned char>(current_brightness, profile.brightness_max);
-    buffer[5] = current_option | current_dazzle;
+
+    if(profile.solid_option_overrides_static && current_mode == ROYUAN_AKKO_EFFECT_STATIC)
+    {
+        buffer[5] = profile.solid_option_default;
+    }
+    else
+    {
+        buffer[5] = current_option | current_dazzle;
+    }
+
     buffer[6] = current_red;
     buffer[7] = current_green;
     buffer[8] = current_blue;
@@ -287,10 +326,15 @@ void RoyuanKeyboardController::SetMode(unsigned char mode, unsigned char speed, 
 
     if(profile.protocol == RoyuanKeyboardProtocol::AkkoBSeries)
     {
-        current_option = profile.option_default;
+        current_option = (profile.supports_direct_mode && mode == profile.direct_mode_id) ? 0x00 : profile.option_default;
     }
 
     SendUpdate();
+
+    if(profile.supports_direct_mode && mode == profile.direct_mode_id)
+    {
+        SendDirectColor();
+    }
 }
 
 void RoyuanKeyboardController::SetColor(unsigned char red, unsigned char green, unsigned char blue)
@@ -299,10 +343,37 @@ void RoyuanKeyboardController::SetColor(unsigned char red, unsigned char green, 
     current_green   = green;
     current_blue    = blue;
 
+    if(profile.supports_direct_mode && current_mode == profile.direct_mode_id)
+    {
+        SendDirectColor();
+        return;
+    }
+
     if(profile.protocol == RoyuanKeyboardProtocol::AkkoBSeries)
     {
         current_option = profile.option_default;
     }
 
     SendUpdate();
+}
+
+bool RoyuanKeyboardController::SendDirectColor()
+{
+    unsigned char buffer[ROYUAN_REPORT_LENGTH + 1] = { 0x00 };
+
+    buffer[1] = ROYUAN_COMMAND_SET_DIRECT_COLOR;
+    buffer[2] = current_red;
+    buffer[3] = current_green;
+    buffer[4] = current_blue;
+    buffer[8] = CalculateChecksum(&buffer[1], 7);
+
+    int result = hid_send_feature_report(dev, buffer, sizeof(buffer));
+
+    if(result < 0)
+    {
+        LOG_ERROR("[ROYUAN]: SET_DIRECT_COLOR failed: %ls", hid_error(dev));
+        return(false);
+    }
+
+    return(true);
 }
