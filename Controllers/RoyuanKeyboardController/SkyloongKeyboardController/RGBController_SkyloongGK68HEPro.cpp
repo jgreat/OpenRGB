@@ -36,84 +36,86 @@ RGBController_SkyloongGK68HEPro::RGBController_SkyloongGK68HEPro(RoyuanKeyboardC
     serial      = controller->GetSerial();
     location    = controller->GetLocation();
 
-    mode off;
-    off.name                = "Off";
-    off.value               = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_OFF;
-    off.flags               = MODE_FLAG_AUTOMATIC_SAVE;
-    off.color_mode          = MODE_COLORS_NONE;
-    modes.push_back(off);
+    auto add_mode = [&](const char* mode_name, unsigned char value, unsigned char option,
+                        unsigned char colour_option, unsigned char speed, unsigned int flags)
+    {
+        mode new_mode;
 
-    mode static_mode;
-    static_mode.name                = "Static";
-    static_mode.value               = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_STATIC;
-    static_mode.flags               = MODE_FLAG_AUTOMATIC_SAVE | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_PER_LED_COLOR;
-    static_mode.color_mode          = MODE_COLORS_PER_LED;
-    static_mode.brightness_min      = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    static_mode.brightness_max      = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    static_mode.brightness          = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    modes.push_back(static_mode);
+        new_mode.name               = mode_name;
+        new_mode.value              = value;
+        new_mode.flags              = MODE_FLAG_AUTOMATIC_SAVE | flags;
 
-    mode breathing;
-    breathing.name                  = "Breathing";
-    breathing.value                 = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_BREATHING;
-    breathing.flags                 = MODE_FLAG_AUTOMATIC_SAVE | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_PER_LED_COLOR;
-    breathing.color_mode            = MODE_COLORS_PER_LED;
-    breathing.brightness_min        = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    breathing.brightness_max        = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    breathing.brightness            = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    breathing.speed_min             = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN;
-    breathing.speed_max             = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
-    breathing.speed                 = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT;
-    modes.push_back(breathing);
+        if(flags & MODE_FLAG_HAS_RANDOM_COLOR)
+        {
+            new_mode.color_mode     = MODE_COLORS_RANDOM;
+        }
+        else if(flags & MODE_FLAG_HAS_PER_LED_COLOR)
+        {
+            new_mode.color_mode     = MODE_COLORS_PER_LED;
+        }
+        else
+        {
+            new_mode.color_mode     = MODE_COLORS_NONE;
+        }
 
-    mode wave;
-    wave.name                       = "Wave";
-    wave.value                      = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_WAVE;
-    wave.flags                      = MODE_FLAG_AUTOMATIC_SAVE | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_PER_LED_COLOR;
-    wave.color_mode                 = MODE_COLORS_PER_LED;
-    wave.brightness_min             = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    wave.brightness_max             = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    wave.brightness                 = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    wave.speed_min                  = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN;
-    wave.speed_max                  = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
-    wave.speed                      = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT;
-    modes.push_back(wave);
+        new_mode.speed_min          = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN;
+        new_mode.speed_max          = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
+        new_mode.speed              = speed;
 
-    mode ripple;
-    ripple.name                     = "Ripple";
-    ripple.value                    = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_RIPPLE;
-    ripple.flags                    = MODE_FLAG_AUTOMATIC_SAVE | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_PER_LED_COLOR;
-    ripple.color_mode               = MODE_COLORS_PER_LED;
-    ripple.brightness_min           = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    ripple.brightness_max           = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    ripple.brightness               = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    ripple.speed_min                = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN;
-    ripple.speed_max                = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
-    ripple.speed                    = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT;
-    modes.push_back(ripple);
+        new_mode.brightness_min     = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
+        new_mode.brightness_max     = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
+        new_mode.brightness         = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
 
-    mode reactive;
-    reactive.name                   = "Reactive";
-    reactive.value                  = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_REACTIVE;
-    reactive.flags                  = MODE_FLAG_AUTOMATIC_SAVE | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_PER_LED_COLOR;
-    reactive.color_mode             = MODE_COLORS_PER_LED;
-    reactive.brightness_min         = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    reactive.brightness_max         = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    reactive.brightness             = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    reactive.speed_min              = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN;
-    reactive.speed_max              = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
-    reactive.speed                  = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT;
-    modes.push_back(reactive);
+        modes.push_back(new_mode);
+        mode_options.push_back(option);
+        colour_options.push_back(colour_option);
+    };
 
-    mode direct;
-    direct.name                     = "Direct";
-    direct.value                    = controller->GetDirectModeID();
-    direct.flags                    = MODE_FLAG_AUTOMATIC_SAVE | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_PER_LED_COLOR;
-    direct.color_mode               = MODE_COLORS_PER_LED;
-    direct.brightness_min           = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    direct.brightness_max           = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    direct.brightness               = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    modes.push_back(direct);
+    unsigned int speed_flags        = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_PER_LED_COLOR | MODE_FLAG_HAS_RANDOM_COLOR;
+    unsigned int static_flags       = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_PER_LED_COLOR;
+
+    add_mode("Off",                 ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_OFF,                ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_DEFAULT,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_DEFAULT,            ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, 0);
+
+    add_mode("Static",              ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_ALWAYS_ON,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, static_flags);
+    add_mode("Breathing",           ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_DYNAMIC_BREATHING,  ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Spectrum Cycle",      ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_SPECTRUM_CYCLE,     ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS);
+
+    add_mode("Wave",                ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_WAVE,               ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Wave Left",           ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_WAVE,               ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_2,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Wave Down",           ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_WAVE,               ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_4,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Wave Up",             ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_WAVE,               ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_6,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Ripple",              ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_RIPPLE,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Starlight",           ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_STARLIGHT,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Stream",              ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_STREAM,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Stream Loop",         ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_STREAM,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_2,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Reactive",            ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_SHADOW,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Mountain Wave",       ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_MOUNTAIN_WAVE,      ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Sine Wave",           ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_SINE_WAVE,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Color Spring",        ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_COLOR_SPRING,       ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Flower Wave",         ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_FLOWER_WAVE,        ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Flower Wave Left",    ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_FLOWER_WAVE,        ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_2,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Custom Pattern 1",    ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_CUSTOM,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_DEFAULT,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_DEFAULT,            ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, static_flags);
+    add_mode("Custom Pattern 2",    ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_CUSTOM,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_1,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_1,          ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, static_flags);
+    add_mode("Custom Pattern 3",    ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_CUSTOM,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_3,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_3,          ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, static_flags);
+    add_mode("Custom Pattern 4",    ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_CUSTOM,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_5,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_5,          ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, static_flags);
+    add_mode("Custom Pattern 5",    ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_CUSTOM,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_7,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_7,          ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, static_flags);
+
+    add_mode("Kill Two Birds",      ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_KILL_TWO_BIRDS,     ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Circle Wave",         ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_CIRCLE_WAVE,        ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Circle Wave Clockwise", ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_CIRCLE_WAVE,      ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_2,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Colorful Cross",      ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_COLORFUL_CROSS,     ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Snow Fall",           ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_SNOW_FALL,          ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Meteor",              ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_METEOR,             ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+    add_mode("Traceless Snowstep",  ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_TRACELESS_SNOWSTEP, ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_USER_COLOR,         ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT, speed_flags);
+
+    add_mode("Direct",              controller->GetDirectModeID(),                         ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_DEFAULT,            ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_DEFAULT,            ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MIN, static_flags);
 
     for(unsigned int mode_index = 0; mode_index < modes.size(); mode_index++)
     {
@@ -172,6 +174,12 @@ void RGBController_SkyloongGK68HEPro::DeviceUpdateLEDs()
     unsigned char grn = RGBGetGValue(colors[0]);
     unsigned char blu = RGBGetBValue(colors[0]);
 
+    if(modes[active_mode].color_mode == MODE_COLORS_PER_LED
+    && (red != controller->GetRed() || grn != controller->GetGreen() || blu != controller->GetBlue()))
+    {
+        controller->SetOption(colour_options[active_mode]);
+    }
+
     controller->SetColor(red, grn, blu);
 }
 
@@ -187,11 +195,24 @@ void RGBController_SkyloongGK68HEPro::UpdateSingleLED(int /*led*/)
 
 void RGBController_SkyloongGK68HEPro::DeviceUpdateMode()
 {
+    unsigned char option = mode_options[active_mode];
+
+    if(modes[active_mode].color_mode == MODE_COLORS_RANDOM)
+    {
+        option = ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW;
+    }
+
+    controller->SetOption(option);
     controller->SetMode(
         modes[active_mode].value,
         modes[active_mode].speed,
         modes[active_mode].brightness
     );
 
-    DeviceUpdateLEDs();
+    unsigned char red = RGBGetRValue(colors[0]);
+    unsigned char grn = RGBGetGValue(colors[0]);
+    unsigned char blu = RGBGetBValue(colors[0]);
+
+    controller->SetOption(option);
+    controller->SetColor(red, grn, blu);
 }

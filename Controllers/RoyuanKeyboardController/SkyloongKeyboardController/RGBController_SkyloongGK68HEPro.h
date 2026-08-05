@@ -31,4 +31,7 @@ public:
 
 private:
     RoyuanKeyboardController* controller;
+
+    std::vector<unsigned char> mode_options;
+    std::vector<unsigned char> colour_options;
 };

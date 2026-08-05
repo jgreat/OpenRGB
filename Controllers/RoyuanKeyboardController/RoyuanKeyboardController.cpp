@@ -49,9 +49,11 @@ RoyuanKeyboardProfile RoyuanKeyboardProfile::AkkoBSeries()
     profile.option_default       = 0x08;
     profile.dazzle_default       = 0x00;
     profile.direct_mode_id       = 0x00;
-    profile.reverse_speed        = true;
-    profile.supports_readback    = true;
-    profile.fallback_name        = "Akko 3068B Plus";
+    profile.reverse_speed                  = true;
+    profile.supports_readback              = true;
+    profile.supports_direct_mode           = false;
+    profile.force_option_default           = true;
+    profile.fallback_name                  = "Akko 3068B Plus";
 
     return(profile);
 }
@@ -324,7 +326,7 @@ void RoyuanKeyboardController::SetMode(unsigned char mode, unsigned char speed, 
     current_speed       = std::min<unsigned char>(speed, profile.speed_max);
     current_brightness  = std::min<unsigned char>(brightness, profile.brightness_max);
 
-    if(profile.protocol == RoyuanKeyboardProtocol::AkkoBSeries)
+    if(profile.protocol == RoyuanKeyboardProtocol::AkkoBSeries && profile.force_option_default)
     {
         current_option = (profile.supports_direct_mode && mode == profile.direct_mode_id) ? 0x00 : profile.option_default;
     }
@@ -349,7 +351,7 @@ void RoyuanKeyboardController::SetColor(unsigned char red, unsigned char green, 
         return;
     }
 
-    if(profile.protocol == RoyuanKeyboardProtocol::AkkoBSeries)
+    if(profile.protocol == RoyuanKeyboardProtocol::AkkoBSeries && profile.force_option_default)
     {
         current_option = profile.option_default;
     }
