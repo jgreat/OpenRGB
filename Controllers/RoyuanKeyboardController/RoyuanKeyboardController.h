@@ -20,6 +20,10 @@
 #define ROYUAN_COMMAND_SET_LED_PARAMS                0x07
 #define ROYUAN_COMMAND_GET_LED_PARAMS                0x87
 #define ROYUAN_COMMAND_SET_DIRECT_COLOR              0x0E
+#define ROYUAN_COMMAND_SET_USERPIC                   0x0C
+
+#define ROYUAN_SKYLOONG_GK68HE_PRO_USERPIC_SLOTS     128
+#define ROYUAN_SKYLOONG_GK68HE_PRO_USERPIC_FRAMES    7
 
 #define ROYUAN_AKKO_EFFECT_OFF                       0x00
 #define ROYUAN_AKKO_EFFECT_STATIC                    0x01
@@ -139,6 +143,7 @@ public:
     void                    SetOption(unsigned char option);
     void                    SetMode(unsigned char mode, unsigned char speed, unsigned char brightness);
     void                    SetColor(unsigned char red, unsigned char green, unsigned char blue);
+    bool                    SetUserPic(const unsigned char* slot_colors, unsigned char layer);
 
 private:
     std::string             device_name;

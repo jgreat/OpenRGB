@@ -379,3 +379,51 @@ bool RoyuanKeyboardController::SendDirectColor()
 
     return(true);
 }
+
+bool RoyuanKeyboardController::SetUserPic(const unsigned char* slot_colors, unsigned char layer)
+{
+    static const unsigned int frame_sizes[ROYUAN_SKYLOONG_GK68HE_PRO_USERPIC_FRAMES] =
+    {
+        56, 56, 56, 56, 56, 56, 48
+    };
+
+    static const unsigned char frame_length_lo[ROYUAN_SKYLOONG_GK68HE_PRO_USERPIC_FRAMES] =
+    {
+        56, 56, 56, 56, 56, 56, 42
+    };
+
+    static const unsigned char frame_length_hi[ROYUAN_SKYLOONG_GK68HE_PRO_USERPIC_FRAMES] =
+    {
+        0, 0, 0, 0, 0, 0, 1
+    };
+
+    unsigned int offset = 0;
+
+    for(unsigned int frame = 0; frame < ROYUAN_SKYLOONG_GK68HE_PRO_USERPIC_FRAMES; frame++)
+    {
+        unsigned char buffer[ROYUAN_REPORT_LENGTH + 1] = { 0x00 };
+
+        buffer[1] = ROYUAN_COMMAND_SET_USERPIC;
+        buffer[2] = layer;
+        buffer[3] = 0xFF;
+        buffer[4] = frame;
+        buffer[5] = frame_length_lo[frame];
+        buffer[6] = frame_length_hi[frame];
+        buffer[7] = 0x00;
+
+        std::memcpy(&buffer[9], &slot_colors[offset], frame_sizes[frame]);
+        offset += frame_sizes[frame];
+
+        buffer[8] = CalculateChecksum(&buffer[1], 7);
+
+        int result = hid_send_feature_report(dev, buffer, sizeof(buffer));
+
+        if(result < 0)
+        {
+            LOG_ERROR("[ROYUAN]: SET_USERPIC failed: %ls", hid_error(dev));
+            return(false);
+        }
+    }
+
+    return(true);
+}

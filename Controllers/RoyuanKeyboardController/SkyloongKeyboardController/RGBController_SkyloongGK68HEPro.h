@@ -14,6 +14,8 @@
 #include "RGBController.h"
 #include "RoyuanKeyboardController.h"
 
+#define GK68HE_PRO_LED_COUNT                67
+
 class RGBController_SkyloongGK68HEPro : public RGBController
 {
 public:
@@ -32,6 +34,11 @@ public:
 private:
     RoyuanKeyboardController* controller;
 
+    void SendCustomLayer();
+    bool LayerColorsChanged();
+
+    unsigned char flashed_colors[GK68HE_PRO_LED_COUNT * 3];
+    bool          layer_flashed = false;
+
     std::vector<unsigned char> mode_options;
-    std::vector<unsigned char> colour_options;
 };
