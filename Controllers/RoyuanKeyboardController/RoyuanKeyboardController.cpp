@@ -20,18 +20,22 @@ RoyuanKeyboardProfile RoyuanKeyboardProfile::EpomakerLegacy()
 {
     RoyuanKeyboardProfile profile;
 
-    profile.protocol             = RoyuanKeyboardProtocol::Legacy;
-    profile.checksum_type        = RoyuanChecksumType::NextPowerOfTwo;
-    profile.speed_max            = 0x05;
-    profile.speed_default        = 0x04;
-    profile.brightness_max       = 0x04;
-    profile.brightness_default   = 0x04;
-    profile.option_default       = 0x00;
-    profile.dazzle_default       = 0x07;
-    profile.direct_mode_id       = 0x00;
-    profile.reverse_speed        = false;
-    profile.supports_readback    = false;
-    profile.fallback_name        = "ROYUAN Keyboard";
+    profile.protocol                           = RoyuanKeyboardProtocol::Legacy;
+    profile.checksum_type                      = RoyuanChecksumType::NextPowerOfTwo;
+    profile.speed_max                          = 0x05;
+    profile.speed_default                      = 0x04;
+    profile.brightness_max                     = 0x04;
+    profile.brightness_default                 = 0x04;
+    profile.option_default                     = 0x00;
+    profile.dazzle_default                     = 0x07;
+    profile.direct_mode_id                     = 0x00;
+    profile.reverse_speed                      = false;
+    profile.supports_readback                  = false;
+    profile.supports_direct_mode               = false;
+    profile.force_option_default               = false;
+    profile.solid_option_default               = 0x00;
+    profile.solid_option_overrides_static      = false;
+    profile.fallback_name                      = "ROYUAN Keyboard";
 
     return(profile);
 }
@@ -40,20 +44,22 @@ RoyuanKeyboardProfile RoyuanKeyboardProfile::AkkoBSeries()
 {
     RoyuanKeyboardProfile profile;
 
-    profile.protocol             = RoyuanKeyboardProtocol::AkkoBSeries;
-    profile.checksum_type        = RoyuanChecksumType::OnesComplement;
-    profile.speed_max            = ROYUAN_AKKO_SPEED_MAX;
-    profile.speed_default        = ROYUAN_AKKO_SPEED_DEFAULT;
-    profile.brightness_max       = ROYUAN_AKKO_BRIGHTNESS_MAX;
-    profile.brightness_default   = ROYUAN_AKKO_BRIGHTNESS_DEFAULT;
-    profile.option_default       = 0x08;
-    profile.dazzle_default       = 0x00;
-    profile.direct_mode_id       = 0x00;
-    profile.reverse_speed                  = true;
-    profile.supports_readback              = true;
-    profile.supports_direct_mode           = false;
-    profile.force_option_default           = true;
-    profile.fallback_name                  = "Akko 3068B Plus";
+    profile.protocol                           = RoyuanKeyboardProtocol::AkkoBSeries;
+    profile.checksum_type                      = RoyuanChecksumType::OnesComplement;
+    profile.speed_max                          = ROYUAN_AKKO_SPEED_MAX;
+    profile.speed_default                      = ROYUAN_AKKO_SPEED_DEFAULT;
+    profile.brightness_max                     = ROYUAN_AKKO_BRIGHTNESS_MAX;
+    profile.brightness_default                 = ROYUAN_AKKO_BRIGHTNESS_DEFAULT;
+    profile.option_default                     = 0x08;
+    profile.dazzle_default                     = 0x00;
+    profile.direct_mode_id                     = 0x00;
+    profile.reverse_speed                      = true;
+    profile.supports_readback                  = true;
+    profile.supports_direct_mode               = false;
+    profile.force_option_default               = true;
+    profile.solid_option_default               = 0x00;
+    profile.solid_option_overrides_static      = false;
+    profile.fallback_name                      = "Akko 3068B Plus";
 
     return(profile);
 }
@@ -62,21 +68,22 @@ RoyuanKeyboardProfile RoyuanKeyboardProfile::GK68HEPro()
 {
     RoyuanKeyboardProfile profile;
 
-    profile.protocol                       = RoyuanKeyboardProtocol::AkkoBSeries;
-    profile.checksum_type                  = RoyuanChecksumType::OnesComplement;
-    profile.speed_max                      = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
-    profile.speed_default                  = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT;
-    profile.brightness_max                 = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    profile.brightness_default             = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    profile.option_default                 = 0x08;
-    profile.solid_option_default           = 0x07;
-    profile.dazzle_default                 = 0x00;
-    profile.direct_mode_id                 = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_DIRECT;
-    profile.reverse_speed                  = true;
-    profile.supports_readback              = true;
-    profile.supports_direct_mode           = true;
-    profile.solid_option_overrides_static  = true;
-    profile.fallback_name                  = "Skyloong GK68HE Pro";
+    profile.protocol                           = RoyuanKeyboardProtocol::AkkoBSeries;
+    profile.checksum_type                      = RoyuanChecksumType::OnesComplement;
+    profile.speed_max                          = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_MAX;
+    profile.speed_default                      = ROYUAN_SKYLOONG_GK68HE_PRO_SPEED_DEFAULT;
+    profile.brightness_max                     = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
+    profile.brightness_default                 = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
+    profile.option_default                     = 0x08;
+    profile.dazzle_default                     = 0x00;
+    profile.direct_mode_id                     = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_DIRECT;
+    profile.reverse_speed                      = true;
+    profile.supports_readback                  = true;
+    profile.supports_direct_mode               = true;
+    profile.force_option_default               = false;
+    profile.solid_option_default               = 0x07;
+    profile.solid_option_overrides_static      = true;
+    profile.fallback_name                      = "Skyloong GK68HE Pro";
 
     return(profile);
 }

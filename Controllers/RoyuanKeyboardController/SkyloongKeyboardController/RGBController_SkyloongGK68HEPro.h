@@ -23,7 +23,6 @@ public:
     ~RGBController_SkyloongGK68HEPro();
 
     void        SetupZones();
-    void        ResizeZone(int zone, int new_size);
 
     void        DeviceUpdateLEDs();
     void        UpdateZoneLEDs(int zone);
