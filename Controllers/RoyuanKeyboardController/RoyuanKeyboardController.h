@@ -32,7 +32,6 @@
 #define ROYUAN_AKKO_EFFECT_RIPPLE                                 0x05
 #define ROYUAN_AKKO_EFFECT_REACTIVE                               0x08
 
-#define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_OFF                     0x00
 #define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_ALWAYS_ON               0x01
 #define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_DYNAMIC_BREATHING       0x02
 #define ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_SPECTRUM_CYCLE          0x03

@@ -74,15 +74,18 @@ RGBController_SkyloongGK68HEPro::RGBController_SkyloongGK68HEPro(RoyuanKeyboardC
     serial                                  = controller->GetSerial();
     location                                = controller->GetLocation();
 
-    mode Off;
-    Off.name                                = "Off";
-    Off.value                               = ROYUAN_SKYLOONG_GK68HE_PRO_EFFECT_OFF;
-    Off.flags                               = MODE_FLAG_AUTOMATIC_SAVE;
-    Off.brightness_min                      = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    Off.brightness_max                      = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    Off.brightness                          = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    Off.color_mode                          = MODE_COLORS_NONE;
-    modes.push_back(Off);
+    mode Direct;
+    Direct.name                             = "Direct";
+    Direct.value                            = controller->GetDirectModeID();
+    Direct.flags                            = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_AUTOMATIC_SAVE;
+    Direct.brightness_min                   = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
+    Direct.brightness_max                   = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
+    Direct.colors_min                       = 1;
+    Direct.colors_max                       = 1;
+    Direct.brightness                       = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
+    Direct.color_mode                       = MODE_COLORS_MODE_SPECIFIC;
+    Direct.colors.resize(1);
+    modes.push_back(Direct);
     mode_options.push_back(ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_1_DEFAULT);
 
     mode Static;
@@ -446,21 +449,6 @@ RGBController_SkyloongGK68HEPro::RGBController_SkyloongGK68HEPro(RoyuanKeyboardC
     TracelessSnowstep.colors.resize(1);
     modes.push_back(TracelessSnowstep);
     mode_options.push_back(ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_RAINBOW);
-
-    mode Direct;
-    Direct.name                             = "Direct";
-    Direct.value                            = controller->GetDirectModeID();
-    Direct.flags                            = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_AUTOMATIC_SAVE;
-    Direct.brightness_min                   = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MIN;
-    Direct.brightness_max                   = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_MAX;
-    Direct.colors_min                       = 1;
-    Direct.colors_max                       = 1;
-    Direct.brightness                       = ROYUAN_SKYLOONG_GK68HE_PRO_BRIGHTNESS_DEFAULT;
-    Direct.color_mode                       = MODE_COLORS_MODE_SPECIFIC;
-    Direct.colors.resize(1);
-    modes.push_back(Direct);
-    mode_options.push_back(ROYUAN_SKYLOONG_GK68HE_PRO_OPTION_PATTERN_1_DEFAULT);
-
     for(unsigned int mode_index = 0; mode_index < modes.size(); mode_index++)
     {
         if(modes[mode_index].value == controller->GetMode())
