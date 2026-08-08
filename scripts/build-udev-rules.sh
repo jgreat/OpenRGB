@@ -40,6 +40,14 @@ for DEV in ${ASUS_WMI_DEVICES[@]}; do
   UDEV_HEADER+='ACTION=="add", SUBSYSTEM=="leds", KERNEL=="asus::kbd_backlight", RUN+="/usr/bin/env chmod a+w /sys%p/'${DEV}'"\n'
 done
 
+# Tuxedo / Clevo keyboard rules (tuxedo_keyboard driver, single-zone and multi-zone)
+TUXEDO_ATTRS=('multi_intensity' 'brightness')
+UDEV_HEADER+='\n'${UDEV_LINE}'#  Tuxedo / Clevo Laptops (tuxedo_keyboard driver)              #\n'${UDEV_LINE}
+for ATTR in ${TUXEDO_ATTRS[@]}; do
+  UDEV_HEADER+='ACTION=="add", SUBSYSTEM=="leds", KERNEL=="rgb:kbd_backlight", RUN+="/usr/bin/env chmod a+w /sys%p/'${ATTR}'"\n'
+  UDEV_HEADER+='ACTION=="add", SUBSYSTEM=="leds", KERNEL=="rgb:kbd_backlight_[0-9]*", RUN+="/usr/bin/env chmod a+w /sys%p/'${ATTR}'"\n'
+done
+
 echo -e "$UDEV_HEADER" > "$UDEV_FILE"
 
 #-----------------------------------------------------------------------------#
