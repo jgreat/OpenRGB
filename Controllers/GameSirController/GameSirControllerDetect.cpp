@@ -31,4 +31,4 @@ DetectedControllers DetectGameSirControllers(hid_device_info* info, const std::s
     return detected_controllers;
 }
 
-REGISTER_HID_DETECTOR_I("GameSir Nova 2 Lite", DetectGameSirControllers, GAMESIR_VID, GAMESIR_NOVA_LITE_2_PID, 2);
+REGISTER_HID_DETECTOR_IPU("GameSir Nova 2 Lite", DetectGameSirControllers, GAMESIR_VID, GAMESIR_NOVA_LITE_2_PID, 2, 0xFF7A, 0x0001);

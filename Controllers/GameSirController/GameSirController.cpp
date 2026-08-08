@@ -32,6 +32,7 @@ std::string GameSirController::GetLocation()
 std::string GameSirController::GetSerialString()
 {
     wchar_t serial_string[128];
+    memset(serial_string, 0x00, sizeof(serial_string));
     int ret = hid_get_serial_number_string(dev, serial_string, 128);
 
     if(ret != 0)
