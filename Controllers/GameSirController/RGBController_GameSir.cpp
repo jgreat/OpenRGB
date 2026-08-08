@@ -29,13 +29,6 @@ RGBController_GameSir::RGBController_GameSir(GameSirController* controller_ptr)
     Direct.color_mode = MODE_COLORS_PER_LED;
     modes.push_back(Direct);
 
-    mode Off;
-    Off.name          = "Off";
-    Off.value         = 0x0000;
-    Off.flags         = 0;
-    Off.color_mode    = MODE_COLORS_NONE;
-    modes.push_back(Off);
-
     SetupZones();
 }
 
@@ -82,12 +75,5 @@ void RGBController_GameSir::UpdateSingleLED(int /*led*/)
 
 void RGBController_GameSir::DeviceUpdateMode()
 {
-    if(modes[active_mode].name == "Off")
-    {
-        controller->SetColor(0x00, 0x00, 0x00);
-    }
-    else
-    {
-        DeviceUpdateLEDs();
-    }
+    DeviceUpdateLEDs();
 }

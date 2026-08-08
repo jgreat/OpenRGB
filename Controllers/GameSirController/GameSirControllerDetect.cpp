@@ -15,28 +15,9 @@
 #define GAMESIR_VID 0x3537
 #define GAMESIR_NOVA_LITE_2_PID 0x100F
 
-#include <vector>
-
 DetectedControllers DetectGameSirControllers(hid_device_info* info, const std::string& /*name*/)
 {
     DetectedControllers detected_controllers;
-    static std::vector<std::string> registered_paths;
-
-    // Interface 2 is typically the vendor-specific interface for GameSir controllers in XInput mode
-    if(info->interface_number != 2)
-    {
-        return detected_controllers;
-    }
-
-    std::string path_str = info->path;
-    for(std::string& p : registered_paths)
-    {
-        if(p == path_str)
-        {
-            return detected_controllers;
-        }
-    }
-    registered_paths.push_back(path_str);
 
     hid_device* dev = hid_open_path(info->path);
 
@@ -50,4 +31,4 @@ DetectedControllers DetectGameSirControllers(hid_device_info* info, const std::s
     return detected_controllers;
 }
 
-REGISTER_HID_DETECTOR("GameSir Nova 2 Lite", DetectGameSirControllers, GAMESIR_VID, GAMESIR_NOVA_LITE_2_PID);
+REGISTER_HID_DETECTOR_I("GameSir Nova 2 Lite", DetectGameSirControllers, GAMESIR_VID, GAMESIR_NOVA_LITE_2_PID, 2);
