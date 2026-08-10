@@ -22,12 +22,15 @@ RGBController_GameSir::RGBController_GameSir(GameSirController* controller_ptr)
     location    = controller->GetLocation();
     serial      = controller->GetSerialString();
 
-    mode Direct;
-    Direct.name       = "Direct";
-    Direct.value      = 0xFFFF;
-    Direct.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
-    Direct.color_mode = MODE_COLORS_PER_LED;
-    modes.push_back(Direct);
+    mode Static;
+    Static.name       = "Static";
+    Static.value      = 0xFFFF;
+    Static.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
+    Static.color_mode = MODE_COLORS_MODE_SPECIFIC;
+    Static.colors_min = 1;
+    Static.colors_max = 1;
+    Static.colors.resize(1);
+    modes.push_back(Static);
 
     SetupZones();
 }
@@ -54,13 +57,12 @@ void RGBController_GameSir::SetupZones()
     SetupColors();
 }
 
-void RGBController_GameSir::ResizeZone(int /*zone*/, int /*new_size*/)
-{
-}
-
 void RGBController_GameSir::DeviceUpdateLEDs()
 {
-    controller->SetColor(RGBGetRValue(colors[0]), RGBGetGValue(colors[0]), RGBGetBValue(colors[0]));
+    if(modes[active_mode].colors.size() > 0)
+    {
+        controller->SetColor(RGBGetRValue(modes[active_mode].colors[0]), RGBGetGValue(modes[active_mode].colors[0]), RGBGetBValue(modes[active_mode].colors[0]));
+    }
 }
 
 void RGBController_GameSir::UpdateZoneLEDs(int /*zone*/)
