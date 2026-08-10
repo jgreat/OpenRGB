@@ -16,8 +16,8 @@
     @name Lenovo Legion K500
     @category Keyboard
     @type USB
-    @save :x:
-    @direct :white_check_mark:
+    @save :robot:
+    @direct :x:
     @effects :white_check_mark:
     @detectors DetectLenovoLegionK500Controllers
     @comment
@@ -388,12 +388,12 @@ void RGBController_LenovoK500::DeviceUpdateLEDs()
     }
 }
 
-void RGBController_LenovoK500::DeviceUpdateZoneLEDs(int /*zone*/)
+void RGBController_LenovoK500::UpdateZoneLEDs(int /*zone*/)
 {
     DeviceUpdateLEDs();
 }
 
-void RGBController_LenovoK500::DeviceUpdateSingleLED(int /*led*/)
+void RGBController_LenovoK500::UpdateSingleLED(int /*led*/)
 {
     DeviceUpdateLEDs();
 }

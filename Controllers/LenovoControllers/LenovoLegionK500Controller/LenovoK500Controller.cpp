@@ -158,11 +158,7 @@ const struct { unsigned char byte_idx; unsigned char bit_idx; } k500_matrix[104]
     feature_buf[1] = 0x14;
     feature_buf[2] = 0x00;
     feature_buf[3] = 0x5A;
-    int res_feat = hid_send_feature_report(device, feature_buf, sizeof(feature_buf));
-    if(res_feat < 0)
-    {
-        LOG_WARNING("[%s] Failed to send feature report to device", name.c_str());
-    }
+    hid_send_feature_report(device, feature_buf, sizeof(feature_buf));
 
     unsigned char usb_buf[K500_DATA_SIZE + 1];
     memset(usb_buf, 0x00, sizeof(usb_buf));
@@ -233,9 +229,5 @@ const struct { unsigned char byte_idx; unsigned char bit_idx; } k500_matrix[104]
         }
     }
 
-    int res_write = hid_write(device, usb_buf, sizeof(usb_buf));
-    if(res_write < 0)
-    {
-        LOG_WARNING("[%s] Failed to write data to device", name.c_str());
-    }
+    hid_write(device, usb_buf, sizeof(usb_buf));
 }
