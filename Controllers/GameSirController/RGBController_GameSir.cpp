@@ -25,12 +25,16 @@ RGBController_GameSir::RGBController_GameSir(GameSirController* controller_ptr)
     mode Static;
     Static.name       = "Static";
     Static.value      = 0xFFFF;
-    Static.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR;
-    Static.color_mode = MODE_COLORS_MODE_SPECIFIC;
-    Static.colors_min = 1;
-    Static.colors_max = 1;
-    Static.colors.resize(1);
+    Static.flags      = MODE_FLAG_HAS_PER_LED_COLOR;
+    Static.color_mode = MODE_COLORS_PER_LED;
     modes.push_back(Static);
+
+    mode Off;
+    Off.name          = "Off";
+    Off.value         = 0x0000;
+    Off.flags         = 0;
+    Off.color_mode    = MODE_COLORS_NONE;
+    modes.push_back(Off);
 
     SetupZones();
 }
@@ -59,10 +63,7 @@ void RGBController_GameSir::SetupZones()
 
 void RGBController_GameSir::DeviceUpdateLEDs()
 {
-    if(modes[active_mode].colors.size() > 0)
-    {
-        controller->SetColor(RGBGetRValue(modes[active_mode].colors[0]), RGBGetGValue(modes[active_mode].colors[0]), RGBGetBValue(modes[active_mode].colors[0]));
-    }
+    controller->SetColor(RGBGetRValue(colors[0]), RGBGetGValue(colors[0]), RGBGetBValue(colors[0]));
 }
 
 void RGBController_GameSir::UpdateZoneLEDs(int /*zone*/)
@@ -77,5 +78,12 @@ void RGBController_GameSir::UpdateSingleLED(int /*led*/)
 
 void RGBController_GameSir::DeviceUpdateMode()
 {
-    DeviceUpdateLEDs();
+    if(modes[active_mode].name == "Off")
+    {
+        controller->SetColor(0x00, 0x00, 0x00);
+    }
+    else
+    {
+        DeviceUpdateLEDs();
+    }
 }
