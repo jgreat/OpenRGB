@@ -103,14 +103,14 @@ void QMKOpenRGBRevDController::GetLEDInfo(unsigned int leds_count)
                               usb_buf[offset + QMK_OPENRGB_KEYCODE_BYTE],  leds_sent + led_idx);
                     led_names.push_back(KEY_EN_UNUSED);
                 }
-                else
-                {
-                    led_names.push_back("");
-                }
             }
             else if(usb_buf[offset + QMK_OPENRGB_FLAG_BYTE] & 2)
             {
                 underglow_names.push_back("Underglow: " + std::to_string(underglow_names.size() + led_names.size()));
+            }
+            else if(usb_buf[offset + QMK_OPENRGB_FLAG_BYTE] & 8)
+            {
+                led_names.push_back("Indicator LED");
             }
         }
 
