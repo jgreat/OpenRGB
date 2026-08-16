@@ -88,6 +88,7 @@ using namespace std::chrono_literals;
 #define LOGITECH_G502_LIGHTSPEED_PID                0xC08D
 #define LOGITECH_G502_X_PLUS_PID                    0xC095
 #define LOGITECH_G515_LS_TKL_PID                    0xC355
+#define LOGITECH_PRO_X_TKL_PID                      0xC352
 #define LOGITECH_G522_LIGHTSPEED_USB_PID            0x0B19
 #define LOGITECH_G522_LIGHTSPEED_DONGLE_PID         0x0B18
 #define LOGITECH_G600_PID                           0xC24A
@@ -143,6 +144,7 @@ using namespace std::chrono_literals;
 #define LOGITECH_POWERPLAY_MAT_VIRTUAL_PID          0x405F
 #define LOGITECH_G502_X_PLUS_LIGHTSPEED_VIRTUAL_PID 0x4099
 #define LOGITECH_G515_LS_TKL_LIGHTSPEED_VIRTUAL_PID 0x40B4
+#define LOGITECH_PRO_X_TKL_LIGHTSPEED_VIRTUAL_PID   0x40B0
 
 /*---------------------------------------------------------*\
 | Joystick product IDs                                      |
@@ -954,9 +956,11 @@ DetectedControllers DetectLogitechHIDPP20LightspeedReceiver(hid_device_info* inf
 \*-------------------------------------------------------------------------------------------------------------------------------------------------*/
 REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 G502 X Plus (wired)",                DetectLogitechHIDPP20,        LOGITECH_VID, LOGITECH_G502_X_PLUS_PID,  2, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 G515 LS TKL (wired)",                DetectLogitechHIDPP20,        LOGITECH_VID, LOGITECH_G515_LS_TKL_PID,  2, 0xFF00, 2);
+REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 PRO X TKL (wired)",                  DetectLogitechHIDPP20,        LOGITECH_VID, LOGITECH_PRO_X_TKL_PID,  2, 0xFF00, 2);
 #ifdef __linux__
 REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 G502 X Plus (wireless)",             DetectLogitechHIDPP20,        LOGITECH_VID, LOGITECH_G502_X_PLUS_LIGHTSPEED_VIRTUAL_PID, 2, 0xFF00, 2);
 REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 G515 LS TKL (wireless)",             DetectLogitechHIDPP20,        LOGITECH_VID, LOGITECH_G515_LS_TKL_LIGHTSPEED_VIRTUAL_PID, 2, 0xFF00, 2);
+REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 PRO X TKL (wireless)",               DetectLogitechHIDPP20,        LOGITECH_VID, LOGITECH_PRO_X_TKL_LIGHTSPEED_VIRTUAL_PID, 2, 0xFF00, 2);
 #endif
 #if defined(_WIN32) || defined(__APPLE__)
 REGISTER_HID_DETECTOR_IPU("Logitech HID++ 2.0 Lightspeed Receiver (C547)",         DetectLogitechHIDPP20LightspeedReceiver, LOGITECH_VID, 0xC547, 2, 0xFF00, 2);
