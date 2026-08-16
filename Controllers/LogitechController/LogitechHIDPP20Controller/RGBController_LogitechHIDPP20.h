@@ -29,8 +29,19 @@ public:
 
     bool        ReapplyActiveMode();
 
+    LogitechHIDPP20Controller*  GetController() const   { return controller; }
+
 private:
     LogitechHIDPP20Controller*    controller;
+
+    /*-----------------------------------------------------*\
+    | A frame is one wire transaction, prep through         |
+    | FrameEnd; the lock lives on the controller so         |
+    | the power thread waits for the frame rather           |
+    | than cutting into it (see TransactionMutex).          |
+    | Recursive: the mode and zone entry points             |
+    | call the LED one, and the frame itself sends.         |
+    \*-----------------------------------------------------*/
 
     /*---------------------------------------------------------*\
     | Repaint callback handler. Registered with the controller  |
@@ -38,6 +49,31 @@ private:
     | for dim/wake when no animation is driving updates.        |
     \*---------------------------------------------------------*/
     void                        OnRepaintRequest();
+
+    /*-----------------------------------------------------*\
+    | Per-key frame body. Registered with the               |
+    | controller as the frame sender callback and           |
+    | invoked from its sender thread with the newest        |
+    | submitted snapshot: diffs it against sent_colors      |
+    | and puts the differences on the wire.                 |
+    \*-----------------------------------------------------*/
+    void                        SendPerKeyFrame(std::vector<RGBColor>& snapshot);
+
+    /*-----------------------------------------------------*\
+    | Build one matrix (map != nullptr) or linear           |
+    | zone from a name + geometry + (led name, wire         |
+    | value) list. Shared by the static-table layout        |
+    | paths (mouse, headset). TODO: fold the per-type       |
+    | layout tables into one generic DeviceLayout           |
+    | table + resolver once the G522 and the ported         |
+    | keyboards are hardware-confirmed as-is.               |
+    \*-----------------------------------------------------*/
+    void                        AddLayoutZone(const std::string&                                   zone_name,
+                                              zone_type                                            type,
+                                              unsigned int                                         rows,
+                                              unsigned int                                         cols,
+                                              const unsigned int*                                  map,
+                                              const std::vector<std::pair<std::string, uint16_t>>& zone_leds);
 
     /*---------------------------------------------------------*\
     | When true, the next DeviceUpdateMode cycle sends its      |
@@ -71,4 +107,12 @@ private:
     \*---------------------------------------------------------*/
     std::vector<RGBColor>       sent_colors;
     uint32_t                    last_init_gen = 0;
+
+    /*-----------------------------------------------------*\
+    | Rolling resync cursor (see HIDPP20_RESYNC_KEYS_MIN).  |
+    | Walks the LED list one frame at a time so every key   |
+    | is repainted within a bounded number of frames.       |
+    \*-----------------------------------------------------*/
+    size_t                      resync_cursor = 0;
+
 };
