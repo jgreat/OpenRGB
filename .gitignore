@@ -122,3 +122,9 @@ compile_commands.json
 
 # Generated i18n files
 *.qm
+
+# Nix tooling files
+flake.lock
+.direnv
+result
+result-*
