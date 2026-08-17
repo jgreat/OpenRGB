@@ -9,7 +9,11 @@
 |   SPDX-License-Identifier: GPL-2.0-or-later               |
 \*---------------------------------------------------------*/
 
+#include <map>
+#include <mutex>
+#include <string>
 #include <unordered_set>
+#include <vector>
 #include <hidapi.h>
 #include "DetectionManager.h"
 #include "RazerController.h"
@@ -43,6 +47,285 @@ DetectedControllers DetectRazerControllers(hid_device_info* info, const std::str
 
     return(detected_controllers);
 }
+
+/*---------------------------------------------------------*\
+| Razer wireless multilink (DRAFT / scaffold for upstream). |
+|                                                           |
+| Unifies a wireless mouse's separate transport PIDs        |
+| (wired, dongle, Bluetooth) into ONE OpenRGB device that   |
+| follows the mouse across transports, using the fork's     |
+| linked-device API. The RGB path is the existing per-PID   |
+| Razer protocol, unchanged; the only new hardware surface  |
+| is RazerController::AttachTransport / TransportLost.      |
+| Genuine unknowns are FIXME-stubbed below.                 |
+|                                                           |
+| This is model-agnostic: the whole Razer extended-matrix   |
+| wireless-mouse family shares one protocol, so one generic |
+| detector + a data-driven model table cover them all. Add  |
+| a model = add a row (and disable its legacy per-node      |
+| registration).                                            |
+\*---------------------------------------------------------*/
+
+/*---------------------------------------------------------*\
+| Family table. Each row is one physical mouse and its      |
+| transport PIDs (0 = that transport absent/unknown).       |
+|                                                           |
+| FIXME(hardware): the PID grouping (that these PIDs are    |
+| the SAME physical mouse on its transports) and the BT     |
+| VID are best-effort from OpenRazer/the device table and   |
+| are the edit point to confirm against real hardware.      |
+\*---------------------------------------------------------*/
+struct RazerWirelessModel
+{
+    const char*     name;
+    unsigned short  vid_usb;     /* wired + dongle              */
+    unsigned short  vid_bt;      /* Bluetooth (FIXME: RAZER_VID vs RAZER_BLUETOOTH_VID varies) */
+    unsigned short  pid_wired;
+    unsigned short  pid_dongle;
+    unsigned short  pid_bt;
+};
+
+static const RazerWirelessModel razer_wireless_models[] =
+{
+    /* name                             vid_usb    vid_bt                wired                                     dongle                                     bluetooth                                    */
+    { "Razer Basilisk V3 Pro",          RAZER_VID, RAZER_VID,            RAZER_BASILISK_V3_PRO_WIRED_PID,          RAZER_BASILISK_V3_PRO_WIRELESS_PID,        RAZER_BASILISK_V3_PRO_BLUETOOTH_PID        },
+    { "Razer Basilisk V3 Pro 35K",      RAZER_VID, 0,                    RAZER_BASILISK_V3_PRO_35K_WIRED_PID,      RAZER_BASILISK_V3_PRO_35K_WIRELESS_PID,    0                                          },
+    { "Razer Basilisk V3 Pro 35K PG",   RAZER_VID, RAZER_BLUETOOTH_VID,  RAZER_BASILISK_V3_PRO_35K_PG_WIRED_PID,   RAZER_BASILISK_V3_PRO_35K_PG_WIRELESS_PID, RAZER_BASILISK_V3_PRO_35K_PG_BLUETOOTH_PID },
+    { "Razer Basilisk Ultimate",        RAZER_VID, 0,                    RAZER_BASILISK_ULTIMATE_WIRED_PID,        RAZER_BASILISK_ULTIMATE_WIRELESS_PID,      0                                          },
+    { "Razer Viper Ultimate",           RAZER_VID, 0,                    RAZER_VIPER_ULTIMATE_WIRED_PID,           RAZER_VIPER_ULTIMATE_WIRELESS_PID,         0                                          },
+    { "Razer DeathAdder V2 Pro",        RAZER_VID, 0,                    RAZER_DEATHADDER_V2_PRO_WIRED_PID,        RAZER_DEATHADDER_V2_PRO_WIRELESS_PID,      0                                          },
+    { "Razer Cobra Pro",                RAZER_VID, 0,                    RAZER_COBRA_PRO_WIRED_PID,                RAZER_COBRA_PRO_WIRELESS_PID,              0                                          },
+    /* Add a model = add a row. Then disable its legacy REGISTER_HID_DETECTOR line below. */
+};
+
+/*---------------------------------------------------------*\
+| device_id -> "<model> (<serial>)" for the Label callback. |
+\*---------------------------------------------------------*/
+static std::map<std::string, std::string>   razer_wireless_names;
+static std::mutex                           razer_wireless_names_mutex;
+
+static const char* RazerWirelessModelName(unsigned short pid)
+{
+    for(const RazerWirelessModel& m : razer_wireless_models)
+    {
+        if(pid == m.pid_wired || pid == m.pid_dongle || pid == m.pid_bt)
+        {
+            return(m.name);
+        }
+    }
+    return("Razer Wireless Mouse");
+}
+
+/*---------------------------------------------------------*\
+| A serial is usable only if it holds a non-space char; a   |
+| sleeping mouse behind a dongle returns blank.             |
+\*---------------------------------------------------------*/
+static bool RazerSerialUsable(const std::string& serial)
+{
+    for(size_t i = 0; i < serial.size(); i++)
+    {
+        if(serial[i] != ' ' && serial[i] != '\0')
+        {
+            return(true);
+        }
+    }
+    return(false);
+}
+
+/*---------------------------------------------------------*\
+| Enumerate: which device does this node reach? Probe the   |
+| node's serial (0x82) and use it as the cross-transport    |
+| identity.                                                 |
+|                                                           |
+| FIXME(hardware, CRITICAL): dedup is string-equality on    |
+| device_id, so 0x82 must return the SAME serial over the   |
+| cable, the dongle, and Bluetooth for one physical mouse.  |
+| UNVERIFIED. The dongle may proxy the request, answer with |
+| ITS OWN serial, or return nothing while the mouse sleeps; |
+| Bluetooth may differ again. If the serials diverge the    |
+| device forks into 2-3 OpenRGB devices instead of one that |
+| follows the transports. To finish: capture 0x82 on each   |
+| transport of one unit; if they differ, derive the id from |
+| a field that is constant (e.g. a receiver-reported mouse  |
+| serial) and map every transport onto it.                  |
+\*---------------------------------------------------------*/
+static std::vector<std::string> RazerWirelessEnumerate(hid_device_info* info)
+{
+    std::vector<std::string> ids;
+
+    hid_device* dev = hid_open_path(info->path);
+    if(dev == nullptr)
+    {
+        return(ids);
+    }
+
+    /*-----------------------------------------------------*\
+    | Probe on the stack: the ctor does no hardware writes  |
+    | for these PIDs and is never Initialize()d. Its dtor   |
+    | closes the handle.                                    |
+    \*-----------------------------------------------------*/
+    {
+        RazerController probe(dev, dev, info->path, info->product_id, RazerWirelessModelName(info->product_id));
+        std::string     serial = probe.GetSerialString();
+
+        if(RazerSerialUsable(serial))
+        {
+            std::string device_id = std::string("razer-wireless:") + serial;
+
+            std::lock_guard<std::mutex> lock(razer_wireless_names_mutex);
+            razer_wireless_names[device_id] = std::string(RazerWirelessModelName(info->product_id)) + " (" + serial + ")";
+
+            ids.push_back(device_id);
+        }
+        /*-------------------------------------------------*\
+        | Blank serial: asleep/unreadable on this node.     |
+        | Return nothing (never a path-based id; it would   |
+        | break cross-transport dedup). See the wake FIXME. |
+        \*-------------------------------------------------*/
+    }
+
+    return(ids);
+}
+
+/*---------------------------------------------------------*\
+| Create: build the controller for this node. Shares the    |
+| DetectRazerControllers build; the RazerController ctor    |
+| maps the node PID to the right razer_device table entry.  |
+| Empty return = present-but-unreachable (booked, retried). |
+\*---------------------------------------------------------*/
+static DetectedControllers RazerWirelessCreate(hid_device_info* info, const std::string& /*device_id*/)
+{
+    DetectedControllers detected;
+
+    hid_device* dev = hid_open_path(info->path);
+    if(dev == nullptr)
+    {
+        return(detected);
+    }
+
+    RazerController* controller = new RazerController(dev, dev, info->path, info->product_id, RazerWirelessModelName(info->product_id));
+
+    /*-----------------------------------------------------*\
+    | Confirm the mouse actually answered on this node; a   |
+    | dongle present with the mouse asleep reads blank.     |
+    \*-----------------------------------------------------*/
+    if(!RazerSerialUsable(controller->GetSerialString()))
+    {
+        delete controller;
+        return(detected);
+    }
+
+    detected.push_back(new RGBController_Razer(controller));
+    return(detected);
+}
+
+/*---------------------------------------------------------*\
+| Attach: a further transport node for a device we hold.    |
+\*---------------------------------------------------------*/
+static bool RazerWirelessAttach(RGBController* owner, hid_device_info* info, const std::string& /*device_id*/)
+{
+    RGBController_Razer* rgb = dynamic_cast<RGBController_Razer*>(owner);
+    if(rgb == nullptr)
+    {
+        return(false);
+    }
+
+    hid_device* link = hid_open_path(info->path);
+    if(link == nullptr)
+    {
+        return(false);
+    }
+
+    if(!rgb->GetController()->AttachTransport(link, link, info->path, info->product_id))
+    {
+        hid_close(link);
+        return(false);
+    }
+
+    return(true);
+}
+
+/*---------------------------------------------------------*\
+| Detach: a transport node left. False when the last is     |
+| gone so the manager tears the device down.                |
+\*---------------------------------------------------------*/
+static bool RazerWirelessDetach(RGBController* owner, const std::string& path)
+{
+    RGBController_Razer* rgb = dynamic_cast<RGBController_Razer*>(owner);
+    if(rgb == nullptr)
+    {
+        return(false);
+    }
+
+    return(rgb->GetController()->TransportLost(path));
+}
+
+/*---------------------------------------------------------*\
+| Label: per-physical-device settings entry, keyed by       |
+| serial. "" when unknown (never a placeholder).            |
+\*---------------------------------------------------------*/
+static std::string RazerWirelessLabel(const std::string& device_id)
+{
+    std::lock_guard<std::mutex> lock(razer_wireless_names_mutex);
+    std::map<std::string, std::string>::iterator it = razer_wireless_names.find(device_id);
+    if(it != razer_wireless_names.end())
+    {
+        return(it->second);
+    }
+    return("");
+}
+
+static HIDLinkedDeviceCallbacks RazerWirelessLinkedCallbacks()
+{
+    HIDLinkedDeviceCallbacks callbacks;
+    callbacks.Enumerate = RazerWirelessEnumerate;
+    callbacks.Create    = RazerWirelessCreate;
+    callbacks.Attach    = RazerWirelessAttach;
+    callbacks.Detach    = RazerWirelessDetach;
+    callbacks.Label     = RazerWirelessLabel;
+    return(callbacks);
+}
+
+/*---------------------------------------------------------*\
+| Register a linked detector for each present transport PID |
+| in the family table. Same name per model = one settings   |
+| entry per model; Label gives the per-unit (serial) entry. |
+|                                                           |
+| Interface 0x00 / usage-page 0x01 / usage 0x02 matches the |
+| legacy per-node mouse registrations (disabled below).     |
+|                                                           |
+| FIXME(hardware): the Bluetooth signature (VID + I/P/U) is |
+| a placeholder; BT mice usually enumerate under            |
+| RAZER_BLUETOOTH_VID with different report framing.        |
+\*---------------------------------------------------------*/
+static bool RazerWirelessRegisterAll()
+{
+    HIDLinkedDeviceCallbacks callbacks = RazerWirelessLinkedCallbacks();
+
+    for(const RazerWirelessModel& m : razer_wireless_models)
+    {
+        if(m.pid_wired)
+        {
+            DetectionManager::get()->RegisterHIDLinkedDeviceDetector(m.name, callbacks, m.vid_usb, m.pid_wired,  0x00, 0x01, 0x02);
+        }
+        if(m.pid_dongle)
+        {
+            DetectionManager::get()->RegisterHIDLinkedDeviceDetector(m.name, callbacks, m.vid_usb, m.pid_dongle, 0x00, 0x01, 0x02);
+        }
+        if(m.pid_bt)
+        {
+            DetectionManager::get()->RegisterHIDLinkedDeviceDetector(m.name, callbacks, m.vid_bt,  m.pid_bt,     0x00, 0x01, 0x02);
+        }
+    }
+
+    return(true);
+}
+
+/*---------------------------------------------------------*\
+| Static-init trampoline, mirroring how the REGISTER_*      |
+| macro objects self-register before detection starts.      |
+\*---------------------------------------------------------*/
+static bool razer_wireless_multilink_registered = RazerWirelessRegisterAll();
 
 /*---------------------------------------------------------*\
 | Tracks the paths used in DetectRazerARGBControllers so    |
@@ -314,23 +597,33 @@ REGISTER_HID_DETECTOR_IPU("Razer Abyssus Elite D.Va Edition",                Det
 REGISTER_HID_DETECTOR_IPU("Razer Abyssus Essential",                         DetectRazerControllers,        RAZER_VID,  RAZER_ABYSSUS_ESSENTIAL_PID,                    0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Basilisk",                                  DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_PID,                             0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Basilisk Essential",                        DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_ESSENTIAL_PID,                   0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk Ultimate (Wired)",                 DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_ULTIMATE_WIRED_PID,              0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk Ultimate (Wireless)",              DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_ULTIMATE_WIRELESS_PID,           0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk Ultimate (Wired)",                 DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_ULTIMATE_WIRED_PID,              0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk Ultimate (Wireless)",              DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_ULTIMATE_WIRELESS_PID,           0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Basilisk V2",                               DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V2_PID,                          0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3",                               DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PID,                          0x03,   0x0C,   0x01);
 REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 35K",                           DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_35K_PID,                      0x03,   0x0C,   0x01);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro (Wired)",                   DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_WIRED_PID,                0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro (Wireless)",                DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_WIRELESS_PID,             0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K (Wired)",               DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_WIRED_PID,            0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K (Wireless)",            DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_WIRELESS_PID,         0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro (Wired)",                   DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_WIRED_PID,                0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro (Wireless)",                DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_WIRELESS_PID,             0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K (Wired)",               DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_WIRED_PID,            0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K (Wireless)",            DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_WIRELESS_PID,         0x00,   0x01,   0x02);
 // REGISTER_HID_DETECTOR_PU ("Razer Basilisk V3 Pro (Bluetooth)",               DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_PRO_BLUETOOTH_PID,                    0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K Phantom Green (Wired)",    DetectRazerControllers,     RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_PG_WIRED_PID,         0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K Phantom Green (Wireless)", DetectRazerControllers,     RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_PG_WIRELESS_PID,      0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K Phantom Green (Wired)",    DetectRazerControllers,     RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_PG_WIRED_PID,         0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 Pro 35K Phantom Green (Wireless)", DetectRazerControllers,     RAZER_VID,  RAZER_BASILISK_V3_PRO_35K_PG_WIRELESS_PID,      0x00,   0x01,   0x02);
 // REGISTER_HID_DETECTOR_PU("Razer Basilisk V3 Pro 35K Phantom Green (Bluetooth)",DetectRazerControllers,      RAZER_BLUETOOTH_VID, RAZER_BASILISK_V3_PRO_35K_PG_BLUETOOTH_PID,    0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Basilisk V3 X HyperSpeed",                  DetectRazerControllers,        RAZER_VID,  RAZER_BASILISK_V3_X_HYPERSPEED_PID,             0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Cobra",                                     DetectRazerControllers,        RAZER_VID,  RAZER_COBRA_PID,                                0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Cobra Pro (Wired)",                         DetectRazerControllers,        RAZER_VID,  RAZER_COBRA_PRO_WIRED_PID,                      0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Cobra Pro (Wireless)",                      DetectRazerControllers,        RAZER_VID,  RAZER_COBRA_PRO_WIRELESS_PID,                   0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Cobra Pro (Wired)",                         DetectRazerControllers,        RAZER_VID,  RAZER_COBRA_PRO_WIRED_PID,                      0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Cobra Pro (Wireless)",                      DetectRazerControllers,        RAZER_VID,  RAZER_COBRA_PRO_WIRELESS_PID,                   0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Deathadder Chroma",                         DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_CHROMA_PID,                    0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Deathadder Elite",                          DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_ELITE_PID,                     0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Deathadder Essential",                      DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_ESSENTIAL_PID,                 0x00,   0x01,   0x02);
@@ -338,8 +631,10 @@ REGISTER_HID_DETECTOR_IPU("Razer Deathadder Essential V2",                   Det
 REGISTER_HID_DETECTOR_IPU("Razer Deathadder Essential White Edition",        DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_ESSENTIAL_WHITE_EDITION_PID,   0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Deathadder V2",                             DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_V2_PID,                        0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Deathadder V2 Mini",                        DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_V2_MINI_PID,                   0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Deathadder V2 Pro (Wired)",                 DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_V2_PRO_WIRED_PID,              0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Deathadder V2 Pro (Wireless)",              DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_V2_PRO_WIRELESS_PID,           0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Deathadder V2 Pro (Wired)",                 DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_V2_PRO_WIRED_PID,              0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Deathadder V2 Pro (Wireless)",              DetectRazerControllers,        RAZER_VID,  RAZER_DEATHADDER_V2_PRO_WIRELESS_PID,           0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Diamondback",                               DetectRazerControllers,        RAZER_VID,  RAZER_DIAMONDBACK_CHROMA_PID,                   0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Lancehead 2017 (Wired)",                    DetectRazerControllers,        RAZER_VID,  RAZER_LANCEHEAD_2017_WIRED_PID,                 0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Lancehead 2017 (Wireless)",                 DetectRazerControllers,        RAZER_VID,  RAZER_LANCEHEAD_2017_WIRELESS_PID,              0x00,   0x01,   0x02);
@@ -368,8 +663,10 @@ REGISTER_HID_DETECTOR_IPU("Razer Naga Pro V2 (Wireless)",                    Det
 REGISTER_HID_DETECTOR_IPU("Razer Viper",                                     DetectRazerControllers,        RAZER_VID,  RAZER_VIPER_PID,                                0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Viper 8kHz",                                DetectRazerControllers,        RAZER_VID,  RAZER_VIPER_8KHZ_PID,                           0x00,   0x01,   0x02);
 REGISTER_HID_DETECTOR_IPU("Razer Viper Mini",                                DetectRazerControllers,        RAZER_VID,  RAZER_VIPER_MINI_PID,                           0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Viper Ultimate (Wired)",                    DetectRazerControllers,        RAZER_VID,  RAZER_VIPER_ULTIMATE_WIRED_PID,                 0x00,   0x01,   0x02);
-REGISTER_HID_DETECTOR_IPU("Razer Viper Ultimate (Wireless)",                 DetectRazerControllers,        RAZER_VID,  RAZER_VIPER_ULTIMATE_WIRELESS_PID,              0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Viper Ultimate (Wired)",                    DetectRazerControllers,        RAZER_VID,  RAZER_VIPER_ULTIMATE_WIRED_PID,                 0x00,   0x01,   0x02);
+    // [multilink] handled by the Razer wireless linked detector above (RazerWirelessRegisterAll)
+    // REGISTER_HID_DETECTOR_IPU("Razer Viper Ultimate (Wireless)",                 DetectRazerControllers,        RAZER_VID,  RAZER_VIPER_ULTIMATE_WIRELESS_PID,              0x00,   0x01,   0x02);
 
 /*-----------------------------------------------------------------------------------------------------*\
 | Keypads                                                                                               |
