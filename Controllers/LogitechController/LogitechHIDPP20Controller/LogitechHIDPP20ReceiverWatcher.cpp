@@ -27,6 +27,17 @@ static const int WATCHER_READ_ERROR_LIMIT = 10;
 static std::map<std::pair<std::string, uint8_t>, LogitechHIDPP20Controller*> subdevice_registry;
 static std::mutex                                                            subdevice_registry_mutex;
 
+/*---------------------------------------------------------*\
+| How to build a device, set by the detector.               |
+\*---------------------------------------------------------*/
+static LogitechHIDPP20ReceiverWatcher::BuilderFunction       subdevice_builder;
+
+void LogitechHIDPP20ReceiverWatcher::SetBuilder(BuilderFunction builder)
+{
+    std::lock_guard<std::mutex> lock(subdevice_registry_mutex);
+    subdevice_builder = builder;
+}
+
 void LogitechHIDPP20ReceiverWatcher::RegisterSubDevice(const std::string& node_path, uint8_t index, LogitechHIDPP20Controller* controller)
 {
     std::lock_guard<std::mutex> lock(subdevice_registry_mutex);
@@ -87,6 +98,13 @@ void LogitechHIDPP20ReceiverWatcher::PokeNode(const std::string& node_path, int 
     }
 }
 
+bool LogitechHIDPP20ReceiverWatcher::HasSubDevice(const std::string& node_path, uint8_t index)
+{
+    std::lock_guard<std::mutex> lock(subdevice_registry_mutex);
+
+    return subdevice_registry.count(std::make_pair(node_path, index)) != 0;
+}
+
 LogitechHIDPP20ReceiverWatcher::LogitechHIDPP20ReceiverWatcher(const std::string& node_path, uint8_t bridge_feat_idx,
                                                                uint8_t bridge_report_id, bool bridge_addressed)
 {
@@ -97,6 +115,7 @@ LogitechHIDPP20ReceiverWatcher::LogitechHIDPP20ReceiverWatcher(const std::string
     this->log_tag          = "[Logitech receiver watcher @ " + node_path + "]";
     this->dev              = nullptr;
     this->reader_thread    = nullptr;
+    this->worker_thread    = nullptr;
     this->running          = false;
     this->alive            = false;
 }
@@ -104,11 +123,18 @@ LogitechHIDPP20ReceiverWatcher::LogitechHIDPP20ReceiverWatcher(const std::string
 LogitechHIDPP20ReceiverWatcher::~LogitechHIDPP20ReceiverWatcher()
 {
     running.store(false);
+    queue_cv.notify_all();
 
     if(reader_thread)
     {
         reader_thread->join();
         delete reader_thread;
+    }
+
+    if(worker_thread)
+    {
+        worker_thread->join();
+        delete worker_thread;
     }
 
     if(dev)
@@ -130,6 +156,7 @@ bool LogitechHIDPP20ReceiverWatcher::Start()
     alive.store(true);
 
     reader_thread = new std::thread(&LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc, this);
+    worker_thread = new std::thread(&LogitechHIDPP20ReceiverWatcher::WorkerThreadFunc, this);
 
     LOG_INFO("%s Watching for connection events", LOG_TAG);
 
@@ -142,10 +169,34 @@ bool LogitechHIDPP20ReceiverWatcher::IsAlive()
 }
 
 /*---------------------------------------------------------*\
-| A slot changed state. A built controller gets the nudge,  |
-| its own threads take it from there. A slot with no        |
-| controller has nothing to nudge: it is built by the next  |
-| detection pass.                                           |
+| Hand a slot to the worker, once. Repeated connection      |
+| events for a slot that cannot answer must not queue       |
+| more than one build.                                      |
+\*---------------------------------------------------------*/
+void LogitechHIDPP20ReceiverWatcher::QueueBuild(uint8_t index)
+{
+    {
+        std::lock_guard<std::mutex> lock(queue_mutex);
+
+        for(std::deque<uint8_t>::iterator it = build_queue.begin(); it != build_queue.end(); ++it)
+        {
+            if(*it == index)
+            {
+                return;
+            }
+        }
+
+        build_queue.push_back(index);
+    }
+
+    queue_cv.notify_all();
+}
+
+/*---------------------------------------------------------*\
+| A slot changed state. A built controller gets the nudge   |
+| and its own threads handle the wake; a slot with no       |
+| controller was unreachable when the pass ran, so build    |
+| it now.                                                   |
 \*---------------------------------------------------------*/
 void LogitechHIDPP20ReceiverWatcher::OnConnection(uint8_t index, int direction)
 {
@@ -155,7 +206,68 @@ void LogitechHIDPP20ReceiverWatcher::OnConnection(uint8_t index, int direction)
         return;
     }
 
-    LOG_DEBUG("%s index=0x%02X has no controller to nudge", LOG_TAG, index);
+    if(direction < 0)
+    {
+        return;
+    }
+
+    /*-----------------------------------------------------*\
+    | Whether this slot is one we know is the builder's     |
+    | answer to give: it holds what every enumerated slot   |
+    | needs to be built, and it outlives the pass.          |
+    \*-----------------------------------------------------*/
+    QueueBuild(index);
+}
+
+/*---------------------------------------------------------*\
+| Builds happen here, off the read loop, one at a time.     |
+\*---------------------------------------------------------*/
+void LogitechHIDPP20ReceiverWatcher::WorkerThreadFunc()
+{
+    while(running.load())
+    {
+        uint8_t index = 0;
+        bool    have  = false;
+
+        {
+            std::unique_lock<std::mutex> lock(queue_mutex);
+
+            queue_cv.wait(lock, [this]{ return !build_queue.empty() || !running.load(); });
+
+            if(!running.load())
+            {
+                return;
+            }
+
+            if(!build_queue.empty())
+            {
+                index = build_queue.front();
+                build_queue.pop_front();
+                have  = true;
+            }
+        }
+
+        if(!have)
+        {
+            continue;
+        }
+
+        BuilderFunction builder;
+
+        {
+            std::lock_guard<std::mutex> lock(subdevice_registry_mutex);
+            builder = subdevice_builder;
+        }
+
+        if(!builder)
+        {
+            continue;
+        }
+
+        LOG_INFO("%s index=0x%02X connected, building it", LOG_TAG, index);
+
+        builder(node_path, index);
+    }
 }
 
 /*---------------------------------------------------------*\
@@ -219,6 +331,19 @@ void LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc()
 
             PokeNode(node_path, direction);
 
+            if(direction > 0)
+            {
+                /*-----------------------------------------*\
+                | A bridge event carries no slot index, so  |
+                | a sub-device with no controller is the    |
+                | dongle's own default index.               |
+                \*-----------------------------------------*/
+                if(!HasSubDevice(node_path, LOGITECH_DEFAULT_DEVICE_INDEX))
+                {
+                    QueueBuild(LOGITECH_DEFAULT_DEVICE_INDEX);
+                }
+            }
+
             continue;
         }
 
@@ -261,5 +386,6 @@ void LogitechHIDPP20ReceiverWatcher::ReaderThreadFunc()
     }
 
     alive.store(false);
+    queue_cv.notify_all();
 }
 

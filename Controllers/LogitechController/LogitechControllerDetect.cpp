@@ -995,11 +995,14 @@ public:
 
 static HIDPP20WatcherShutdown hidpp20_watcher_shutdown;
 
+static bool HIDPP20BuildForWatcher(const std::string& node_path, uint8_t index);
+
 static void HIDPP20RegisterHook()
 {
     if(!hidpp20_hook_registered)
     {
         DetectionManager::get()->RegisterPreDetectionHook(HIDPP20PreDetectionReset);
+        LogitechHIDPP20ReceiverWatcher::SetBuilder(HIDPP20BuildForWatcher);
         hidpp20_hook_registered = true;
     }
 }
@@ -1262,31 +1265,110 @@ static std::vector<std::string> HIDPP20Enumerate(hid_device_info* info)
 }
 
 /*---------------------------------------------------------*\
-| Create: build the controller for a device we              |
-| have not seen before.                                     |
-|                                                           |
-| Returning nothing means "it is there, we just cannot      |
-| reach it yet", asleep, switched off, paired to another    |
-| host, and DetectionManager keeps trying. A device that    |
-| answers but has no lighting is a different thing, and     |
-| says so, or it would be probed for ever.                  |
+| What it takes to build one device: the node, which slot   |
+| on it, and how to talk to it. Kept past the pass that     |
+| found it so the node watcher can build the same device    |
+| when it turns up later.                                   |
 \*---------------------------------------------------------*/
-static DetectedControllers HIDPP20Create(hid_device_info* info, const std::string& device_id)
+class HIDPP20BuildTarget
 {
-    DetectedControllers detected;
+public:
+    std::string                 node_path;
+    uint8_t                     index               = LOGITECH_DEFAULT_DEVICE_INDEX;
+    uint16_t                    usage_page          = 0;
+    uint16_t                    vendor_id           = 0;
+    uint16_t                    product_id          = 0;
+    bool                        behind_receiver     = false;
+    std::shared_ptr<std::mutex> node_mutex;
+    std::string                 pairing_name;
+};
 
-    HIDPP20Slot slot;
-    bool        behind_receiver = HIDPP20LookupSlot(device_id, std::string(info->path), slot);
+static std::map<std::pair<std::string, uint8_t>, HIDPP20BuildTarget>    hidpp20_build_targets;
 
-    std::string node_path  = std::string(info->path);
-    uint8_t     dev_index  = behind_receiver ? slot.index : (uint8_t)LOGITECH_DEFAULT_DEVICE_INDEX;
-    uint16_t    usage_page = (uint16_t)info->usage_page;
+/*---------------------------------------------------------*\
+| Slots being built right now. A detection pass and a       |
+| watcher can reach the same slot at the same moment; the   |
+| first to claim it builds, the second skips it.            |
+\*---------------------------------------------------------*/
+static std::set<std::pair<std::string, uint8_t>>                        hidpp20_building;
 
-    hid_device* dev = hid_open_path(node_path.c_str());
+class HIDPP20BuildClaim
+{
+public:
+    HIDPP20BuildClaim(const std::string& node_path, uint8_t index)
+    {
+        key    = std::make_pair(node_path, index);
+
+        std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+        held = hidpp20_building.insert(key).second;
+    }
+
+    ~HIDPP20BuildClaim()
+    {
+        if(!held)
+        {
+            return;
+        }
+
+        std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+        hidpp20_building.erase(key);
+    }
+
+    bool Held() const   { return held; }
+
+private:
+    std::pair<std::string, uint8_t> key;
+    bool                            held;
+};
+
+static void HIDPP20RecordTarget(const HIDPP20BuildTarget& target)
+{
+    std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+    hidpp20_build_targets[std::make_pair(target.node_path, target.index)] = target;
+}
+
+static bool HIDPP20LookupTarget(const std::string& node_path, uint8_t index, HIDPP20BuildTarget& target_out)
+{
+    std::lock_guard<std::mutex> lock(hidpp20_registry_mutex);
+
+    std::map<std::pair<std::string, uint8_t>, HIDPP20BuildTarget>::iterator it =
+        hidpp20_build_targets.find(std::make_pair(node_path, index));
+
+    if(it == hidpp20_build_targets.end())
+    {
+        return false;
+    }
+
+    target_out = it->second;
+
+    return true;
+}
+
+/*---------------------------------------------------------*\
+| Build one device. Returns nullptr for a device that is    |
+| not reachable yet and for one that answers with no        |
+| lighting; both leave the target on file, so a device      |
+| that was asleep is built when its dongle reports it.      |
+\*---------------------------------------------------------*/
+static RGBController_LogitechHIDPP20* HIDPP20BuildController(const HIDPP20BuildTarget& target)
+{
+    HIDPP20BuildClaim claim(target.node_path, target.index);
+
+    if(!claim.Held())
+    {
+        LOG_DEBUG("[Logitech HID++ 2.0] %s index=0x%02X is already being built",
+                  target.node_path.c_str(), target.index);
+        return(nullptr);
+    }
+
+    hid_device* dev = hid_open_path(target.node_path.c_str());
 
     if(dev == nullptr)
     {
-        return(detected);
+        return(nullptr);
     }
 
     /*-----------------------------------------------------*\
@@ -1301,10 +1383,10 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
     \*-----------------------------------------------------*/
     hid_device* perkey_vl = nullptr;
 
-    if(usage_page == 0xFF43)
+    if(target.usage_page == 0xFF43)
     {
-        std::string      device_key = LogitechDevicePathKey(node_path.c_str());
-        hid_device_info* enumerated = hid_enumerate(info->vendor_id, info->product_id);
+        std::string      device_key = LogitechDevicePathKey(target.node_path.c_str());
+        hid_device_info* enumerated = hid_enumerate(target.vendor_id, target.product_id);
 
         for(hid_device_info* n = enumerated; n != nullptr; n = n->next)
         {
@@ -1324,31 +1406,30 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
         perkey_vl = dev;
     }
 
-    LogitechHIDPP20Controller* controller = new LogitechHIDPP20Controller(dev, node_path.c_str(), dev_index,
-                                                                          behind_receiver, slot.node_mutex, usage_page,
-                                                                          perkey_vl);
+    LogitechHIDPP20Controller* controller = new LogitechHIDPP20Controller(dev, target.node_path.c_str(), target.index,
+                                                                          target.behind_receiver, target.node_mutex,
+                                                                          target.usage_page, perkey_vl);
 
-    if(behind_receiver)
+    if(target.behind_receiver)
     {
-        controller->SetPairingName(slot.pairing_name);
+        controller->SetPairingName(target.pairing_name);
     }
 
     if(!controller->Probe())
     {
         /*-------------------------------------------------*\
-        | The receiver says it is paired here; it just is   |
-        | not answering. Leave it on the books, the node    |
-        | watcher hears the 0x41 when it wakes and asks     |
-        | DetectionManager to build it.                     |
+        | The receiver reports it as paired here, but it    |
+        | is not answering. The watcher builds it on the    |
+        | 0x41 connection notification.                     |
         \*-------------------------------------------------*/
         delete controller;
 
-        if(behind_receiver)
+        if(target.behind_receiver)
         {
-            HIDPP20EnsureWatcher(node_path, 0, 0, false);
+            HIDPP20EnsureWatcher(target.node_path, 0, 0, false);
         }
 
-        return(detected);
+        return(nullptr);
     }
 
     const HIDPP20DeviceCapabilities& caps = controller->GetCapabilities();
@@ -1358,10 +1439,6 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
         controller->Initialize();
 
         RGBController_LogitechHIDPP20* rgb_controller = new RGBController_LogitechHIDPP20(controller);
-
-        LOG_INFO("[%s] Registering RGB controller (device %s)", caps.device_name.c_str(), device_id.c_str());
-
-        detected.push_back(rgb_controller);
 
         /*-------------------------------------------------*\
         | Reader and power threads from the start, so we    |
@@ -1377,7 +1454,7 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
                 controller->StartEventWatcher();
             }
         }
-        else if(behind_receiver || controller->HasBridge())
+        else if(target.behind_receiver || controller->HasBridge())
         {
             /*---------------------------------------------*\
             | No power management and no WirelessStatus;    |
@@ -1391,41 +1468,40 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
         | Wireless devices answer to the node watcher's     |
         | nudges; keep it current on who is built here.     |
         \*-------------------------------------------------*/
-        if(behind_receiver)
+        if(target.behind_receiver)
         {
-            LogitechHIDPP20ReceiverWatcher::RegisterSubDevice(node_path, dev_index, controller);
-            HIDPP20EnsureWatcher(node_path, 0, 0, false);
+            LogitechHIDPP20ReceiverWatcher::RegisterSubDevice(target.node_path, target.index, controller);
+            HIDPP20EnsureWatcher(target.node_path, 0, 0, false);
         }
         else if(controller->HasBridge())
         {
             const HIDPP20Transport& transport = controller->GetTransport();
 
-            LogitechHIDPP20ReceiverWatcher::RegisterSubDevice(node_path, dev_index, controller);
-            HIDPP20EnsureWatcher(node_path, transport.bridge_feat_idx, transport.report_id,
+            LogitechHIDPP20ReceiverWatcher::RegisterSubDevice(target.node_path, target.index, controller);
+            HIDPP20EnsureWatcher(target.node_path, transport.bridge_feat_idx, transport.report_id,
                                  transport.addressed);
         }
 
-        return(detected);
+        return(rgb_controller);
     }
 
     if(controller->HasBridge() && controller->GetTransport().bridge_mtu == 0)
     {
         /*-------------------------------------------------*\
         | A dongle whose sub-device is not powered on. The  |
-        | device stays booked; the node watcher hears the   |
-        | bridge's ConnectionStateChangedEvent and asks     |
-        | DetectionManager to build it.                     |
+        | watcher builds it on the bridge's                 |
+        | ConnectionStateChangedEvent.                      |
         \*-------------------------------------------------*/
         LOG_INFO("[%s] Dongle has no sub-device yet", caps.device_name.c_str());
 
         const HIDPP20Transport& transport = controller->GetTransport();
 
-        HIDPP20EnsureWatcher(node_path, transport.bridge_feat_idx, transport.report_id,
+        HIDPP20EnsureWatcher(target.node_path, transport.bridge_feat_idx, transport.report_id,
                              transport.addressed);
 
         delete controller;
 
-        return(detected);
+        return(nullptr);
     }
 
     /*-----------------------------------------------------*\
@@ -1435,7 +1511,106 @@ static DetectedControllers HIDPP20Create(hid_device_info* info, const std::strin
 
     delete controller;
 
+    return(nullptr);
+}
+
+/*---------------------------------------------------------*\
+| Create: build the controller for a device this pass has   |
+| not built yet.                                            |
+|                                                           |
+| Returning nothing means "it is there, we just cannot      |
+| reach it yet", asleep, switched off, paired to another    |
+| host. The target is on file either way.                   |
+\*---------------------------------------------------------*/
+static DetectedControllers HIDPP20Create(hid_device_info* info, const std::string& device_id)
+{
+    DetectedControllers detected;
+
+    HIDPP20Slot         slot;
+    HIDPP20BuildTarget  target;
+
+    target.behind_receiver = HIDPP20LookupSlot(device_id, std::string(info->path), slot);
+    target.node_path       = std::string(info->path);
+    target.index           = target.behind_receiver ? slot.index : (uint8_t)LOGITECH_DEFAULT_DEVICE_INDEX;
+    target.usage_page      = (uint16_t)info->usage_page;
+    target.vendor_id       = (uint16_t)info->vendor_id;
+    target.product_id      = (uint16_t)info->product_id;
+    target.node_mutex      = slot.node_mutex;
+    target.pairing_name    = slot.pairing_name;
+
+    HIDPP20RecordTarget(target);
+
+    RGBController_LogitechHIDPP20* rgb_controller = HIDPP20BuildController(target);
+
+    if(rgb_controller != nullptr)
+    {
+        LOG_INFO("[%s] Registering RGB controller (device %s)",
+                 rgb_controller->GetController()->GetCapabilities().device_name.c_str(), device_id.c_str());
+
+        detected.push_back(rgb_controller);
+    }
+
     return(detected);
+}
+
+/*---------------------------------------------------------*\
+| Build a device the node watcher reports as connected.     |
+| Runs on the watcher's worker thread, never on its reader. |
+|                                                           |
+| A pass in flight may be building this very device, so     |
+| wait it out, then check the sub-device registry, which    |
+| is the live answer to whether this slot has a controller. |
+| A link established is not a device ready to answer: a     |
+| failed build leaves the target recorded for the next      |
+| connection event.                                         |
+\*---------------------------------------------------------*/
+static bool HIDPP20BuildForWatcher(const std::string& node_path, uint8_t index)
+{
+    HIDPP20BuildTarget target;
+
+    if(!HIDPP20LookupTarget(node_path, index, target))
+    {
+        LOG_DEBUG("[Logitech HID++ 2.0] %s index=0x%02X connected but was never enumerated, leaving it to the next detection",
+                  node_path.c_str(), index);
+        return false;
+    }
+
+    DetectionManager::get()->WaitForDetection();
+
+    if(LogitechHIDPP20ReceiverWatcher::HasSubDevice(node_path, index))
+    {
+        return false;
+    }
+
+    /*-----------------------------------------------------*\
+    | Nothing is registered once teardown starts.           |
+    \*-----------------------------------------------------*/
+    {
+        std::lock_guard<std::mutex> lock(hidpp20_watcher_mutex);
+
+        if(!hidpp20_watchers_enabled)
+        {
+            return false;
+        }
+    }
+
+    RGBController_LogitechHIDPP20* rgb_controller = HIDPP20BuildController(target);
+
+    if(rgb_controller == nullptr)
+    {
+        return false;
+    }
+
+    LOG_INFO("[%s] Connected, registering RGB controller",
+             rgb_controller->GetController()->GetCapabilities().device_name.c_str());
+
+    /*-----------------------------------------------------*\
+    | The node it was built on, so the unplug callback      |
+    | unregisters it with everything else on that node.     |
+    \*-----------------------------------------------------*/
+    DetectionManager::get()->RegisterRGBController(rgb_controller, node_path);
+
+    return true;
 }
 
 /*---------------------------------------------------------*\
