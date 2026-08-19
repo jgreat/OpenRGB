@@ -36,7 +36,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Static;
     Static.name       = "Static";
     Static.value      = K500_MODE_STATIC;
-    Static.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Static.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Static.color_mode = MODE_COLORS_MODE_SPECIFIC;
     Static.colors_min = 1;
     Static.colors_max = 1;
@@ -52,7 +52,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Spiral;
     Spiral.name       = "Spiral";
     Spiral.value      = K500_MODE_SPIRAL;
-    Spiral.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Spiral.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Spiral.color_mode = MODE_COLORS_NONE;
     Spiral.brightness_min = K500_BRIGHTNESS_MIN;
     Spiral.brightness_max = K500_BRIGHTNESS_MAX;
@@ -65,7 +65,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Laser;
     Laser.name       = "Laser";
     Laser.value      = K500_MODE_LASER;
-    Laser.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Laser.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Laser.color_mode = MODE_COLORS_NONE;
     Laser.brightness_min = K500_BRIGHTNESS_MIN;
     Laser.brightness_max = K500_BRIGHTNESS_MAX;
@@ -78,7 +78,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Drifting;
     Drifting.name       = "Drifting";
     Drifting.value      = K500_MODE_DRIFTING;
-    Drifting.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Drifting.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Drifting.color_mode = MODE_COLORS_NONE;
     Drifting.brightness_min = K500_BRIGHTNESS_MIN;
     Drifting.brightness_max = K500_BRIGHTNESS_MAX;
@@ -91,7 +91,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode FadingTrace;
     FadingTrace.name       = "Fading Trace";
     FadingTrace.value      = K500_MODE_FADING_TRACE;
-    FadingTrace.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    FadingTrace.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     FadingTrace.color_mode = MODE_COLORS_MODE_SPECIFIC;
     FadingTrace.colors_min = 1;
     FadingTrace.colors_max = 1;
@@ -107,7 +107,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Breathing;
     Breathing.name       = "Breathing";
     Breathing.value      = K500_MODE_BREATHING;
-    Breathing.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Breathing.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Breathing.color_mode = MODE_COLORS_MODE_SPECIFIC;
     Breathing.colors_min = 1;
     Breathing.colors_max = 1;
@@ -123,7 +123,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Customize;
     Customize.name          = "Custom";
     Customize.value         = K500_MODE_CUSTOMIZE;
-    Customize.flags         = MODE_FLAG_HAS_PER_LED_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Customize.flags         = MODE_FLAG_HAS_PER_LED_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Customize.color_mode    = MODE_COLORS_PER_LED;
     Customize.brightness_min = K500_BRIGHTNESS_MIN;
     Customize.brightness_max = K500_BRIGHTNESS_MAX;
@@ -137,7 +137,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode BreathingRainbow;
     BreathingRainbow.name       = "Breathing (Rainbow)";
     BreathingRainbow.value      = K500_MODE_BREATHING_RAINBOW;
-    BreathingRainbow.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    BreathingRainbow.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     BreathingRainbow.color_mode = MODE_COLORS_NONE;
     BreathingRainbow.brightness_min = K500_BRIGHTNESS_MIN;
     BreathingRainbow.brightness_max = K500_BRIGHTNESS_MAX;
@@ -150,7 +150,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Starlight;
     Starlight.name       = "Starlight";
     Starlight.value      = K500_MODE_STARLIGHT;
-    Starlight.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Starlight.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Starlight.color_mode = MODE_COLORS_MODE_SPECIFIC;
     Starlight.colors_min = 1;
     Starlight.colors_max = 1;
@@ -166,7 +166,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode StarlightDual;
     StarlightDual.name       = "Starlight (Dual Colors)";
     StarlightDual.value      = K500_MODE_STARLIGHT_DUAL;
-    StarlightDual.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    StarlightDual.flags      = MODE_FLAG_HAS_MODE_SPECIFIC_COLOR | MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     StarlightDual.color_mode = MODE_COLORS_MODE_SPECIFIC;
     StarlightDual.colors_min = 2;
     StarlightDual.colors_max = 2;
@@ -182,7 +182,7 @@ RGBController_LenovoK500::RGBController_LenovoK500(LenovoK500Controller* control
     mode Surfing;
     Surfing.name       = "Surfing";
     Surfing.value      = K500_MODE_SURFING;
-    Surfing.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED;
+    Surfing.flags      = MODE_FLAG_HAS_BRIGHTNESS | MODE_FLAG_HAS_SPEED | MODE_FLAG_AUTOMATIC_SAVE;
     Surfing.color_mode = MODE_COLORS_NONE;
     Surfing.brightness_min = K500_BRIGHTNESS_MIN;
     Surfing.brightness_max = K500_BRIGHTNESS_MAX;
