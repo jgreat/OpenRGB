@@ -15,6 +15,8 @@
 #include "SettingsManager.h"
 #include "ui_OpenRGBDevicePage.h"
 
+#include <QSignalBlocker>
+
 static void OpenRGBDevicePageSettingsManagerCallback(void * this_ptr, unsigned int update_reason)
 {
     OpenRGBDevicePage * this_obj = (OpenRGBDevicePage *)this_ptr;
@@ -684,9 +686,17 @@ void OpenRGBDevicePage::UpdateLEDList()
                     mode_colors     = device->GetModeColorsCount(selected_mode);
                 }
 
-                ui->SpinBoxModeColors->setMinimum(mode_colors_min);
-                ui->SpinBoxModeColors->setMaximum(mode_colors_max);
-                ui->SpinBoxModeColors->setValue(mode_colors);
+                /*-------------------------------------------------*\
+                | This is UI synchronization, not a user edit.      |
+                | Without blocking, setValue() enters the auto-bound |
+                | valueChanged slot and applies the initial color.    |
+                \*-------------------------------------------------*/
+                {
+                    const QSignalBlocker blocker(ui->SpinBoxModeColors);
+                    ui->SpinBoxModeColors->setMinimum(mode_colors_min);
+                    ui->SpinBoxModeColors->setMaximum(mode_colors_max);
+                    ui->SpinBoxModeColors->setValue(mode_colors);
+                }
 
                 /*-----------------------------------------*\
                 | Swap Select ALl button for Mode Colors    |
