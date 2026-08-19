@@ -16,37 +16,14 @@
 
 using namespace std;
 
-LenovoK500Controller::LenovoK500Controller(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
+typedef struct
 {
-    device      = dev_handle;
-    location    = info.path;
-    name        = dev_name;
-}
-
-LenovoK500Controller::~LenovoK500Controller()
-{
-    hid_close(device);
-}
-
-std::string LenovoK500Controller::GetDeviceLocation()
-{
-    return("HID: " + location);
-}
-
-std::string LenovoK500Controller::GetDeviceName()
-{
-    return(name);
-}
-
-void LenovoK500Controller::SetMode(unsigned char mode_value, std::vector<RGBColor> colors, unsigned int brightness, unsigned int speed)
-{
-    LOG_DEBUG("[%s] Setting mode %02X, brightness %d, speed %d", name.c_str(), mode_value, brightness, speed);
-struct K500Key {
     unsigned char byte_idx;
     unsigned char bit_idx;
-};
+} k500_key;
 
-const struct { unsigned char byte_idx; unsigned char bit_idx; } k500_matrix[104] = {
+static const k500_key k500_matrix[104] =
+{
     {0, 0}, // ESC
     {0, 1}, // F1
     {0, 2}, // F2
@@ -152,6 +129,41 @@ const struct { unsigned char byte_idx; unsigned char bit_idx; } k500_matrix[104]
     {12, 4}, // Num0
     {13, 5}, // NumDecimal
 };
+
+static const unsigned char default_palette[] =
+{
+    0xff, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00,
+    0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00,
+    0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0xff,
+    0x00, 0x00, 0x00, 0xff, 0xff, 0x00
+};
+
+LenovoK500Controller::LenovoK500Controller(hid_device* dev_handle, const hid_device_info& info, std::string dev_name)
+{
+    device      = dev_handle;
+    location    = info.path;
+    name        = dev_name;
+}
+
+LenovoK500Controller::~LenovoK500Controller()
+{
+    hid_close(device);
+}
+
+std::string LenovoK500Controller::GetDeviceLocation()
+{
+    return("HID: " + location);
+}
+
+std::string LenovoK500Controller::GetDeviceName()
+{
+    return(name);
+}
+
+void LenovoK500Controller::SetMode(unsigned char mode_value, std::vector<RGBColor> colors, unsigned int brightness, unsigned int speed)
+{
+    LOG_DEBUG("[%s] Setting mode %02X, brightness %d, speed %d", name.c_str(), mode_value, brightness, speed);
+
     unsigned char feature_buf[9];
     memset(feature_buf, 0x00, sizeof(feature_buf));
     feature_buf[0] = 0x00; // Report ID
@@ -169,12 +181,6 @@ const struct { unsigned char byte_idx; unsigned char bit_idx; } k500_matrix[104]
     usb_buf[0x03] = static_cast<unsigned char>(brightness);
     usb_buf[0x04] = static_cast<unsigned char>(speed);
 
-    const unsigned char default_palette[] = {
-        0xff, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00,
-        0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00,
-        0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0xff,
-        0x00, 0x00, 0x00, 0xff, 0xff, 0x00
-    };
     memcpy(&usb_buf[0x11], default_palette, sizeof(default_palette));
 
     if(mode_value == K500_MODE_CUSTOMIZE)
