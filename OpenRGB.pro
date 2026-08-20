@@ -371,6 +371,7 @@ win32:contains(QMAKE_TARGET.arch, x86_64) {
         super_io/super_io_pawnio.cpp                                                            \
 
     LIBS +=                                                                                     \
+        -ladvapi32                                                                              \
         -lws2_32                                                                                \
         -liphlpapi                                                                              \
         -L"$$PWD/dependencies/libusb-1.0.27/VS2019/MS64/dll" -llibusb-1.0                       \
@@ -410,6 +411,7 @@ win32:RC_ICONS +=                                                               
 win32:DISTFILES += \
     dependencies/PawnIO/modules/SmbusPIIX4.bin                                                  \
     dependencies/PawnIO/modules/SmbusI801.bin                                                   \
+    dependencies/PawnIO/modules/LpcACPIEC.bin                                                   \
     dependencies/PawnIO/modules/LpcIO.bin
 
 #-----------------------------------------------------------------------------------------------#
@@ -440,6 +442,7 @@ win32:contains(QMAKE_TARGET.arch, x86_64) {
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/SmbusI801.bin                )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/SmbusIntelSkylakeIMC.bin     )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/SmbusNCT6793.bin             )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
+    copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/LpcACPIEC.bin               )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     copydata.commands += $(COPY_FILE) \"$$shell_path($$PWD/dependencies/PawnIO/modules/LpcIO.bin                    )\" \"$$shell_path($$DESTDIR)\" $$escape_expand(\n\t)
     first.depends = $(first) copydata
     export(first.depends)
