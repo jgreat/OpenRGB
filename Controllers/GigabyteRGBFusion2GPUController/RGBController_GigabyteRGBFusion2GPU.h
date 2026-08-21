@@ -12,12 +12,13 @@
 #include "RGBController.h"
 #include "GigabyteRGBFusion2GPUController.h"
 
-#define RGB_FUSION_2_GPU_NUMBER_OF_ZONES 5
+#define RGB_FUSION_2_GPU_NUMBER_OF_ZONES       5
+#define RGB_FUSION_2_GPU_4090_NUMBER_OF_ZONES  4
 
 class RGBController_RGBFusion2GPU : public RGBController
 {
 public:
-    RGBController_RGBFusion2GPU(RGBFusion2GPUController* controller_ptr);
+    RGBController_RGBFusion2GPU(RGBFusion2GPUController* controller_ptr, uint8_t zone_count);
     ~RGBController_RGBFusion2GPU();
 
     void        SetupZones();
@@ -31,4 +32,5 @@ public:
 
 private:
     RGBFusion2GPUController* controller;
+    uint8_t                  zone_count;
 };

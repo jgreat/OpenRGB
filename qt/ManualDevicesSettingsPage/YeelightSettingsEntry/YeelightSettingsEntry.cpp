@@ -32,36 +32,6 @@ void YeelightSettingsEntry::changeEvent(QEvent *event)
     }
 }
 
-void YeelightSettingsEntry::on_HostIPChooserButton_clicked()
-{
-    char hostname[256];
-    gethostname(hostname, 256);
-
-    char **in_addrs = gethostbyname(hostname)->h_addr_list;
-
-    QStringList in_addr_list;
-
-    while (*in_addrs != NULL)
-    {
-        in_addr_list << inet_ntoa(*((struct in_addr*) *in_addrs));
-        in_addrs++;
-    }
-
-    QInputDialog inp;
-
-    inp.setOptions(QInputDialog::UseListViewForComboBoxItems);
-    inp.setComboBoxItems(in_addr_list);
-    inp.setWindowTitle(tr("Choose an IP..."));
-    inp.setLabelText(tr("Choose the correct IP for the host"));
-
-    if(!inp.exec())
-    {
-        return;
-    }
-
-    ui->HostIPEdit->setText(inp.textValue());
-}
-
 void YeelightSettingsEntry::loadFromSettings(const json& data)
 {
     if(data.contains("ip"))
@@ -69,15 +39,6 @@ void YeelightSettingsEntry::loadFromSettings(const json& data)
         ui->IPEdit->setText(QString::fromStdString(data["ip"]));
     }
 
-    if(data.contains("host_ip"))
-    {
-        ui->HostIPEdit->setText(QString::fromStdString(data["host_ip"]));
-    }
-
-    if(data.contains("music_mode"))
-    {
-        ui->MusicModeCheckBox->setChecked(data["music_mode"]);
-    }
 }
 
 json YeelightSettingsEntry::saveSettings()
@@ -87,8 +48,6 @@ json YeelightSettingsEntry::saveSettings()
     | Required parameters                               |
     \*-------------------------------------------------*/
     result["ip"]          = ui->IPEdit->text().toStdString();
-    result["host_ip"]     = ui->HostIPEdit->text().toStdString();
-    result["music_mode"]  = ui->MusicModeCheckBox->isChecked();
 
     return result;
 }

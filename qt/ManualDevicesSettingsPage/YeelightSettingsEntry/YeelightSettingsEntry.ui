@@ -26,13 +26,6 @@
       <string>Yeelight Device</string>
      </property>
      <layout class="QGridLayout" name="gridLayout_2">
-      <item row="2" column="1">
-       <widget class="QCheckBox" name="MusicModeCheckBox">
-        <property name="text">
-         <string/>
-        </property>
-       </widget>
-      </item>
       <item row="1" column="0">
        <widget class="QLabel" name="IPLabel">
         <property name="text">
@@ -40,39 +33,8 @@
         </property>
        </widget>
       </item>
-      <item row="5" column="1">
-       <widget class="QLineEdit" name="HostIPEdit"/>
-      </item>
-      <item row="5" column="2">
-       <widget class="QToolButton" name="HostIPChooserButton">
-        <property name="text">
-         <string>?</string>
-        </property>
-       </widget>
-      </item>
-      <item row="2" column="0">
-       <widget class="QLabel" name="MusicModeLabel">
-        <property name="text">
-         <string>Music Mode:</string>
-        </property>
-       </widget>
-      </item>
-      <item row="5" column="0">
-       <widget class="QLabel" name="label">
-        <property name="text">
-         <string>Override host IP:</string>
-        </property>
-       </widget>
-      </item>
       <item row="1" column="1" colspan="2">
        <widget class="QLineEdit" name="IPEdit"/>
-      </item>
-      <item row="6" column="1">
-       <widget class="QLabel" name="label_2">
-        <property name="text">
-         <string>Left blank for auto discovering host ip</string>
-        </property>
-       </widget>
       </item>
      </layout>
     </widget>
