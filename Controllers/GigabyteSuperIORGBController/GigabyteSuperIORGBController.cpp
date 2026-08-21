@@ -15,13 +15,13 @@
 void GigabyteSuperIOEnter(int sioaddr)
 {
     /*-----------------------------------------------------*\
-    | ITE8620 Ambient LED Extended Function Mode sequence  |
+    | ITE8620 Ambient LED Extended Function Mode sequence   |
     \*-----------------------------------------------------*/
     superio_enter(sioaddr);
-    superio_inb(sioaddr, 0x87);
-    superio_inb(sioaddr, 0x01);
-    superio_inb(sioaddr, 0x55);
-    superio_inb(sioaddr, 0x55);
+    superio_inb(sioaddr, GIGABYTE_SUPERIO_EXTENDED_FUNCTION_ENTRY_1);
+    superio_inb(sioaddr, GIGABYTE_SUPERIO_EXTENDED_FUNCTION_ENTRY_2);
+    superio_inb(sioaddr, GIGABYTE_SUPERIO_EXTENDED_FUNCTION_ENTRY_3);
+    superio_inb(sioaddr, GIGABYTE_SUPERIO_EXTENDED_FUNCTION_ENTRY_4);
 }
 
 GigabyteSuperIORGBController::GigabyteSuperIORGBController(int sioaddr, std::string dev_name)
