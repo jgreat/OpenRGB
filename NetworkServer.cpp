@@ -1432,15 +1432,6 @@ void NetworkServer::ListenThreadFunction(NetworkClientInfo* client_info)
         | PluginManager functions                           |
         \*-------------------------------------------------*/
             case NET_PACKET_ID_PLUGINMANAGER_GET_PLUGIN_LIST:
-                /*-----------------------------------------*\
-                | plugin_manager is only set when the GUI's |
-                | plugin subsystem starts                   |
-                | (ResourceManager::SetPluginManager is     |
-                | never called for a headless --server run  |
-                | without --gui) - SendReply_PluginList     |
-                | itself now handles a null plugin_manager  |
-                | by reporting zero plugins, see below.     |
-                \*-----------------------------------------*/
                 SendReply_PluginList(client_info);
                 break;
 
@@ -3797,15 +3788,6 @@ void NetworkServer::SendReply_PluginList(NetworkClientInfo* client_info)
     unsigned int data_size = 0;
     unsigned int data_ptr = 0;
 
-    /*---------------------------------------------------------*\
-    | Fixed 2026-08-24: plugin_manager is nullptr in a headless |
-    | --server run (only set by the GUI's plugin subsystem     |
-    | startup, which never runs without --gui). This used to   |
-    | dereference it unconditionally, crashing the whole server|
-    | (SIGSEGV) the instant any SDK client asked for the plugin|
-    | list (openrgb-python does this during connect()). Report |
-    | zero plugins instead of crashing.                        |
-    \*---------------------------------------------------------*/
     unsigned short num_plugins = plugin_manager ? (unsigned short)plugin_manager->GetPluginCount() : 0;
 
     data_size += sizeof(data_size);
