@@ -1472,22 +1472,31 @@ void DetectionManager::RunHIDDetector(hid_device_info* current_hid_device, json&
             if(this_device_enabled)
             {
                 /*-----------------------------------------*\
-                | If this was a specific detector, this     |
-                | device VID/PID has at least one specific  |
-                | detector available, so ignore generic     |
-                | detectors.                                |
-                \*-----------------------------------------*/
-                if(!generic_detector)
-                {
-                    skip_generic_detectors = true;
-                }
-
-                /*-----------------------------------------*\
                 | Now compare the detector to see if it     |
                 | should run.                               |
                 \*-----------------------------------------*/
                 if(detector->compare(current_hid_device))
                 {
+                    /*-------------------------------------*\
+                    | If this was a specific detector and   |
+                    | it actually matched this interface/   |
+                    | usage (not just VID/PID), this        |
+                    | interface has a specific detector, so |
+                    | ignore generic detectors for it.       |
+                    | Fixed 2026-08-24: previously set as    |
+                    | soon as matching_id() (VID/PID only)   |
+                    | passed, before compare() had a chance  |
+                    | to reject a wrong interface - this     |
+                    | silently blocked generic detectors     |
+                    | (e.g. HIDLampArrayController) on other |
+                    | interfaces of the same VID/PID. See    |
+                    | GitLab issue #4950.                    |
+                    \*-------------------------------------*/
+                    if(!generic_detector)
+                    {
+                        skip_generic_detectors = true;
+                    }
+
                     detection_string = detector->name.c_str();
 
                     SignalUpdate(DETECTIONMANAGER_UPDATE_REASON_DETECTION_PROGRESS_CHANGED);
@@ -1588,22 +1597,25 @@ void DetectionManager::RunHIDWrappedDetector(const hidapi_wrapper* wrapper, hid_
             if(this_device_enabled)
             {
                 /*-----------------------------------------*\
-                | If this was a specific detector, this     |
-                | device VID/PID has at least one specific  |
-                | detector available, so ignore generic     |
-                | detectors.                                |
-                \*-----------------------------------------*/
-                if(!generic_detector)
-                {
-                    skip_generic_detectors = true;
-                }
-
-                /*-----------------------------------------*\
                 | Now compare the detector to see if it     |
                 | should run.                               |
                 \*-----------------------------------------*/
                 if(detector->compare(current_hid_device))
                 {
+                    /*-------------------------------------*\
+                    | If this was a specific detector and   |
+                    | it actually matched this interface/   |
+                    | usage (not just VID/PID), this        |
+                    | interface has a specific detector, so |
+                    | ignore generic detectors for it. Fixed |
+                    | 2026-08-24, see RunHIDDetector above   |
+                    | and GitLab issue #4950 for details.    |
+                    \*-------------------------------------*/
+                    if(!generic_detector)
+                    {
+                        skip_generic_detectors = true;
+                    }
+
                     detection_string = detector->name.c_str();
 
                     SignalUpdate(DETECTIONMANAGER_UPDATE_REASON_DETECTION_PROGRESS_CHANGED);
